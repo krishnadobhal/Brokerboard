@@ -1,0 +1,157 @@
+use crate::model::*;
+use anyhow::{anyhow, Result};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
+
+pub trait ClusterReader: Send + Sync {
+    fn snapshot(&self) -> Result<RawSnapshot>;
+    fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>>;
+}
+
+// ---- demo cluster (seeded from the UI mockup) ----
+
+/// (topic, total msg/s, [(low, high at start)] per partition)
+const TOPICS: &[(&str, f64, &[(i64, i64)])] = &[
+    ("orders", 124.0, &[(1000, 482_911), (0, 479_302), (0, 501_876)]),
+    ("payments", 46.0, &[(0, 191_440), (0, 90_113)]),
+    ("inventory", 7.0, &[(0, 12_004), (0, 11_950)]),
+    ("__consumer_offsets", 12.0, &[(0, 50_000), (0, 48_000), (0, 51_000)]),
+];
+
+/// (group, state, members, [(topic, lag per partition; None = nothing committed)])
+type DemoGroup = (&'static str, &'static str, usize, &'static [(&'static str, &'static [Option<i64>])]);
+const GROUPS: &[DemoGroup] = &[
+    ("billing", "Stable", 2, &[("orders", &[Some(200), Some(200), Some(200)])]),
+    ("shipping", "Stable", 3, &[("orders", &[Some(4), Some(3), Some(3)]), ("payments", &[Some(10), Some(10)])]),
+    (
+        "analytics",
+        "Stable",
+        1,
+        &[("orders", &[Some(6000), Some(6000), Some(6430)]), ("payments", &[Some(1000), Some(150)]), ("inventory", &[Some(100), Some(100)])],
+    ),
+    // idle replay group: p0 is fully committed, p1 never committed -> lag = high - low
+    ("fraud-replay", "Empty", 0, &[("payments", &[Some(0), None])]),
+];
+
+/// Offsets 45..=49 of every 50 in inventory/0 are "compacted away".
+fn compacted(topic: &str, partition: i32, offset: i64) -> bool {
+    topic == "inventory" && partition == 0 && offset % 50 >= 45
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+}
+
+/// splitmix64: cheap deterministic pseudo-randomness for message contents.
+fn mix(x: u64) -> u64 {
+    let mut z = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    z ^ (z >> 31)
+}
+
+fn pick<'a>(xs: &[&'a str], h: u64) -> &'a str {
+    xs[(h % xs.len() as u64) as usize]
+}
+
+pub struct FakeReader {
+    started: Instant,
+}
+
+impl Default for FakeReader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FakeReader {
+    pub fn new() -> Self {
+        FakeReader { started: Instant::now() }
+    }
+
+    fn part(&self, topic: &str, partition: i32) -> Result<(i64, i64, f64)> {
+        let (_, rate, parts) = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?;
+        let (low, base) = *parts.get(usize::try_from(partition)?).ok_or_else(|| anyhow!("unknown partition {topic}/{partition}"))?;
+        let per_part = rate / parts.len() as f64;
+        Ok((low, base + (per_part * self.started.elapsed().as_secs_f64()) as i64, per_part))
+    }
+
+    fn message(&self, topic: &str, partition: i32, o: i64, high: i64, per_part: f64) -> RawMessage {
+        let h = mix(o as u64 ^ ((partition as u64) << 48) ^ (topic.len() as u64) << 56);
+        let n = 48_211 + o;
+        let age_ms = ((high - o) as f64 * 1000.0 / per_part) as i64;
+        let (key, value, ctype): (String, Vec<u8>, &str) = if topic.starts_with("__") {
+            (String::new(), [&[0xff][..], &h.to_le_bytes()].concat(), "application/octet-stream")
+        } else {
+            match o % 10 {
+                3 => (format!("{topic}-{n}"), format!("retry scheduled for {topic}-{n}, attempt {}", h % 5 + 1).into_bytes(), "text/plain"),
+                7 => (format!("{topic}-{n}"), [&[0xff][..], &h.to_le_bytes()].concat(), "application/octet-stream"),
+                _ => {
+                    let (key, v) = match topic {
+                        "orders" => (
+                            format!("order-{n}"),
+                            serde_json::json!({"orderId": format!("order-{n}"), "customer": format!("c-{}", h % 900 + 100), "total": (h % 50_000) as f64 / 100.0,
+                                "status": pick(&["NEW", "PAID", "SHIPPED"], h), "items": [{"sku": format!("sku-{}", h % 50), "qty": h % 4 + 1}]}),
+                        ),
+                        "payments" => (
+                            format!("pay-{n}"),
+                            serde_json::json!({"paymentId": format!("pay-{n}"), "orderId": format!("order-{}", n - h as i64 % 5), "amount": (h % 90_000) as f64 / 100.0,
+                                "currency": "EUR", "method": pick(&["card", "sepa", "wallet"], h)}),
+                        ),
+                        _ => (format!("sku-{}", o % 50), serde_json::json!({"sku": format!("sku-{}", o % 50), "stock": h % 500, "warehouse": "eu-1"})),
+                    };
+                    (key, v.to_string().into_bytes(), "application/json")
+                }
+            }
+        };
+        RawMessage {
+            offset: o,
+            timestamp_ms: Some(now_ms() - age_ms),
+            key: if key.is_empty() { None } else { Some(key.into_bytes()) },
+            value: Some(value),
+            headers: vec![("trace-id".into(), Some(format!("tr-{:08x}", h as u32).into_bytes())), ("content-type".into(), Some(ctype.as_bytes().to_vec()))],
+        }
+    }
+}
+
+impl ClusterReader for FakeReader {
+    fn snapshot(&self) -> Result<RawSnapshot> {
+        let high_of = |t: &str, p: i32| self.part(t, p).map(|x| (x.0, x.1));
+        let mut topics = Vec::new();
+        for (name, _, parts) in TOPICS {
+            let mut partitions = Vec::new();
+            for i in 0..parts.len() as i32 {
+                let (low, high) = high_of(name, i)?;
+                partitions.push(RawPartition { id: i, low, high, leader: i % 3 + 1 });
+            }
+            topics.push(RawTopic { name: name.to_string(), partitions });
+        }
+        // small wobble so the demo lag moves a little between polls
+        let wobble = (self.started.elapsed().as_secs() % 4) as i64 * 3;
+        let mut groups = Vec::new();
+        for (id, state, members, subs) in GROUPS {
+            let mut committed = Vec::new();
+            for (topic, lags) in *subs {
+                for (i, lag) in lags.iter().enumerate() {
+                    let (low, high) = high_of(topic, i as i32)?;
+                    let offset = lag.map(|l| (high - l - wobble).max(low));
+                    committed.push(RawCommitted { topic: topic.to_string(), partition: i as i32, offset });
+                }
+            }
+            groups.push(RawGroup { id: id.to_string(), state: state.to_string(), members: *members, committed });
+        }
+        Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, taken_at_ms: now_ms(), topics, groups })
+    }
+
+    fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
+        let (low, high, per_part) = self.part(topic, partition)?;
+        let mut out = Vec::new();
+        let mut o = from.max(low);
+        while o < high && out.len() < limit {
+            if !compacted(topic, partition, o) {
+                out.push(self.message(topic, partition, o, high, per_part));
+            }
+            o += 1;
+        }
+        Ok(out)
+    }
+}

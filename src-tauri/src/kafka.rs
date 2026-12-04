@@ -1,0 +1,194 @@
+//! Real cluster access through librdkafka. Strictly read-only: metadata, watermarks, group
+//! listing, committed-offset fetch, and group-less consumers that are only ever assigned.
+use crate::model::*;
+use crate::reader::ClusterReader;
+use anyhow::{anyhow, Result};
+use rdkafka::consumer::{BaseConsumer, Consumer};
+use rdkafka::message::Headers;
+use rdkafka::{ClientConfig, Message, Offset, TopicPartitionList};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+use std::time::{Duration, Instant};
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConnConfig {
+    pub bootstrap_servers: String,
+    pub security: Security,
+}
+
+#[derive(Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Security {
+    Plaintext,
+    /// TLS, no SASL
+    Ssl,
+    SaslPlaintext { mechanism: SaslMechanism, username: String, password: String },
+    SaslSsl { mechanism: SaslMechanism, username: String, password: String },
+}
+
+#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SaslMechanism {
+    Plain,
+    ScramSha256,
+    ScramSha512,
+}
+
+/// Connection settings for every client we create. `ssl.ca.location` is left unset on purpose:
+/// on Windows librdkafka then uses the system Root store.
+pub fn client_config(cfg: &ConnConfig) -> ClientConfig {
+    let mut c = ClientConfig::new();
+    c.set("bootstrap.servers", &cfg.bootstrap_servers);
+    c.set("client.id", "kafka-visualizer");
+    let sasl = |c: &mut ClientConfig, m: &SaslMechanism, user: &str, pass: &str| {
+        let m = match m {
+            SaslMechanism::Plain => "PLAIN",
+            SaslMechanism::ScramSha256 => "SCRAM-SHA-256",
+            SaslMechanism::ScramSha512 => "SCRAM-SHA-512",
+        };
+        c.set("sasl.mechanisms", m).set("sasl.username", user).set("sasl.password", pass);
+    };
+    match &cfg.security {
+        Security::Plaintext => {
+            c.set("security.protocol", "plaintext");
+        }
+        Security::Ssl => {
+            c.set("security.protocol", "ssl");
+        }
+        Security::SaslPlaintext { mechanism, username, password } => {
+            c.set("security.protocol", "sasl_plaintext");
+            sasl(&mut c, mechanism, username, password);
+        }
+        Security::SaslSsl { mechanism, username, password } => {
+            c.set("security.protocol", "sasl_ssl");
+            sasl(&mut c, mechanism, username, password);
+        }
+    }
+    c
+}
+
+const TIMEOUT: Duration = Duration::from_secs(10);
+const READ_BUDGET: Duration = Duration::from_millis(1500);
+
+pub struct RdkafkaReader {
+    cfg: ConnConfig,
+}
+
+impl RdkafkaReader {
+    pub fn new(cfg: ConnConfig) -> Self {
+        RdkafkaReader { cfg }
+    }
+
+    /// A consumer that never commits or stores offsets. `group` is only set to *query* that
+    /// group's committed offsets; nothing ever subscribes or assigns on such a consumer.
+    fn consumer(&self, group: Option<&str>) -> Result<BaseConsumer> {
+        let mut c = client_config(&self.cfg);
+        c.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false");
+        if let Some(g) = group {
+            c.set("group.id", g);
+        }
+        Ok(c.create()?)
+    }
+
+    /// What `group` has committed, for every partition of the topics it has committed anything in.
+    fn committed(&self, group: &str, topics: &[RawTopic]) -> Result<Vec<RawCommitted>> {
+        let mut tpl = TopicPartitionList::new();
+        for t in topics {
+            for p in &t.partitions {
+                tpl.add_partition(&t.name, p.id);
+            }
+        }
+        let res = self.consumer(Some(group))?.committed_offsets(tpl, TIMEOUT)?;
+        let all: Vec<RawCommitted> = res
+            .elements()
+            .iter()
+            .map(|e| RawCommitted {
+                topic: e.topic().to_string(),
+                partition: e.partition(),
+                offset: match e.offset() {
+                    Offset::Offset(n) if n >= 0 => Some(n),
+                    _ => None,
+                },
+            })
+            .collect();
+        let consumed: BTreeSet<String> = all.iter().filter(|c| c.offset.is_some()).map(|c| c.topic.clone()).collect();
+        Ok(all.into_iter().filter(|c| consumed.contains(&c.topic)).collect())
+    }
+}
+
+impl ClusterReader for RdkafkaReader {
+    // ponytail: one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
+    fn snapshot(&self) -> Result<RawSnapshot> {
+        let c = self.consumer(None)?;
+        let md = c.fetch_metadata(None, TIMEOUT)?;
+        let mut topics = Vec::new();
+        for t in md.topics().iter().filter(|t| t.error().is_none()) {
+            let mut partitions = Vec::new();
+            for p in t.partitions() {
+                let (low, high) = c.fetch_watermarks(t.name(), p.id(), TIMEOUT)?;
+                partitions.push(RawPartition { id: p.id(), low, high, leader: p.leader() });
+            }
+            partitions.sort_by_key(|p| p.id);
+            topics.push(RawTopic { name: t.name().to_string(), partitions });
+        }
+        topics.sort_by(|a, b| a.name.cmp(&b.name));
+
+        let mut groups = Vec::new();
+        for g in c.fetch_group_list(None, TIMEOUT)?.groups() {
+            if !matches!(g.protocol_type(), "" | "consumer") {
+                continue;
+            }
+            // a group we may not describe/fetch (ACLs) just shows without lag instead of failing the snapshot
+            let committed = self.committed(g.name(), &topics).unwrap_or_default();
+            groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), members: g.members().len(), committed });
+        }
+
+        let name = self.cfg.bootstrap_servers.split(',').next().unwrap_or("").trim().to_string();
+        let taken_at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
+        Ok(RawSnapshot { cluster: name, brokers: md.brokers().len(), taken_at_ms, topics, groups })
+    }
+
+    /// Group-less consumer, manual `assign` at `from`, polled until `limit`, the high watermark,
+    /// or a short time budget.
+    fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
+        let c = self.consumer(None)?;
+        let (low, high) = c.fetch_watermarks(topic, partition, TIMEOUT)?;
+        let start = from.max(low);
+        if limit == 0 || start >= high {
+            return Ok(vec![]);
+        }
+        let mut tpl = TopicPartitionList::new();
+        tpl.add_partition_offset(topic, partition, Offset::Offset(start))?;
+        c.assign(&tpl)?;
+
+        let deadline = Instant::now() + READ_BUDGET;
+        let mut out = Vec::new();
+        while out.len() < limit && Instant::now() < deadline {
+            match c.poll(Duration::from_millis(100)) {
+                None => {}
+                Some(Err(e)) if out.is_empty() => return Err(anyhow!(e)),
+                Some(Err(_)) => break,
+                Some(Ok(m)) => {
+                    if m.offset() >= high {
+                        break;
+                    }
+                    out.push(RawMessage {
+                        offset: m.offset(),
+                        timestamp_ms: m.timestamp().to_millis(),
+                        key: m.key().map(<[u8]>::to_vec),
+                        value: m.payload().map(<[u8]>::to_vec),
+                        headers: m
+                            .headers()
+                            .map(|h| (0..h.count()).map(|i| h.get(i)).map(|h| (h.key.to_string(), h.value.map(<[u8]>::to_vec))).collect())
+                            .unwrap_or_default(),
+                    });
+                    if m.offset() + 1 >= high {
+                        break;
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
+}

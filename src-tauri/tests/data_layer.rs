@@ -1,0 +1,386 @@
+use kafka_visualizer::*;
+use std::collections::BTreeMap;
+
+// ---- helpers ----
+
+fn snap(ts: i64, topics: &[(&str, &[(i64, i64)])], groups: Vec<RawGroup>) -> RawSnapshot {
+    RawSnapshot {
+        cluster: "t".into(),
+        brokers: 1,
+        taken_at_ms: ts,
+        topics: topics
+            .iter()
+            .map(|(name, parts)| RawTopic {
+                name: name.to_string(),
+                partitions: parts
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (low, high))| RawPartition { id: i as i32, low: *low, high: *high, leader: 1 })
+                    .collect(),
+            })
+            .collect(),
+        groups,
+    }
+}
+
+fn group(id: &str, committed: &[(&str, i32, Option<i64>)]) -> RawGroup {
+    RawGroup {
+        id: id.into(),
+        state: "Stable".into(),
+        members: 1,
+        committed: committed
+            .iter()
+            .map(|(t, p, o)| RawCommitted { topic: t.to_string(), partition: *p, offset: *o })
+            .collect(),
+    }
+}
+
+fn msg(offset: i64, key: Option<&str>, value: Option<&[u8]>) -> RawMessage {
+    RawMessage {
+        offset,
+        timestamp_ms: Some(1000 + offset),
+        key: key.map(|k| k.as_bytes().to_vec()),
+        value: value.map(|v| v.to_vec()),
+        headers: vec![],
+    }
+}
+
+fn rows_of(page: &MessagePage) -> Vec<&MessageRow> {
+    page.rows.iter().filter_map(|r| if let Row::Message(m) = r { Some(m) } else { None }).collect()
+}
+
+// ---- 1. fake snapshot shape ----
+
+#[test]
+fn fake_snapshot_shape() {
+    let s = FakeReader::new().snapshot().unwrap();
+    assert_eq!(s.cluster, "demo");
+    assert_eq!(s.brokers, 3);
+
+    let parts = |n: &str| s.topics.iter().find(|t| t.name == n).unwrap_or_else(|| panic!("no topic {n}")).partitions.len();
+    assert_eq!(parts("orders"), 3);
+    assert_eq!(parts("payments"), 2);
+    assert_eq!(parts("inventory"), 2);
+    assert!((1..=3).contains(&parts("__consumer_offsets")));
+    assert_eq!(s.topics.len(), 4);
+
+    for t in &s.topics {
+        for p in &t.partitions {
+            assert!(p.low <= p.high, "{}:{} low>high", t.name, p.id);
+            assert!((1..=3).contains(&p.leader));
+        }
+    }
+
+    let g = |n: &str| s.groups.iter().find(|g| g.id == n).unwrap_or_else(|| panic!("no group {n}"));
+    assert_eq!(s.groups.len(), 4);
+    assert_eq!((g("billing").state.as_str(), g("billing").members), ("Stable", 2));
+    assert_eq!((g("shipping").state.as_str(), g("shipping").members), ("Stable", 3));
+    assert_eq!((g("analytics").state.as_str(), g("analytics").members), ("Stable", 1));
+    assert_eq!((g("fraud-replay").state.as_str(), g("fraud-replay").members), ("Empty", 0));
+    // fraud-replay has a partition without a committed offset
+    assert!(g("fraud-replay").committed.iter().any(|c| c.offset.is_none()));
+}
+
+#[test]
+fn fake_demo_lag_is_close_to_mockup() {
+    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
+    let lag = |g: &str, t: &str| s.groups.iter().find(|x| x.id == g).unwrap().lag[t];
+    assert!((lag("billing", "orders") - 600).abs() < 100);
+    assert!((lag("analytics", "orders") - 18430).abs() < 1000);
+    assert!((lag("fraud-replay", "payments") - 90113).abs() < 1000);
+}
+
+// ---- 2/3. lag ----
+
+#[test]
+fn lag_with_committed_offset() {
+    let raw = snap(
+        0,
+        &[("a", &[(0, 100), (0, 50)]), ("b", &[(0, 10)])],
+        vec![group("g", &[("a", 0, Some(90)), ("a", 1, Some(40)), ("b", 0, Some(10))])],
+    );
+    let s = build_snapshot(None, &raw);
+    let g = &s.groups[0];
+    assert_eq!(g.lag, BTreeMap::from([("a".to_string(), 20), ("b".to_string(), 0)]));
+    assert_eq!(g.partitions.len(), 3);
+    assert_eq!(g.partitions[0], GroupPartition { topic: "a".into(), partition: 0, committed: Some(90), lag: 10 });
+}
+
+#[test]
+fn lag_without_committed_offset_is_high_minus_low() {
+    let raw = snap(0, &[("a", &[(30, 100), (0, 50)])], vec![group("g", &[("a", 0, None), ("a", 1, Some(45))])]);
+    let s = build_snapshot(None, &raw);
+    let g = &s.groups[0];
+    assert_eq!(g.partitions[0].committed, None);
+    assert_eq!(g.partitions[0].lag, 70);
+    assert_eq!(g.lag["a"], 75);
+}
+
+#[test]
+fn lag_never_negative() {
+    let raw = snap(0, &[("a", &[(0, 10)])], vec![group("g", &[("a", 0, Some(25))])]);
+    assert_eq!(build_snapshot(None, &raw).groups[0].lag["a"], 0);
+}
+
+#[test]
+fn group_without_entries_has_no_lag() {
+    let raw = snap(0, &[("a", &[(0, 10)])], vec![group("idle", &[])]);
+    let g = &build_snapshot(None, &raw).groups[0];
+    assert!(g.lag.is_empty() && g.partitions.is_empty());
+}
+
+// ---- 4. internal topics ----
+
+#[test]
+fn internal_topics_flagged_and_hidden() {
+    let raw = snap(
+        0,
+        &[("orders", &[(0, 5)]), ("__consumer_offsets", &[(0, 9)])],
+        vec![group("g", &[("orders", 0, Some(1)), ("__consumer_offsets", 0, Some(1))])],
+    );
+    let s = build_snapshot(None, &raw);
+    assert!(!s.topics[0].internal);
+    assert!(s.topics[1].internal);
+    assert_eq!(s.groups[0].lag.len(), 2);
+
+    let h = hide_internal(s);
+    assert_eq!(h.topics.len(), 1);
+    assert_eq!(h.topics[0].name, "orders");
+    assert_eq!(h.groups[0].lag.keys().collect::<Vec<_>>(), vec!["orders"]);
+    assert!(h.groups[0].partitions.iter().all(|p| p.topic == "orders"));
+}
+
+// ---- 5. write rate ----
+
+#[test]
+fn write_rate_from_two_snapshots() {
+    let a = snap(10_000, &[("t", &[(0, 1000), (0, 500)])], vec![]);
+    let b = snap(12_000, &[("t", &[(0, 1200), (0, 560)])], vec![]);
+    let s = build_snapshot(Some(&a), &b);
+    assert_eq!(s.topics[0].partitions[0].rate, 100.0);
+    assert_eq!(s.topics[0].partitions[1].rate, 30.0);
+    assert_eq!(s.topics[0].rate, 130.0);
+}
+
+#[test]
+fn write_rate_zero_without_prev_or_time() {
+    let a = snap(10_000, &[("t", &[(0, 1000)])], vec![]);
+    let b = snap(12_000, &[("t", &[(0, 1200)])], vec![]);
+    assert_eq!(build_snapshot(None, &b).topics[0].rate, 0.0);
+    let same_time = snap(10_000, &[("t", &[(0, 1200)])], vec![]);
+    assert_eq!(build_snapshot(Some(&a), &same_time).topics[0].rate, 0.0);
+    let earlier = snap(9_000, &[("t", &[(0, 1200)])], vec![]);
+    assert_eq!(build_snapshot(Some(&a), &earlier).topics[0].rate, 0.0);
+}
+
+#[test]
+fn write_rate_never_negative() {
+    let a = snap(0, &[("t", &[(0, 1000)])], vec![]);
+    let b = snap(2_000, &[("t", &[(0, 5)])], vec![]); // topic recreated
+    assert_eq!(build_snapshot(Some(&a), &b).topics[0].rate, 0.0);
+}
+
+#[test]
+fn write_rate_new_topic_or_partition_is_zero() {
+    let a = snap(0, &[("t", &[(0, 10)])], vec![]);
+    let b = snap(1_000, &[("t", &[(0, 20), (0, 99)]), ("u", &[(0, 99)])], vec![]);
+    let s = build_snapshot(Some(&a), &b);
+    assert_eq!(s.topics[0].partitions[0].rate, 10.0);
+    assert_eq!(s.topics[0].partitions[1].rate, 0.0);
+    assert_eq!(s.topics[1].rate, 0.0);
+}
+
+// ---- 6. pending rule ----
+
+#[test]
+fn pending_rule() {
+    assert!(is_pending(50, Some(50)));
+    assert!(!is_pending(49, Some(50)));
+    assert!(is_pending(51, Some(50)));
+    assert!(is_pending(0, None));
+}
+
+// ---- 7. to_page / read_messages ----
+
+#[test]
+fn page_detects_kinds() {
+    let page = to_page(
+        vec![
+            msg(0, Some("k"), Some(br#"{"a":1}"#)),
+            msg(1, None, Some(b"[1,2]")),
+            msg(2, None, Some(b"hello")),
+            msg(3, None, Some(b"42")), // valid json but not object/array -> text
+            msg(4, None, Some(&[0xff, 0xfe, 0x00])),
+            msg(5, Some("tomb"), None),
+        ],
+        0,
+    );
+    let r = rows_of(&page);
+    let kinds: Vec<_> = r.iter().map(|m| m.kind).collect();
+    assert_eq!(kinds, vec![Kind::Json, Kind::Json, Kind::Text, Kind::Text, Kind::Bytes, Kind::Text]);
+    assert_eq!(r[0].key.as_deref(), Some("k"));
+    assert_eq!(r[0].value, r#"{"a":1}"#);
+    assert_eq!(r[0].size, 7);
+    assert_eq!(r[4].value, "//4A"); // base64 of ff fe 00
+    assert_eq!(r[4].size, 3);
+    assert_eq!(r[5].value, "");
+    assert_eq!(r[5].size, 0);
+}
+
+#[test]
+fn page_headers_and_json_shape() {
+    let mut m = msg(7, None, Some(b"x"));
+    m.headers = vec![("trace-id".into(), Some(b"abc".to_vec())), ("empty".into(), None)];
+    let page = to_page(vec![m], 7);
+    let r = rows_of(&page);
+    assert_eq!(r[0].headers, vec![HeaderRow { key: "trace-id".into(), value: "abc".into() }, HeaderRow { key: "empty".into(), value: "".into() }]);
+
+    let v = serde_json::to_value(&page).unwrap();
+    assert_eq!(v["rows"][0]["type"], "message");
+    assert_eq!(v["rows"][0]["timestampMs"], 1007);
+    assert_eq!(v["rows"][0]["kind"], "text");
+    let gap = serde_json::to_value(Row::Gap { from: 1, to: 2 }).unwrap();
+    assert_eq!(gap, serde_json::json!({"type": "gap", "from": 1, "to": 2}));
+}
+
+#[test]
+fn page_gaps() {
+    let page = to_page(vec![msg(5, None, Some(b"a")), msg(6, None, Some(b"b")), msg(9, None, Some(b"c"))], 3);
+    let shape: Vec<String> = page
+        .rows
+        .iter()
+        .map(|r| match r {
+            Row::Message(m) => format!("m{}", m.offset),
+            Row::Gap { from, to } => format!("g{from}-{to}"),
+        })
+        .collect();
+    assert_eq!(shape, vec!["g3-4", "m5", "m6", "g7-8", "m9"]);
+    assert!(to_page(vec![], 0).rows.is_empty());
+}
+
+fn high_of(r: &FakeReader, topic: &str, p: usize) -> (i64, i64) {
+    let s = r.snapshot().unwrap();
+    let part = &s.topics.iter().find(|t| t.name == topic).unwrap().partitions[p];
+    (part.low, part.high)
+}
+
+#[test]
+fn fake_messages_ordered_with_all_kinds() {
+    let r = FakeReader::new();
+    let raw = r.read_messages("orders", 1, 100, 200).unwrap();
+    assert_eq!(raw.len(), 200);
+    assert!(raw.windows(2).all(|w| w[0].offset < w[1].offset));
+    assert_eq!(raw[0].offset, 100);
+    assert!(raw.iter().all(|m| m.timestamp_ms.is_some() && m.headers.iter().any(|(k, _)| k == "trace-id")));
+
+    let page = to_page(raw, 100);
+    let kinds: Vec<Kind> = rows_of(&page).iter().map(|m| m.kind).collect();
+    for k in [Kind::Json, Kind::Text, Kind::Bytes] {
+        assert!(kinds.contains(&k), "missing kind {k:?}");
+    }
+    assert!(rows_of(&page).iter().any(|m| m.key.as_deref().is_some_and(|k| k.starts_with("order-"))));
+    // deterministic
+    assert_eq!(r.read_messages("orders", 1, 100, 10).unwrap(), FakeReader::new().read_messages("orders", 1, 100, 10).unwrap());
+}
+
+#[test]
+fn fake_compaction_hole_becomes_gap() {
+    let r = FakeReader::new();
+    let raw = r.read_messages("inventory", 0, 0, 1000).unwrap();
+    let page = to_page(raw, 0);
+    let gaps: Vec<_> = page.rows.iter().filter(|r| matches!(r, Row::Gap { .. })).collect();
+    assert!(!gaps.is_empty());
+    assert_eq!(gaps[0], &Row::Gap { from: 45, to: 49 });
+}
+
+#[test]
+fn fake_read_clamps_and_bounds() {
+    let r = FakeReader::new();
+    // orders p0 has low > 0
+    let (low, high) = high_of(&r, "orders", 0);
+    assert!(low > 0);
+    assert_eq!(r.read_messages("orders", 0, -5, 3).unwrap()[0].offset, low);
+    assert_eq!(r.read_messages("orders", 0, 0, 3).unwrap()[0].offset, low);
+
+    assert!(r.read_messages("orders", 0, high + 1_000_000, 10).unwrap().is_empty());
+    assert!(r.read_messages("orders", 0, i64::MAX, 10).unwrap().is_empty());
+    assert!(r.read_messages("orders", 0, low, 0).unwrap().is_empty());
+
+    // never returns offsets at or past the high watermark
+    let (_, high_now) = high_of(&r, "orders", 0);
+    let tail = r.read_messages("orders", 0, high - 5, 1000).unwrap();
+    assert!(!tail.is_empty() && tail.iter().all(|m| m.offset < high_now + 1000));
+    assert!(tail.len() as i64 <= high_now - (high - 5) + 1);
+
+    assert!(r.read_messages("nope", 0, 0, 5).is_err());
+    assert!(r.read_messages("orders", 9, 0, 5).is_err());
+}
+
+// ---- 8. read-only guard ----
+
+#[test]
+fn source_has_no_write_apis() {
+    const FORBIDDEN: &[&str] = &[
+        "FutureProducer", "BaseProducer", "ThreadedProducer", ".commit(", "commit_message",
+        "commit_consumer_state", "store_offset", "AdminClient", "create_topics", "delete_topics",
+        "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
+    ];
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut checked = 0;
+    for entry in std::fs::read_dir(&src).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for bad in FORBIDDEN {
+            assert!(!text.contains(bad), "{} contains forbidden `{bad}`", path.display());
+        }
+        checked += 1;
+    }
+    assert!(checked >= 3);
+}
+
+// ---- 9. connection config ----
+
+use kafka_visualizer::kafka::{client_config, ConnConfig, SaslMechanism, Security};
+
+fn conf(security: Security) -> rdkafka::ClientConfig {
+    client_config(&ConnConfig { bootstrap_servers: "b1:9092,b2:9092".into(), security })
+}
+
+fn sasl(m: SaslMechanism) -> (SaslMechanism, String, String) {
+    (m, "alice".into(), "s3cret".into())
+}
+
+#[test]
+fn client_config_plaintext() {
+    let c = conf(Security::Plaintext);
+    assert_eq!(c.get("bootstrap.servers"), Some("b1:9092,b2:9092"));
+    assert_eq!(c.get("security.protocol"), Some("plaintext"));
+    assert_eq!(c.get("sasl.mechanisms"), None);
+    assert_eq!(c.get("sasl.username"), None);
+    assert_eq!(c.get("ssl.ca.location"), None);
+}
+
+#[test]
+fn client_config_ssl_without_sasl() {
+    let c = conf(Security::Ssl);
+    assert_eq!(c.get("security.protocol"), Some("ssl"));
+    assert_eq!(c.get("sasl.mechanisms"), None);
+    assert_eq!(c.get("ssl.ca.location"), None);
+}
+
+#[test]
+fn client_config_sasl_modes() {
+    for (m, name) in [(SaslMechanism::Plain, "PLAIN"), (SaslMechanism::ScramSha256, "SCRAM-SHA-256"), (SaslMechanism::ScramSha512, "SCRAM-SHA-512")] {
+        let (mechanism, username, password) = sasl(m);
+        let c = conf(Security::SaslSsl { mechanism, username, password });
+        assert_eq!(c.get("security.protocol"), Some("sasl_ssl"));
+        assert_eq!(c.get("sasl.mechanisms"), Some(name));
+        assert_eq!(c.get("sasl.username"), Some("alice"));
+        assert_eq!(c.get("sasl.password"), Some("s3cret"));
+        assert_eq!(c.get("ssl.ca.location"), None); // Windows: system root store
+    }
+    let (mechanism, username, password) = sasl(SaslMechanism::Plain);
+    let c = conf(Security::SaslPlaintext { mechanism, username, password });
+    assert_eq!(c.get("security.protocol"), Some("sasl_plaintext"));
+    assert_eq!(c.get("sasl.mechanisms"), Some("PLAIN"));
+}
