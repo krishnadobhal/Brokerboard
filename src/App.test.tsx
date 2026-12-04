@@ -10,8 +10,11 @@ const mock = vi.mocked(invoke);
 const snap = {
   cluster: "demo",
   brokers: 3,
-  topics: [{ name: "orders" }, { name: "payments" }, { name: "inventory" }],
-  groups: [{ id: "billing" }, { id: "shipping" }],
+  topics: [
+    { name: "orders", internal: false, rate: 10, partitions: [{ id: 0, low: 0, high: 5, leader: 1, rate: 10 }] },
+    { name: "payments", internal: false, rate: 1, partitions: [] },
+  ],
+  groups: [{ id: "billing", state: "Stable", members: 1, lag: { orders: 3 }, partitions: [] }],
 };
 
 beforeEach(() => {
@@ -24,16 +27,21 @@ beforeEach(() => {
   });
 });
 
-it("opens on the connect screen, the demo button leads to the main placeholder, Disconnect returns", async () => {
+it("opens on the connect screen, the demo button leads to the flow screen, a partition opens the stub and Back returns, Disconnect returns", async () => {
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
 
   expect(await screen.findByText("demo")).toBeInTheDocument();
   expect(screen.getByText(/3 brokers/)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText(/3 topics/)).toBeInTheDocument());
-  expect(screen.getByText(/2 groups/)).toBeInTheDocument();
-  expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: false });
+  await waitFor(() => expect(screen.getByText("billing")).toBeInTheDocument());
+  expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: true });
+
+  await user.click(screen.getByText("P0"));
+  expect(screen.getByText("messages for orders/P0")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Back" }));
+  expect(screen.queryByText("messages for orders/P0")).not.toBeInTheDocument();
+
   expect(screen.queryByRole("button", { name: "Open demo cluster" })).not.toBeInTheDocument();
 
   await user.click(screen.getByRole("button", { name: "Disconnect" }));
@@ -41,7 +49,7 @@ it("opens on the connect screen, the demo button leads to the main placeholder, 
   expect(await screen.findByRole("button", { name: "Open demo cluster" })).toBeInTheDocument();
 });
 
-it("shows a snapshot error on the placeholder instead of crashing", async () => {
+it("shows a snapshot error instead of crashing", async () => {
   mock.mockImplementation(async (cmd: string) => {
     if (cmd === "list_clusters") return [];
     if (cmd === "connect_demo") return { cluster: "demo", brokers: 3 };

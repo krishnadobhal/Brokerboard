@@ -1,0 +1,118 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import type { Snapshot } from "../api";
+import Flow from "./Flow";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const mock = vi.mocked(invoke);
+
+const snap: Snapshot = {
+  cluster: "demo",
+  brokers: 3,
+  topics: [
+    { name: "orders", internal: false, rate: 124, partitions: [
+      { id: 0, low: 0, high: 1000, leader: 1, rate: 60 },
+      { id: 1, low: 0, high: 500, leader: 2, rate: 64 },
+    ] },
+    { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46 }] },
+  ],
+  groups: [
+    { id: "billing", state: "Stable", members: 2, lag: { orders: 600 }, partitions: [] },
+    { id: "analytics", state: "Stable", members: 1, lag: { orders: 18430, payments: 20 }, partitions: [] },
+    { id: "idle", state: "Empty", members: 0, lag: {}, partitions: [] },
+  ],
+};
+
+const info = { cluster: "demo", brokers: 3 };
+const setup = (onOpen = vi.fn()) => render(<Flow info={info} onDisconnect={() => {}} onOpenPartition={onOpen} />);
+const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+const paths = (c: HTMLElement) => Array.from(c.querySelectorAll("svg.edges path"));
+const snapshotCalls = () => mock.mock.calls.filter((c) => c[0] === "snapshot");
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  mock.mockReset();
+  mock.mockResolvedValue(snap);
+});
+afterEach(() => vi.useRealTimers());
+
+it("renders a card per topic and per group and one path per edge with its level class", async () => {
+  const { container } = setup();
+  await tick(0);
+  expect(container.querySelectorAll(".topic")).toHaveLength(2);
+  expect(container.querySelectorAll(".group")).toHaveLength(3);
+  const p = paths(container);
+  expect(p).toHaveLength(3);
+  expect(p.map((x) => x.getAttribute("class"))).toEqual([
+    expect.stringContaining("warn"), // billing/orders 600
+    expect.stringContaining("bad"), // analytics/orders 18430
+    expect.stringContaining("ok"), // analytics/payments 20
+  ]);
+  expect(snapshotCalls()[0][1]).toEqual({ hideInternal: true });
+});
+
+it("hovering a topic highlights exactly its paths and dims the rest", async () => {
+  const { container } = setup();
+  await tick(0);
+  fireEvent.mouseEnter(container.querySelector('.topic[data-id="payments"]')!);
+  const p = paths(container);
+  expect(p.filter((x) => x.classList.contains("on"))).toHaveLength(1);
+  expect(p.filter((x) => x.classList.contains("dim"))).toHaveLength(2);
+  expect(container.querySelector('.topic[data-id="orders"]')).toHaveClass("dim");
+  expect(container.querySelector('.group[data-id="billing"]')).toHaveClass("dim");
+  expect(container.querySelector('.group[data-id="analytics"]')).not.toHaveClass("dim");
+  fireEvent.mouseLeave(container.querySelector('.topic[data-id="payments"]')!);
+  expect(container.querySelector(".on, .dim")).toBeNull();
+});
+
+it("hovering a group highlights its paths", async () => {
+  const { container } = setup();
+  await tick(0);
+  fireEvent.mouseEnter(container.querySelector('.group[data-id="analytics"]')!);
+  expect(paths(container).filter((x) => x.classList.contains("on"))).toHaveLength(2);
+});
+
+it("polls every 2000 ms and stops after unmount", async () => {
+  const { unmount } = setup();
+  await tick(0);
+  expect(snapshotCalls()).toHaveLength(1);
+  await tick(2000);
+  expect(snapshotCalls()).toHaveLength(2);
+  await tick(2000);
+  expect(snapshotCalls()).toHaveLength(3);
+  unmount();
+  await tick(10000);
+  expect(snapshotCalls()).toHaveLength(3);
+});
+
+it("keeps the cards and shows the error when a poll fails", async () => {
+  const { container } = setup();
+  await tick(0);
+  mock.mockRejectedValue("broker unreachable");
+  await tick(2000);
+  expect(container.querySelectorAll(".topic")).toHaveLength(2);
+  expect(screen.getByRole("alert")).toHaveTextContent("broker unreachable");
+  mock.mockResolvedValue(snap);
+  await tick(2000);
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+it("the hide-internal toggle is on by default and re-queries when switched", async () => {
+  setup();
+  await tick(0);
+  const box = screen.getByRole("checkbox", { name: /hide internal/i });
+  expect(box).toBeChecked();
+  fireEvent.click(box);
+  await tick(0);
+  expect(snapshotCalls().at(-1)![1]).toEqual({ hideInternal: false });
+});
+
+it("clicking a partition row calls onOpenPartition(topic, id)", async () => {
+  const onOpen = vi.fn();
+  const { container } = setup(onOpen);
+  await tick(0);
+  const card = container.querySelector('.topic[data-id="orders"]') as HTMLElement;
+  fireEvent.click(within(card).getByText("P1"));
+  expect(onOpen).toHaveBeenCalledWith("orders", 1);
+});
