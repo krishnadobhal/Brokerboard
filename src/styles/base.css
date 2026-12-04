@@ -1,0 +1,289 @@
+/* Tokens from the "clean minimal" mockup theme. Fonts are bundled via @fontsource (see main.tsx). */
+:root {
+  --bg: #f7f7f5;
+  --panel: #fff;
+  --text: #1a1a19;
+  --muted: #6a6862;
+  --ok: #1b8f5a;
+  --warn: #b86e00;
+  --bad: #cf2f3a;
+  --accent: #3b4bd8;
+  --sel: #dfe3ff;
+  --seltext: #1a1a19;
+  --ui: "Geist", system-ui, sans-serif;
+  --mono: "Geist Mono", Consolas, monospace;
+  --bar-border: 1px solid #e8e6e1;
+  --pill-r: 8px;
+  --pill-border: 1px solid #e4e2dc;
+  --radius: 12px;
+  --card-border: 1px solid #e6e4df;
+  --card-hover: #cfcdc6;
+  --shadow: 0 1px 2px rgba(20, 20, 10, 0.05);
+  --h3-font: 600 15px/1.2 var(--ui);
+  --h3-track: -0.01em;
+  --brand-font: 600 15px var(--ui);
+  --brand-track: -0.01em;
+  --label-font: 500 12px var(--ui);
+  --track: #eeece7;
+  --chip: #e7f4ed;
+  --chip-text: #1b8f5a;
+  --chip-off: #efede8;
+  color-scheme: light;
+}
+
+/* Full dark polish is phase 5; this is just enough to not blind anyone. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121211;
+    --panel: #1a1a19;
+    --text: #ececea;
+    --muted: #9a988f;
+    --ok: #3cc68a;
+    --warn: #e0962b;
+    --bad: #ff6b76;
+    --accent: #8a96ff;
+    --sel: #2a2f66;
+    --seltext: #ececea;
+    --bar-border: 1px solid #2a2a27;
+    --pill-border: 1px solid #33332f;
+    --card-border: 1px solid #2d2d2a;
+    --card-hover: #4a4a45;
+    --shadow: none;
+    --track: #2a2a27;
+    --chip: #17352a;
+    --chip-text: #3cc68a;
+    --chip-off: #262623;
+    color-scheme: dark;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+body {
+  background: var(--bg);
+  color: var(--text);
+  font: 14px/1.4 var(--ui);
+  -webkit-font-smoothing: antialiased;
+}
+::selection {
+  background: var(--sel);
+  color: var(--seltext);
+}
+h1 {
+  font: 600 26px/1.15 var(--ui);
+  letter-spacing: -0.02em;
+}
+h3 {
+  font: var(--h3-font);
+  letter-spacing: var(--h3-track);
+}
+.mono {
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+.empty {
+  color: var(--muted);
+}
+.bad,
+.error {
+  color: var(--bad);
+}
+small {
+  display: block;
+  margin-top: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+small.bad {
+  color: var(--bad);
+}
+.error {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- top bar ---------- */
+.top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 28px;
+  border-bottom: var(--bar-border);
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: var(--brand-font);
+  letter-spacing: var(--brand-track);
+}
+.brand svg {
+  width: 22px;
+  height: 22px;
+}
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: var(--pill-r);
+  border: var(--pill-border);
+  background: var(--panel);
+  color: var(--muted);
+  font-size: 13px;
+}
+.pill b {
+  color: var(--text);
+  font-weight: 600;
+}
+.live {
+  margin-left: auto;
+}
+.placeholder {
+  display: grid;
+  gap: 6px;
+  padding: 40px 28px;
+  font-size: 15px;
+}
+
+/* ---------- controls ---------- */
+.card {
+  background: var(--panel);
+  border: var(--card-border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+}
+.btn {
+  padding: 6px 14px;
+  border-radius: var(--pill-r);
+  border: var(--pill-border);
+  background: var(--panel);
+  color: var(--text);
+  font: 500 13px var(--ui);
+  cursor: pointer;
+}
+.btn:hover:not(:disabled) {
+  border-color: var(--card-hover);
+}
+.btn.primary {
+  background: var(--text);
+  border-color: var(--text);
+  color: var(--bg);
+}
+.btn.danger {
+  border-color: var(--bad);
+  color: var(--bad);
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.btn:focus-visible,
+.field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.field {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 7px 12px;
+  border-radius: var(--pill-r);
+  border: var(--pill-border);
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.field::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
+}
+.state {
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 99px;
+  font-weight: 600;
+  background: var(--chip-off);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* ---------- connect screen ---------- */
+.connect {
+  display: grid;
+  gap: 18px;
+  width: min(640px, 100%);
+  margin: 0 auto;
+  padding: 56px 28px 40px;
+}
+.hero p {
+  margin-top: 6px;
+  color: var(--muted);
+}
+.clusters {
+  display: grid;
+  gap: 10px;
+}
+.cluster {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 12px;
+}
+.cluster .info {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.servers {
+  color: var(--muted);
+  font-size: 12.5px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cluster .row,
+.cluster .error {
+  grid-column: 1 / -1;
+}
+.cluster .row {
+  margin-top: 2px;
+}
+.form {
+  display: grid;
+  gap: 14px;
+}
+.form label {
+  display: block;
+  font: var(--label-font);
+  color: var(--muted);
+}
+.form .field {
+  color: var(--text);
+  font-size: 14px;
+}
+.demo {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding-top: 18px;
+  border-top: var(--bar-border);
+  color: var(--muted);
+}
+.demo b {
+  color: var(--text);
+  font-weight: 600;
+}
+.demo .error {
+  grid-column: 1 / -1;
+}

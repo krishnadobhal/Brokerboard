@@ -280,7 +280,12 @@ fn fake_messages_ordered_with_all_kinds() {
     }
     assert!(rows_of(&page).iter().any(|m| m.key.as_deref().is_some_and(|k| k.starts_with("order-"))));
     // deterministic
-    assert_eq!(r.read_messages("orders", 1, 100, 10).unwrap(), FakeReader::new().read_messages("orders", 1, 100, 10).unwrap());
+    // (timestamps come from the wall clock, so they may differ by a millisecond between two readers)
+    let strip = |mut v: Vec<RawMessage>| {
+        v.iter_mut().for_each(|m| m.timestamp_ms = None);
+        v
+    };
+    assert_eq!(strip(r.read_messages("orders", 1, 100, 10).unwrap()), strip(FakeReader::new().read_messages("orders", 1, 100, 10).unwrap()));
 }
 
 #[test]

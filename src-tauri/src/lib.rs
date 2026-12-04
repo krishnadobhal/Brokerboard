@@ -1,7 +1,250 @@
 pub mod kafka;
 pub mod model;
 pub mod reader;
+pub mod store;
 
-pub use model::*;
 pub use kafka::RdkafkaReader;
+pub use model::*;
 pub use reader::{ClusterReader, FakeReader};
+
+use kafka::{ConnConfig, Security};
+use serde::Serialize;
+use std::sync::{Arc, Mutex};
+use store::{Keychain, SavedCluster, SavedSecurity, Secrets};
+use tauri::{async_runtime::spawn_blocking, Manager};
+
+// ---- connection state ----
+
+pub struct Conn {
+    name: String,
+    reader: Arc<dyn ClusterReader>,
+    /// previous raw snapshot, for write rates
+    prev: Option<RawSnapshot>,
+}
+
+/// One cluster at a time; `None` = on the connect screen.
+pub type Shared = Arc<Mutex<Option<Conn>>>;
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClusterInfo {
+    pub cluster: String,
+    pub brokers: usize,
+}
+
+const MAX_PAGE: usize = 500;
+const NOT_CONNECTED: &str = "not connected";
+
+fn err(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
+
+pub fn conn_config(c: &SavedCluster, password: &str) -> ConnConfig {
+    let sasl = || {
+        (
+            c.mechanism.unwrap_or(kafka::SaslMechanism::Plain),
+            c.username.clone().unwrap_or_default(),
+            password.to_string(),
+        )
+    };
+    let security = match c.security {
+        SavedSecurity::Plaintext => Security::Plaintext,
+        SavedSecurity::Ssl => Security::Ssl,
+        SavedSecurity::SaslPlaintext => {
+            let (mechanism, username, password) = sasl();
+            Security::SaslPlaintext {
+                mechanism,
+                username,
+                password,
+            }
+        }
+        SavedSecurity::SaslSsl => {
+            let (mechanism, username, password) = sasl();
+            Security::SaslSsl {
+                mechanism,
+                username,
+                password,
+            }
+        }
+    };
+    ConnConfig {
+        bootstrap_servers: c.bootstrap_servers.clone(),
+        security,
+    }
+}
+
+// ---- command bodies (plain functions so tests need no Tauri runtime) ----
+
+/// Take one snapshot to prove the reader works, then make it the current connection.
+/// Blocking: runs a broker round trip.
+pub fn open(
+    state: &Shared,
+    reader: Arc<dyn ClusterReader>,
+    name: Option<&str>,
+) -> Result<ClusterInfo, String> {
+    let raw = reader.snapshot().map_err(err)?;
+    let info = ClusterInfo {
+        cluster: name.map_or_else(|| raw.cluster.clone(), str::to_string),
+        brokers: raw.brokers,
+    };
+    *state.lock().unwrap() = Some(Conn {
+        name: info.cluster.clone(),
+        reader,
+        prev: Some(raw),
+    });
+    Ok(info)
+}
+
+pub fn connect_demo(state: &Shared) -> Result<ClusterInfo, String> {
+    open(state, Arc::new(FakeReader::new()), None)
+}
+
+pub fn disconnect(state: &Shared) {
+    *state.lock().unwrap() = None;
+}
+
+/// Blocking. The lock is not held across the broker call.
+pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
+    let (reader, prev, name) = {
+        let g = state.lock().unwrap();
+        let c = g.as_ref().ok_or(NOT_CONNECTED)?;
+        (c.reader.clone(), c.prev.clone(), c.name.clone())
+    };
+    let raw = reader.snapshot().map_err(err)?;
+    let mut s = build_snapshot(prev.as_ref(), &raw);
+    s.cluster = name;
+    // ponytail: overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
+    if let Some(c) = state.lock().unwrap().as_mut() {
+        c.prev = Some(raw);
+    }
+    Ok(if hide { hide_internal(s) } else { s })
+}
+
+pub fn read(
+    state: &Shared,
+    topic: &str,
+    partition: i32,
+    from: i64,
+    limit: usize,
+) -> Result<MessagePage, String> {
+    let reader = state
+        .lock()
+        .unwrap()
+        .as_ref()
+        .ok_or(NOT_CONNECTED)?
+        .reader
+        .clone();
+    let raw = reader
+        .read_messages(topic, partition, from, limit.min(MAX_PAGE))
+        .map_err(err)?;
+    Ok(to_page(raw, from))
+}
+
+// ---- Tauri commands (same names as the contract; the plain functions above hold the logic) ----
+
+mod commands {
+    use super::*;
+
+    fn data_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+        app.path().app_data_dir().map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn list_clusters(app: tauri::AppHandle) -> Result<Vec<SavedCluster>, String> {
+        store::list(&data_dir(&app)?).map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn save_cluster(
+        app: tauri::AppHandle,
+        cluster: SavedCluster,
+        password: Option<String>,
+    ) -> Result<SavedCluster, String> {
+        store::save(&data_dir(&app)?, &Keychain, cluster, password.as_deref()).map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn delete_cluster(app: tauri::AppHandle, id: String) -> Result<(), String> {
+        store::delete(&data_dir(&app)?, &Keychain, &id).map_err(err)
+    }
+
+    #[tauri::command]
+    pub async fn connect(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        id: String,
+    ) -> Result<ClusterInfo, String> {
+        let dir = data_dir(&app)?;
+        let state = state.inner().clone();
+        spawn_blocking(move || {
+            let saved = store::list(&dir)
+                .map_err(err)?
+                .into_iter()
+                .find(|c| c.id == id)
+                .ok_or("unknown cluster")?;
+            let password = Keychain.get(&id).map_err(err)?.unwrap_or_default();
+            super::open(
+                &state,
+                Arc::new(RdkafkaReader::new(conn_config(&saved, &password))),
+                Some(&saved.name),
+            )
+        })
+        .await
+        .map_err(err)?
+    }
+
+    #[tauri::command]
+    pub async fn connect_demo(state: tauri::State<'_, Shared>) -> Result<ClusterInfo, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::connect_demo(&state))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
+    pub fn disconnect(state: tauri::State<'_, Shared>) {
+        super::disconnect(&state)
+    }
+
+    #[tauri::command]
+    pub async fn snapshot(
+        state: tauri::State<'_, Shared>,
+        hide_internal: bool,
+    ) -> Result<Snapshot, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::snapshot(&state, hide_internal))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
+    pub async fn read_messages(
+        state: tauri::State<'_, Shared>,
+        topic: String,
+        partition: i32,
+        from: i64,
+        limit: usize,
+    ) -> Result<MessagePage, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::read(&state, &topic, partition, from, limit))
+            .await
+            .map_err(err)?
+    }
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .manage(Shared::default())
+        .invoke_handler(tauri::generate_handler![
+            commands::list_clusters,
+            commands::save_cluster,
+            commands::delete_cluster,
+            commands::connect,
+            commands::connect_demo,
+            commands::disconnect,
+            commands::snapshot,
+            commands::read_messages
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running Kafka Visualizer");
+}
