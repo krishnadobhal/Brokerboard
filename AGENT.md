@@ -1,6 +1,6 @@
 # Brokerboard
 
-Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It never writes to Kafka.
+Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It never writes to Kafka except an explicit user-initiated produce.
 
 ## Commands
 - `pnpm tauri dev` run the app. `pnpm test` Vitest. `npx tsc --noEmit` typecheck. `pnpm build` then `pnpm check:dist`.

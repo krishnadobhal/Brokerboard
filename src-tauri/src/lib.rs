@@ -34,6 +34,7 @@ pub struct ClusterInfo {
 
 const MAX_PAGE: usize = 500;
 const NOT_CONNECTED: &str = "not connected";
+const MAX_PAYLOAD: usize = 1_000_000;
 
 fn err(e: impl std::fmt::Display) -> String {
     format!("{e:#}")
@@ -140,6 +141,21 @@ pub fn read(
     Ok(to_page(raw, from))
 }
 
+pub fn produce(
+    state: &Shared,
+    topic: &str,
+    partition: Option<i32>,
+    key: Option<&str>,
+    headers: &[(String, String)],
+    payload: &str,
+) -> Result<Produced, String> {
+    if payload.len() > MAX_PAYLOAD {
+        return Err(format!("payload too large (max {MAX_PAYLOAD} bytes)"));
+    }
+    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    reader.produce(topic, partition, key, headers, payload).map_err(err)
+}
+
 // ---- Tauri commands (same names as the contract; the plain functions above hold the logic) ----
 
 mod commands {
@@ -241,6 +257,21 @@ mod commands {
             .await
             .map_err(err)?
     }
+
+    #[tauri::command]
+    pub async fn produce(
+        state: tauri::State<'_, Shared>,
+        topic: String,
+        partition: Option<i32>,
+        key: Option<String>,
+        headers: Vec<(String, String)>,
+        payload: String,
+    ) -> Result<Produced, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::produce(&state, &topic, partition, key.as_deref(), &headers, &payload))
+            .await
+            .map_err(err)?
+    }
 }
 
 pub fn run() {
@@ -255,7 +286,8 @@ pub fn run() {
             commands::connect_demo,
             commands::disconnect,
             commands::snapshot,
-            commands::read_messages
+            commands::read_messages,
+            commands::produce
         ])
         .run(tauri::generate_context!())
         .expect("error while running Brokerboard");

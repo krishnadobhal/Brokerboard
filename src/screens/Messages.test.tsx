@@ -226,3 +226,9 @@ it("Back and the breadcrumb call onBack", async () => {
   expect(onBack).toHaveBeenCalled();
   expect(within(screen.getByLabelText("Breadcrumb")).getByText("P0")).toBeInTheDocument();
 });
+
+it("Produce opens the produce dialog for the current partition", async () => {
+  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={2} snap={snap} onBack={() => {}} onPartition={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: "Produce" }));
+  expect(screen.getByRole("button", { name: "Send to partition 2" })).toBeInTheDocument();
+});

@@ -5,6 +5,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub trait ClusterReader: Send + Sync {
     fn snapshot(&self) -> Result<RawSnapshot>;
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>>;
+    /// The one write: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
+    fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
 }
 
 // ---- demo cluster (seeded from the UI mockup) ----
@@ -153,5 +155,17 @@ impl ClusterReader for FakeReader {
             o += 1;
         }
         Ok(out)
+    }
+
+    // ponytail: validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
+    fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, _headers: &[(String, String)], _payload: &str) -> Result<Produced> {
+        let n = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?.2.len() as u64;
+        let partition = match (partition, key) {
+            (Some(p), _) => p,
+            (None, Some(k)) => (mix(k.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64))) % n) as i32,
+            (None, None) => 0,
+        };
+        let (_, high, _) = self.part(topic, partition)?;
+        Ok(Produced { partition, offset: high })
     }
 }

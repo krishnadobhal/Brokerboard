@@ -3,6 +3,14 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
+/// Where a produced record landed.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Produced {
+    pub partition: i32,
+    pub offset: i64,
+}
+
 // ---- raw data, as read from a cluster ----
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -1,10 +1,14 @@
-//! Real cluster access through librdkafka. Strictly read-only: metadata, watermarks, group
-//! listing, committed-offset fetch, and group-less consumers that are only ever assigned.
+//! Real cluster access through librdkafka. Read-only (metadata, watermarks, group listing,
+//! committed-offset fetch, group-less consumers that are only ever assigned) except `produce`,
+//! which sends one explicit user-initiated record.
 use crate::model::*;
 use crate::reader::ClusterReader;
 use anyhow::{anyhow, Result};
 use rdkafka::consumer::{BaseConsumer, Consumer};
-use rdkafka::message::Headers;
+use rdkafka::message::{Header, Headers, OwnedHeaders};
+use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer, ProducerContext};
+use rdkafka::ClientContext;
+use std::sync::mpsc::{channel, Sender};
 use rdkafka::{ClientConfig, Message, Offset, TopicPartitionList};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -68,6 +72,19 @@ pub fn client_config(cfg: &ConnConfig) -> ClientConfig {
     c
 }
 
+/// Hands each delivery report back to the `produce` call that sent it.
+struct Delivery;
+impl ClientContext for Delivery {}
+impl ProducerContext for Delivery {
+    type DeliveryOpaque = Box<Sender<Result<Produced, String>>>;
+    fn delivery(&self, result: &DeliveryResult<'_>, tx: Self::DeliveryOpaque) {
+        let _ = tx.send(match result {
+            Ok(m) => Ok(Produced { partition: m.partition(), offset: m.offset() }),
+            Err((e, _)) => Err(e.to_string()),
+        });
+    }
+}
+
 const READ_BUDGET: Duration = Duration::from_millis(1500);
 
 pub struct RdkafkaReader {
@@ -127,6 +144,28 @@ impl RdkafkaReader {
 }
 
 impl ClusterReader for RdkafkaReader {
+    // ponytail: a producer per send (fine for hand-sent records); keep one around if bulk producing is ever added.
+    fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced> {
+        let mut c = client_config(&self.cfg);
+        c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        c.set("message.timeout.ms", self.timeout.as_millis().to_string());
+        let p: BaseProducer<Delivery> = c.create_with_context(Delivery)?;
+        let (tx, rx) = channel();
+        let mut rec = BaseRecord::with_opaque_to(topic, Box::new(tx)).payload(payload);
+        if let Some(k) = key {
+            rec = rec.key(k);
+        }
+        if let Some(part) = partition {
+            rec = rec.partition(part);
+        }
+        if !headers.is_empty() {
+            rec = rec.headers(headers.iter().fold(OwnedHeaders::new(), |h, (k, v)| h.insert(Header { key: k, value: Some(v.as_str()) })));
+        }
+        p.send(rec).map_err(|(e, _)| anyhow!(e))?;
+        p.flush(self.timeout)?;
+        rx.try_recv().map_err(|_| anyhow!("no delivery report within {}s", self.timeout.as_secs()))?.map_err(|e| anyhow!(e))
+    }
+
     // ponytail: one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
     fn snapshot(&self) -> Result<RawSnapshot> {
         let c = self.consumer(None)?;

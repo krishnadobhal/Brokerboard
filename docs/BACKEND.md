@@ -12,7 +12,7 @@ Rust, Tauri 2 commands, `rdkafka`. Code in `src-tauri/src`, tests in `src-tauri/
 - No new crate if std or an installed crate does it.
 
 ## Rules
-- Read-only towards Kafka: no produce, commit, offset reset or topic changes. A test greps `src-tauri/src` for write APIs.
+- Read-only towards Kafka except the explicit user-initiated `produce`: no commit, offset reset or topic changes. A test greps `src-tauri/src` for write APIs (only `BaseProducer` is allowed).
 - Do not add fields to `ConnConfig`: tests construct it literally. Pass extra options as command arguments or builder methods.
 - Cap anything the UI can request (see `MAX_PAGE` in `lib.rs`).
 - New command: add it to `generate_handler!` and a typed wrapper in `src/api.ts`.

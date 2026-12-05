@@ -321,12 +321,29 @@ fn fake_read_clamps_and_bounds() {
     assert!(r.read_messages("orders", 9, 0, 5).is_err());
 }
 
-// ---- 8. read-only guard ----
+// ---- produce (the one user-initiated write) ----
+
+#[test]
+fn fake_produce_routes_and_validates() {
+    let r = FakeReader::new();
+    let (_, high) = high_of(&r, "orders", 1);
+    let p = r.produce("orders", Some(1), Some("k"), &[("h".into(), "v".into())], "{}").unwrap();
+    assert_eq!(p.partition, 1);
+    assert!(p.offset >= high);
+    // no explicit partition: key picks one inside the topic, same key -> same partition
+    let a = r.produce("orders", None, Some("order-1"), &[], "x").unwrap();
+    let b = r.produce("orders", None, Some("order-1"), &[], "y").unwrap();
+    assert!((0..3).contains(&a.partition) && a.partition == b.partition);
+    assert!(r.produce("nope", None, None, &[], "x").is_err());
+    assert!(r.produce("orders", Some(9), None, &[], "x").is_err());
+}
+
+// ---- 8. read-only guard (only the producer is allowed) ----
 
 #[test]
 fn source_has_no_write_apis() {
     const FORBIDDEN: &[&str] = &[
-        "FutureProducer", "BaseProducer", "ThreadedProducer", ".commit(", "commit_message",
+        "FutureProducer", "ThreadedProducer", ".commit(", "commit_message",
         "commit_consumer_state", "store_offset", "AdminClient", "create_topics", "delete_topics",
         "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
     ];

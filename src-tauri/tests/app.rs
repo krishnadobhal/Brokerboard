@@ -1,7 +1,7 @@
 //! Phase 2: saved-cluster store, connection mapping, and the command layer (no Tauri runtime).
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
-use kafka_visualizer::{conn_config, connect_demo, disconnect, read, snapshot, Shared};
+use kafka_visualizer::{conn_config, connect_demo, disconnect, produce, read, snapshot, Shared};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -273,4 +273,15 @@ fn clear_passwords_removes_every_saved_password_but_keeps_clusters() {
     assert_eq!(keys.get(&a.id).unwrap(), None);
     assert_eq!(store::list(&dir).unwrap().len(), 2);
     assert_eq!(keys.get(&b.id).unwrap(), None);
+}
+
+#[test]
+fn produce_needs_a_connection_and_caps_payload() {
+    let s = Shared::default();
+    assert_eq!(produce(&s, "orders", None, None, &[], "x").unwrap_err(), "not connected");
+    connect_demo(&s).unwrap();
+    let p = produce(&s, "orders", Some(0), Some("k"), &[], "{\"a\":1}").unwrap();
+    assert_eq!(p.partition, 0);
+    assert!(produce(&s, "orders", Some(0), None, &[], &"x".repeat(1_000_001)).is_err());
+    assert!(produce(&s, "nope", None, None, &[], "x").is_err());
 }
