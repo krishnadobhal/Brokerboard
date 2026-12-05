@@ -20,6 +20,13 @@ Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite fronten
 - `src/Dropdown.tsx` themed select, use it instead of native `<select>`.
 - `src-tauri/src`: `lib.rs` commands, `kafka.rs` real reader, `reader.rs` `ClusterReader` trait + demo cluster, `store.rs` saved clusters + keychain secrets, `model.rs` types.
 
+## i18n
+- `src/locales/en.json` is the source of truth. Every user-visible string goes through `t("area.key")` (`src/i18n.ts`); never hard-code UI text. Call `useLocale()` in components that render `t()`.
+- Adding a string: add the key to `en.json`, then `pnpm i18n:gen <code> "<Language>"` for every pack. The parity test fails until all packs have it. `pnpm i18n:check` reports stale or missing keys.
+- Adding a language: create `src/locales/<code>.json`, register it in `packLoaders`, `localePacks` and `localeChoices` (`src/locales/index.ts`), then generate it.
+- Do not translate: Kafka terms (topic, partition, offset, consumer group, broker), payloads, JSON/hex/CSV, cluster names. Backend (Rust) errors stay English; map them to keys on the frontend.
+- Where: `src/locales/`, `src/i18n.ts`, the `language` setting in `src/settings.ts`, `scripts/generate-locale.mjs`.
+
 ## Reuse first
 Always search for an existing function, component, type or token before writing a new one, and reuse it. Details: `docs/FRONTEND.md` and `docs/BACKEND.md`. Read the one for the side you are changing.
 

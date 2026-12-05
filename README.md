@@ -127,6 +127,12 @@ docs/                 BUILD, FRONTEND, BACKEND guides
 
 Contributor rules (test-first, reuse first, styling tokens) are in [AGENT.md](AGENT.md).
 
+## Languages
+
+English, Deutsch, Español, Français, हिन्दी, Italiano, 日本語, 한국어, Polski, Português (Brasil), Русский, Türkçe, Українська, Tiếng Việt, 简体中文, 繁體中文. Pick one in Settings > Appearance > Language; it applies live.
+
+Add a language: create `src/locales/<code>.json`, register it in `packLoaders`, `localePacks` and `localeChoices` in `src/locales/index.ts`, then run `pnpm i18n:gen <code> "<Language>"` (needs the `claude` CLI). `pnpm i18n:check` verifies every pack.
+
 ## Privacy
 
 Personal-use software. It makes no network calls except to the Kafka brokers you configure, collects no telemetry, and stores passwords only in the OS keychain. Third-party licenses are listed in Settings, About.
