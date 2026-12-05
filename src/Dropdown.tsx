@@ -4,7 +4,7 @@ export type Option = { value: string; label: string };
 
 /** Themed replacement for <select>: trigger button + fixed-position listbox (escapes clipped/scrolling parents). */
 /** The root zoom set by applyAppearance (the text-size setting). */
-const pageZoom = () => parseFloat(document.documentElement.style.zoom) || 1;
+export const pageZoom =() => parseFloat(document.documentElement.style.zoom) || 1;
 
 export function Dropdown({ label, value, options, onChange, disabled, className = "", bare }: {
   label: string;

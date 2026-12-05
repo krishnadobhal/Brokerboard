@@ -12,7 +12,7 @@ const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
 };
-type Open = { topic: string; partition: number };
+type Open = { topic: string; partition: number; at?: number }; // `at`: bookmark offset to open, never persisted
 const lastOpen = (): Open | null => {
   try { const v = JSON.parse(ls.get("kv.last") ?? "null"); return typeof v?.topic === "string" && Number.isInteger(v.partition) ? v : null; } catch { return null; }
 };
@@ -25,7 +25,7 @@ export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const { readOnlyBadge } = useSettings();
   const first = useRef(true);
-  const go = (o: Open | null) => (setOpen(o), o && getSettings().rememberLast && ls.set("kv.last", JSON.stringify(o)));
+  const go = (o: Open | null) => (setOpen(o), o && getSettings().rememberLast && ls.set("kv.last", JSON.stringify({ topic: o.topic, partition: o.partition })));
   const connect = (info: ClusterInfo) => (setConnected(info), setOpen(getSettings().rememberLast ? lastOpen() : null));
   useEffect(() => {
     if (!first.current) return;
@@ -66,9 +66,11 @@ export default function App() {
           info={connected}
           topic={open.topic}
           partition={open.partition}
+          at={open.at}
           snap={snap}
           onBack={() => go(null)}
-          onPartition={(partition) => go({ ...open, partition })}
+          onPartition={(partition) => go({ topic: open.topic, partition })}
+          onOpen={go}
           {...switchProps}
         />
       )}

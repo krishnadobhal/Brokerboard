@@ -7,6 +7,8 @@ import { useSettings, type Settings as S } from "../settings";
 import { t, useLocale } from "../i18n";
 import { SettingsButton } from "./Settings";
 import ProduceDialog from "../ProduceDialog";
+import SavedBar, { BookmarkToggle } from "./SavedBar";
+import type { Bookmark } from "../saved";
 import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 
 interface Props {
@@ -17,6 +19,10 @@ interface Props {
   snap: Snapshot | null;
   onBack: () => void;
   onPartition: (p: number) => void;
+  /** open this offset (selected, page starting there) once the partition is known */
+  at?: number;
+  /** a bookmark in another topic/partition was chosen: App switches the open partition */
+  onOpen?: (o: { topic: string; partition: number; at: number }) => void;
 }
 
 const PREVIEW = 200;
@@ -45,7 +51,7 @@ const lastEnd = (rows: Row[]) => {
   return r.type === "gap" ? r.to : r.offset;
 };
 
-export default function Messages({ info, topic, partition, snap, onBack, onPartition, onSwitched, onAddCluster }: Props & SwitchProps) {
+export default function Messages({ info, topic, partition, snap, onBack, onPartition, at, onOpen, onSwitched, onAddCluster }: Props & SwitchProps) {
   useLocale();
   const st = useSettings();
   const stRef = useRef(st);
@@ -92,8 +98,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     const p = partRef.current;
     if (!p) return;
     setRows([]);
-    setSelected(null);
-    load(startFrom(p, st.startAt, st.startN, st.pageSize), true);
+    setSelected(at ?? null);
+    if (at === undefined) load(startFrom(p, st.startAt, st.startN, st.pageSize), true);
+    else load(Math.max(at, p.low), false);
     return () => void seq.current++;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic, partition, known]);
@@ -138,6 +145,12 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     if (goto.trim() === "" || !Number.isInteger(n) || n < 0) return;
     load(Math.max(n, part?.low ?? 0), false);
     setSelected(null);
+  };
+
+  const openBookmark = (b: Bookmark) => {
+    if (b.topic !== topic || b.partition !== partition) return onOpen?.({ topic: b.topic, partition: b.partition, at: b.offset });
+    load(Math.max(b.offset, part?.low ?? 0), false);
+    setSelected(b.offset);
   };
 
   const groups = groupsFor(snap, topic, partition);
@@ -212,6 +225,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         >
           <form className="tools flex items-center gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
             <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")}value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
             <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")}inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
             <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
@@ -285,6 +299,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           </div>
         </section>
         <aside className="insp sticky top-[52px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label={t("msg.detailAria")} aria-live="polite">
+          {sel && <BookmarkToggle topic={topic} partition={partition} offset={sel.offset} />}
           {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">{t("msg.selectHint")}</p>}
         </aside>
       </main>

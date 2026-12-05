@@ -6,6 +6,8 @@ import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
 import { loadLocale } from "../i18n";
 import { locales } from "../locales";
 import Messages from "./Messages";
+import { pick } from "../test-utils";
+import { bookmarks } from "../saved";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -195,7 +197,7 @@ it("keeps only 1000 rows while tailing", async () => {
   for (let i = 0; i < 25; i++) await tick(1000); // 25 ticks x 50 rows on top of the first page
   expect(container.querySelectorAll(".msg").length).toBeLessThanOrEqual(1000);
   expect(screen.getByText(/^Showing 1,000 of/)).toBeInTheDocument();
-});
+}, 20000); // ponytail: heavy under parallel load, 2.3s alone
 
 it("shows a read error", async () => {
   mock.mockImplementation(async () => {
@@ -231,4 +233,84 @@ it("Produce opens the produce dialog for the current partition", async () => {
   await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={2} snap={snap} onBack={() => {}} onPartition={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Produce" }));
   expect(screen.getByRole("button", { name: "Send to partition 2" })).toBeInTheDocument();
+});
+
+// ---- bookmarks and saved queries ----
+const openMarks = () => fireEvent.click(screen.getByRole("button", { name: "Bookmarks" }));
+const openQueries = () => fireEvent.click(screen.getByRole("button", { name: "Queries" }));
+const stored = (k: string) => JSON.parse(localStorage.getItem(k)!);
+
+it("bookmarks the selected message, toggles it, and re-opens it in the same partition from its offset", async () => {
+  await setup();
+  fireEvent.click(screen.getByText("order-996"));
+  fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
+  expect(stored("kv.bookmarks")).toMatchObject([{ topic: "orders", partition: 0, offset: 996 }]);
+  fireEvent.click(screen.getByRole("button", { name: "Remove bookmark" }));
+  expect(stored("kv.bookmarks")).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
+
+  mock.mockClear();
+  openMarks();
+  fireEvent.click(screen.getByRole("button", { name: "orders P0 @ 996" }));
+  await tick(0);
+  expect(reads().at(-1)).toMatchObject({ topic: "orders", partition: 0, from: 996 });
+  expect(screen.getByRole("heading", { name: "Offset 996" })).toBeInTheDocument();
+});
+
+it("opening a bookmark in another partition asks the app to switch, with the offset", async () => {
+  const onOpen = vi.fn();
+  bookmarks.add({ name: "far", topic: "orders", partition: 2, offset: 77 });
+  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={snap} onBack={() => {}} onPartition={() => {}} onOpen={onOpen} />);
+  openMarks();
+  fireEvent.click(screen.getByRole("button", { name: "far" }));
+  expect(onOpen).toHaveBeenCalledWith({ topic: "orders", partition: 2, at: 77 });
+});
+
+it("the `at` prop loads from that offset and selects it", async () => {
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? page(msg(500), msg(501)) : undefined));
+  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={snap} at={500} onBack={() => {}} onPartition={() => {}} />);
+  expect(reads()[0]).toMatchObject({ from: 500 });
+  expect(screen.getByRole("heading", { name: "Offset 500" })).toBeInTheDocument();
+});
+
+it("saves the current filter, applies it later from the dropdown, renames and deletes it", async () => {
+  await setup();
+  const box = screen.getByLabelText("Filter");
+  fireEvent.change(box, { target: { value: "order-99" } });
+  openQueries();
+  fireEvent.click(screen.getByRole("button", { name: "Save current filter" }));
+  expect(stored("kv.queries")).toMatchObject([{ name: "order-99", filter: "order-99" }]);
+
+  fireEvent.change(box, { target: { value: "" } });
+  pick("Saved queries", "order-99");
+  expect(box).toHaveValue("order-99");
+
+  fireEvent.click(screen.getByRole("button", { name: "Rename order-99" }));
+  const input = screen.getByRole("textbox", { name: "Rename order-99" });
+  fireEvent.change(input, { target: { value: "nines" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(stored("kv.queries")[0].name).toBe("nines");
+
+  fireEvent.click(screen.getByRole("button", { name: "Delete nines" }));
+  expect(stored("kv.queries")).toEqual([]);
+});
+
+it("cannot save an empty filter", async () => {
+  await setup();
+  openQueries();
+  expect(screen.getByRole("button", { name: "Save current filter" })).toBeDisabled();
+});
+
+it("renames and deletes bookmarks", async () => {
+  await setup();
+  fireEvent.click(screen.getByText("order-995"));
+  fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
+  openMarks();
+  fireEvent.click(screen.getByRole("button", { name: "Rename orders P0 @ 995" }));
+  const input = screen.getByRole("textbox", { name: "Rename orders P0 @ 995" });
+  fireEvent.change(input, { target: { value: "first" } });
+  fireEvent.keyDown(input, { key: "Enter" });
+  expect(stored("kv.bookmarks")[0].name).toBe("first");
+  fireEvent.click(screen.getByRole("button", { name: "Delete first" }));
+  expect(stored("kv.bookmarks")).toEqual([]);
 });
