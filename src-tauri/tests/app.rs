@@ -213,6 +213,42 @@ fn read_messages_through_command_layer() {
     assert!(read(&s, "nope", 0, 0, 5).is_err());
 }
 
+fn offsets(page: &kafka_visualizer::model::MessagePage) -> Vec<i64> {
+    use kafka_visualizer::model::Row;
+    page.rows.iter().map(|r| match r { Row::Message(m) => m.offset, Row::Gap { from, .. } => *from }).collect()
+}
+
+#[test]
+fn read_from_a_mid_offset_starts_there() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    let page = read(&s, "orders", 0, 5000, 3).unwrap();
+    assert_eq!(offsets(&page), vec![5000, 5001, 5002]);
+}
+
+#[test]
+fn read_past_the_high_watermark_is_empty() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    assert!(read(&s, "orders", 0, 100_000_000, 10).unwrap().rows.is_empty());
+}
+
+#[test]
+fn read_inside_a_compacted_gap_reports_it() {
+    use kafka_visualizer::model::Row;
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    // inventory/0: offsets 45..=49 of every 50 are gone
+    let page = read(&s, "inventory", 0, 43, 4).unwrap();
+    assert_eq!(page.rows[..3].iter().map(|r| matches!(r, Row::Gap { .. })).collect::<Vec<_>>(), vec![false, false, true]);
+    assert_eq!(page.rows[2], Row::Gap { from: 45, to: 49 });
+    assert_eq!(offsets(&page), vec![43, 44, 45, 50, 51]);
+    // starting inside the gap: leading gap from the requested offset
+    let page = read(&s, "inventory", 0, 47, 2).unwrap();
+    assert_eq!(page.rows[0], Row::Gap { from: 47, to: 49 });
+    assert_eq!(offsets(&page), vec![47, 50, 51]);
+}
+
 /// Touches the real OS keychain; run with `cargo test -- --ignored`.
 #[test]
 #[ignore]

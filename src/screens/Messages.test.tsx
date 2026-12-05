@@ -1,0 +1,178 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { useState } from "react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
+import Messages from "./Messages";
+
+vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+const mock = vi.mocked(invoke);
+
+const snap: Snapshot = {
+  cluster: "demo",
+  brokers: 3,
+  topics: [
+    { name: "orders", internal: false, rate: 90, partitions: [
+      { id: 0, low: 0, high: 1000, leader: 1, rate: 30 },
+      { id: 1, low: 0, high: 500, leader: 2, rate: 30 },
+      { id: 2, low: 0, high: 400, leader: 3, rate: 30 },
+    ] },
+  ],
+  groups: [
+    { id: "billing", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "orders", partition: 0, committed: 998, lag: 2 }] },
+    { id: "shipping", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "orders", partition: 0, committed: null, lag: 1000 }] },
+    { id: "other", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "payments", partition: 0, committed: 1, lag: 1 }] },
+  ],
+};
+
+const msg = (offset: number, over: Partial<MessageRow> = {}): MessageRow => ({
+  type: "message", offset, timestampMs: 1_700_000_000_000, key: `order-${offset}`,
+  value: JSON.stringify({ orderId: `order-${offset}`, total: 12.5 }), kind: "json", size: 40,
+  headers: [{ key: "trace-id", value: "tr-abc123" }], ...over,
+});
+const page = (...rows: Row[]): MessagePage => ({ rows });
+const lastPage = page(msg(995), msg(996), { type: "gap", from: 997, to: 997 }, msg(998), msg(999));
+
+const reads = () => mock.mock.calls.filter((c) => c[0] === "read_messages").map((c) => c[1] as { topic: string; partition: number; from: number; limit: number });
+const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+function Harness({ start = 0 }) {
+  const [p, setP] = useState(start);
+  return <Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={p} snap={snap} onBack={() => {}} onPartition={setP} />;
+}
+const setup = async (ui = <Harness />) => {
+  const r = render(ui);
+  await tick(0);
+  return r;
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  mock.mockReset();
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
+});
+afterEach(() => vi.useRealTimers());
+
+it("loads the latest page: from = max(low, high - 200), limit 200", async () => {
+  await setup();
+  expect(reads()).toEqual([{ topic: "orders", partition: 0, from: 800, limit: 200 }]);
+  expect(screen.getByText("order-999")).toBeInTheDocument();
+});
+
+it("shows the facts: offset range, retained, leader, write rate", async () => {
+  await setup();
+  const facts = screen.getByLabelText("Partition facts");
+  expect(facts).toHaveTextContent("0 to 1,000");
+  expect(facts).toHaveTextContent("1,000 msgs");
+  expect(facts).toHaveTextContent("broker 1");
+  expect(facts).toHaveTextContent("30 msg/s");
+});
+
+it("the partition switcher requests the other partition", async () => {
+  await setup();
+  fireEvent.click(screen.getByRole("tab", { name: "P1" }));
+  await tick(0);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 1, from: 300, limit: 200 });
+  expect(screen.getByRole("tab", { name: "P1" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("go to offset loads a page starting there", async () => {
+  await setup();
+  fireEvent.change(screen.getByLabelText("Go to offset"), { target: { value: "500" } });
+  fireEvent.submit(screen.getByLabelText("Go to offset").closest("form")!);
+  await tick(0);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 500, limit: 200 });
+});
+
+it("renders one dot per group that has an entry (filled = consumed) and a divider per group", async () => {
+  const { container } = await setup();
+  const first = container.querySelector(".msg")!; // offset 995: consumed by billing (998), pending for shipping (null)
+  const dots = first.querySelectorAll(".dots i");
+  expect(dots).toHaveLength(2);
+  expect(dots[0]).toHaveClass("done");
+  expect(dots[1]).not.toHaveClass("done");
+  expect(screen.getByText(/billing is here/)).toBeInTheDocument();
+  expect(screen.getByText(/shipping is here/)).toBeInTheDocument();
+});
+
+it("renders gap rows as deleted", async () => {
+  await setup();
+  expect(screen.getByText("offset 997 deleted")).toBeInTheDocument();
+});
+
+it("filters loaded rows by key or value text", async () => {
+  await setup();
+  fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "ORDER-996" } });
+  expect(screen.getByText("order-996")).toBeInTheDocument();
+  expect(screen.queryByText("order-995")).not.toBeInTheDocument();
+});
+
+it("clicking a row shows headers, pretty JSON and per-group status in the detail pane", async () => {
+  await setup();
+  fireEvent.click(screen.getByText("order-999"));
+  const pane = screen.getByLabelText("Message detail");
+  expect(pane).toHaveTextContent("Offset 999");
+  expect(pane).toHaveTextContent("trace-id");
+  expect(pane).toHaveTextContent("tr-abc123");
+  expect(pane.querySelector("pre")!.textContent).toBe('{\n  "orderId": "order-999",\n  "total": 12.5\n}');
+  expect(pane).toHaveTextContent(/billing\s*2 to go/); // committed 998: 999 - 998 + 1
+  expect(pane).toHaveTextContent(/shipping\s*1,000 to go/); // nothing committed: 999 - low(0) + 1
+  fireEvent.click(screen.getByText("order-995"));
+  expect(pane).toHaveTextContent(/billing\s*consumed/);
+});
+
+it("labels binary values as base64", async () => {
+  mock.mockImplementation(async () => page(msg(999, { kind: "bytes", value: "/wECAw==", size: 4 })));
+  await setup();
+  fireEvent.click(screen.getByText("order-999"));
+  const pane = screen.getByLabelText("Message detail");
+  expect(pane).toHaveTextContent(/base64/i);
+  expect(pane.querySelector("pre")!.textContent).toBe("/wECAw==");
+});
+
+it("live tail fetches after the last loaded offset once a second, appends, and pauses while the mouse is over the table", async () => {
+  await setup();
+  mock.mockImplementation(async () => page(msg(1000), msg(1001)));
+  fireEvent.click(screen.getByLabelText("Live tail"));
+  await tick(1000);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 1000, limit: 50 });
+  expect(screen.getByText("order-1001")).toBeInTheDocument();
+
+  const table = screen.getByRole("region", { name: "Messages" });
+  fireEvent.mouseEnter(table);
+  const n = reads().length;
+  await tick(3000);
+  expect(reads()).toHaveLength(n);
+  fireEvent.mouseLeave(table);
+  await tick(1000);
+  expect(reads().length).toBeGreaterThan(n);
+  expect(reads().at(-1)!.from).toBe(1002);
+});
+
+it("keeps only 1000 rows while tailing", async () => {
+  mock.mockImplementation(async (_c, a) => {
+    const from = (a as { from: number }).from;
+    return page(...Array.from({ length: 50 }, (_, i) => msg(from + i)));
+  });
+  const { container } = await setup();
+  fireEvent.click(screen.getByLabelText("Live tail"));
+  for (let i = 0; i < 25; i++) await tick(1000); // 25 ticks x 50 rows on top of the first page
+  expect(container.querySelectorAll(".msg").length).toBeLessThanOrEqual(1000);
+  expect(screen.getByText(/^Showing 1,000 of/)).toBeInTheDocument();
+});
+
+it("shows a read error", async () => {
+  mock.mockImplementation(async () => {
+    throw "boom";
+  });
+  await setup();
+  expect(screen.getByRole("alert")).toHaveTextContent("boom");
+});
+
+it("Back and the breadcrumb call onBack", async () => {
+  const onBack = vi.fn();
+  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={snap} onBack={onBack} onPartition={() => {}} />);
+  fireEvent.click(screen.getByRole("button", { name: /Back/ }));
+  expect(onBack).toHaveBeenCalled();
+  expect(within(screen.getByLabelText("Breadcrumb")).getByText("P0")).toBeInTheDocument();
+});

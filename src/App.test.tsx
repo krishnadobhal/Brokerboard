@@ -23,11 +23,12 @@ beforeEach(() => {
     if (cmd === "list_clusters") return [];
     if (cmd === "connect_demo") return { cluster: "demo", brokers: 3 };
     if (cmd === "snapshot") return snap;
+    if (cmd === "read_messages") return { rows: [] };
     return undefined;
   });
 });
 
-it("opens on the connect screen, the demo button leads to the flow screen, a partition opens the stub and Back returns, Disconnect returns", async () => {
+it("opens on the connect screen, the demo button leads to the flow screen, a partition opens the messages page and Back returns, Disconnect returns", async () => {
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
@@ -38,9 +39,10 @@ it("opens on the connect screen, the demo button leads to the flow screen, a par
   expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: true });
 
   await user.click(screen.getByText("P0"));
-  expect(screen.getByText("messages for orders/P0")).toBeInTheDocument();
-  await user.click(screen.getByRole("button", { name: "Back" }));
-  expect(screen.queryByText("messages for orders/P0")).not.toBeInTheDocument();
+  expect(await screen.findByText("/ partition 0")).toBeInTheDocument();
+  expect(mock).toHaveBeenCalledWith("read_messages", { topic: "orders", partition: 0, from: 0, limit: 200 });
+  await user.click(screen.getByRole("button", { name: /Back/ }));
+  expect(screen.queryByText("/ partition 0")).not.toBeInTheDocument();
 
   expect(screen.queryByRole("button", { name: "Open demo cluster" })).not.toBeInTheDocument();
 

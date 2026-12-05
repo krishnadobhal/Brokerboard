@@ -7,12 +7,14 @@ interface Props {
   info: ClusterInfo;
   onDisconnect: () => void;
   onOpenPartition: (topic: string, partition: number) => void;
+  /** called with every polled snapshot, so other screens can reuse it instead of polling again */
+  onSnapshot?: (s: Snapshot) => void;
 }
 type Hover = { kind: "topic" | "group"; id: string } | null;
 
 const POLL_MS = 2000;
 
-export default function Flow({ info, onDisconnect, onOpenPartition }: Props) {
+export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }: Props) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [hideInternal, setHideInternal] = useState(true);
@@ -24,7 +26,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition }: Props) {
     let alive = true;
     const poll = () =>
       api.snapshot(hideInternal).then(
-        (s) => alive && (setSnap(s), setError("")),
+        (s) => alive && (setSnap(s), onSnapshot?.(s), setError("")),
         (e) => alive && setError(String(e)),
       );
     poll();
