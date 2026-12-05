@@ -44,3 +44,9 @@ Details and pass criteria: `loadtest/README.md`.
 - `cargo` not found: add `%USERPROFILE%\.cargo\bin` to PATH.
 - `rdkafka` build fails: check CMake and the VS C++ tools are installed.
 - Buttons show a default border: Tailwind preflight is not imported, add `border-0`.
+
+## Git hooks
+`pnpm install` sets `core.hooksPath` to `.githooks` (the `prepare` script). Run `git config core.hooksPath .githooks` once if you skipped install.
+- `pre-commit`: `tsc --noEmit` and `vitest run`.
+- `pre-push`: the same, plus `cargo test` in `src-tauri` (log in `cargo-test.log`).
+- Skip once with `--no-verify` only when you have a reason, and say so.

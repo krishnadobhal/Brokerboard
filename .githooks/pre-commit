@@ -1,0 +1,5 @@
+#!/bin/sh
+# Fast checks: typecheck + frontend tests. Skip once with: git commit --no-verify
+set -e
+npx tsc --noEmit
+npx vitest run

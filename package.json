@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks",
     "dev": "vite",
     "prebuild": "node scripts/gen-licenses.mjs",
     "build": "tsc -b && vite build",

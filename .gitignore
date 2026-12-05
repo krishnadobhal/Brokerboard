@@ -5,3 +5,4 @@ src-tauri/gen/
 docs/PHASES.md
 .shots/
 loadtest/data/
+cargo-test.log

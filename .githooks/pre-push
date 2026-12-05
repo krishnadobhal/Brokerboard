@@ -1,0 +1,8 @@
+#!/bin/sh
+# Full checks: frontend + Rust tests. Skip once with: git push --no-verify
+set -e
+npx tsc --noEmit
+npx vitest run
+export PATH="$PATH:$HOME/.cargo/bin"
+cd src-tauri
+cargo test > ../cargo-test.log 2>&1 || { tail -40 ../cargo-test.log; echo "cargo test failed (full log: cargo-test.log)"; exit 1; }
