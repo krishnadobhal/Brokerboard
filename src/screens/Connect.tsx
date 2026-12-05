@@ -1,23 +1,25 @@
 import { useEffect, useState } from "react";
 import * as api from "../api";
+import { getSettings } from "../settings";
+import { SettingsButton } from "./Settings";
 import type { ClusterInfo, Mechanism, SavedCluster, Security } from "../api";
 
 const SECURITY_LABEL: Record<Security, string> = { plaintext: "Plaintext", ssl: "SSL", saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL" };
 const MECHANISM_LABEL: Record<Mechanism, string> = { plain: "PLAIN", scramSha256: "SCRAM-SHA-256", scramSha512: "SCRAM-SHA-512" };
 const isSasl = (s: Security) => s === "saslPlaintext" || s === "saslSsl";
-const serversOk = (v: string) => v.split(",").every((s) => /^[^\s:,]+:\d{1,5}$/.test(s.trim()));
+const brokerOk = (s: string) => /^[^\s:,]+:\d{1,5}$/.test(s.trim());
 
 interface Draft {
   id: string;
   name: string;
-  bootstrapServers: string;
+  brokers: string[]; // one host:port per row; saved as a comma-joined bootstrapServers
   security: Security;
   mechanism: Mechanism;
   username: string;
   password: string;
 }
 
-const blank: Draft = { id: "", name: "", bootstrapServers: "", security: "plaintext", mechanism: "plain", username: "", password: "" };
+const blank: Draft = { id: "", name: "", brokers: [""], security: "plaintext", mechanism: "plain", username: "", password: "" };
 
 function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSaved: () => void; onCancel: () => void }) {
   const [d, setD] = useState(initial);
@@ -26,8 +28,11 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
   const editing = d.id !== "";
   const sasl = isSasl(d.security);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((p) => ({ ...p, [k]: v }));
-  const serversBad = d.bootstrapServers.trim() !== "" && !serversOk(d.bootstrapServers);
-  const valid = d.name.trim() !== "" && serversOk(d.bootstrapServers.trim());
+  const filled = d.brokers.map((b) => b.trim()).filter(Boolean);
+  const serversBad = filled.some((b) => !brokerOk(b));
+  const valid = d.name.trim() !== "" && filled.length > 0 && !serversBad;
+  // a pasted "a:9092, b:9092" becomes one row per entry
+  const setBroker = (i: number, v: string) => set("brokers", d.brokers.flatMap((b, j) => (j === i ? v.split(",").map((x) => x.trim()) : [b])));
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -37,7 +42,7 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
     const cluster = {
       ...(editing && { id: d.id }),
       name: d.name.trim(),
-      bootstrapServers: d.bootstrapServers.split(",").map((s) => s.trim()).join(","),
+      bootstrapServers: filled.join(","),
       security: d.security,
       ...(sasl && { mechanism: d.mechanism, username: d.username.trim() }),
     };
@@ -57,12 +62,29 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
         Name
         <input className="field" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="prod-eu-1" autoFocus />
       </label>
-      <div className="f">
-        <label>
-          Bootstrap servers
-          <input className="field mono" value={d.bootstrapServers} onChange={(e) => set("bootstrapServers", e.target.value)} placeholder="broker1:9092, broker2:9092" />
-        </label>
-        {serversBad && <small className="bad">Use host:port, comma separated.</small>}
+      <div className="f" role="group" aria-labelledby="brokers-label">
+        <span id="brokers-label" className="brokers-label">Bootstrap servers</span>
+        {d.brokers.map((b, i) => (
+          <div className="row broker" key={i}>
+            <input
+              className="field mono"
+              aria-label={`Broker ${i + 1}`}
+              value={b}
+              onChange={(e) => setBroker(i, e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+              placeholder="broker:9092"
+            />
+            {d.brokers.length > 1 && (
+              <button className="btn" type="button" aria-label={`Remove broker ${i + 1}`} onClick={() => set("brokers", d.brokers.filter((_, j) => j !== i))}>
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+        {serversBad && <small className="bad">Use host:port, one per row.</small>}
+        <button className="btn" type="button" onClick={() => set("brokers", [...d.brokers, ""])}>
+          + Add broker
+        </button>
       </div>
       <label>
         Security
@@ -129,6 +151,7 @@ export default function Connect({ onConnected }: { onConnected: (info: ClusterIn
   async function open(id: string, start: () => Promise<ClusterInfo>) {
     setConnecting(id);
     setError(null);
+    if (id !== "demo") try { localStorage.setItem("kv.lastCluster", id); } catch { /* storage blocked */ }
     try {
       onConnected(await start());
     } catch (e) {
@@ -153,7 +176,10 @@ export default function Connect({ onConnected }: { onConnected: (info: ClusterIn
   return (
     <main className="connect">
       <header className="hero">
-        <h1>Connect to a cluster</h1>
+        <div className="hero-top">
+          <h1>Connect to a cluster</h1>
+          <SettingsButton />
+        </div>
         <p>Read-only: this app never produces, commits offsets or changes topics.</p>
       </header>
 
@@ -167,10 +193,10 @@ export default function Connect({ onConnected }: { onConnected: (info: ClusterIn
             </div>
             <span className="state">{SECURITY_LABEL[c.security]}</span>
             <div className="row">
-              <button className="btn primary" aria-label={`Connect ${c.name}`} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id))}>
+              <button className="btn primary" aria-label={`Connect ${c.name}`} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
                 {connecting === c.id ? "Connecting…" : "Connect"}
               </button>
-              <button className="btn" aria-label={`Edit ${c.name}`} disabled={busy} onClick={() => setForm({ ...blank, ...c, mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
+              <button className="btn" aria-label={`Edit ${c.name}`} disabled={busy} onClick={() => setForm({ ...blank, ...c, brokers: c.bootstrapServers.split(",").map((x) => x.trim()), mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
                 Edit
               </button>
               {confirming === c.id ? (

@@ -130,3 +130,15 @@ pub fn delete(dir: &Path, keys: &dyn Secrets, id: &str) -> Result<()> {
     write(dir, &all)?;
     keys.delete(id)
 }
+
+/// Delete every saved cluster's password from `keys`; clusters stay. Returns how many passwords existed.
+pub fn clear_passwords(dir: &Path, keys: &dyn Secrets) -> Result<usize> {
+    let mut n = 0;
+    for c in list(dir)? {
+        if keys.get(&c.id)?.is_some() {
+            keys.delete(&c.id)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}

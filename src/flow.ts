@@ -12,7 +12,7 @@ export interface Edge {
 
 export const MAX_WIDTH = 8;
 
-export const level = (lag: number): Level => (lag < 100 ? "ok" : lag < 2000 ? "warn" : "bad");
+export const level = (lag: number, t = { warn: 100, bad: 2000 }): Level => (lag < t.warn ? "ok" : lag < t.bad ? "warn" : "bad");
 export const strokeWidth = (rate: number) => Math.min(MAX_WIDTH, 1.5 + Math.max(0, rate) / 90);
 
 export const curvePath = (x1: number, y1: number, x2: number, y2: number) => {
@@ -21,12 +21,12 @@ export const curvePath = (x1: number, y1: number, x2: number, y2: number) => {
 };
 
 /** One edge per (group, topic) where the group has lag info and the topic is in the snapshot. */
-export const edges = (s: Snapshot): Edge[] => {
+export const edges = (s: Snapshot, t?: { warn: number; bad: number }): Edge[] => {
   const rate = new Map(s.topics.map((t) => [t.name, t.rate]));
   return s.groups.flatMap((g) =>
     Object.entries(g.lag)
       .filter(([topic]) => rate.has(topic))
-      .map(([topic, lag]) => ({ topic, group: g.id, lag, level: level(lag), width: strokeWidth(rate.get(topic)!) })),
+      .map(([topic, lag]) => ({ topic, group: g.id, lag, level: level(lag, t), width: strokeWidth(rate.get(topic)!) })),
   );
 };
 

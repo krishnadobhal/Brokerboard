@@ -1,0 +1,145 @@
+// User settings: one flat object in localStorage, validated on every load and write.
+import { useSyncExternalStore } from "react";
+import { validTheme, type Theme } from "./themes";
+
+export interface Settings {
+  // Appearance
+  scheme: "system" | "light" | "dark";
+  theme: string; // preset id or custom theme id
+  customThemes: Theme[];
+  animations: boolean;
+  fontSize: number; // px, 14 = default
+  uiFont: "geist" | "system";
+  monoFont: "geist-mono" | "consolas" | "system";
+  // Flow
+  pollSec: number; // 0 = off
+  hideInternal: boolean;
+  lagWarn: number;
+  lagBad: number;
+  // Messages
+  pageSize: number;
+  maxRows: number;
+  tailMs: number;
+  tailRows: number;
+  startAt: "latest" | "earliest" | "last";
+  startN: number;
+  rememberLast: boolean;
+  exportFormat: "json" | "csv";
+  // Data display
+  timeFormat: "local" | "utc" | "relative";
+  valueView: "auto" | "json" | "hex" | "raw";
+  binaryAs: "base64" | "utf8";
+  // Connection
+  requestTimeoutSec: number;
+  connectTimeoutSec: number;
+  autoConnect: string; // "" = never, "last" = last used, otherwise a saved cluster id
+  readOnlyBadge: boolean;
+  // Advanced
+  fpsOverlay: boolean;
+}
+
+export const DEFAULTS: Settings = {
+  scheme: "system",
+  theme: "classic",
+  customThemes: [],
+  animations: true,
+  fontSize: 14,
+  uiFont: "geist",
+  monoFont: "geist-mono",
+  pollSec: 2,
+  hideInternal: true,
+  lagWarn: 100,
+  lagBad: 2000,
+  pageSize: 200,
+  maxRows: 1000,
+  tailMs: 1000,
+  tailRows: 50,
+  startAt: "latest",
+  startN: 50,
+  rememberLast: false,
+  exportFormat: "json",
+  timeFormat: "local",
+  valueView: "auto",
+  binaryAs: "base64",
+  requestTimeoutSec: 10,
+  connectTimeoutSec: 30,
+  autoConnect: "",
+  readOnlyBadge: true,
+  fpsOverlay: false,
+};
+
+const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
+  scheme: ["system", "light", "dark"],
+  uiFont: ["geist", "system"],
+  monoFont: ["geist-mono", "consolas", "system"],
+  startAt: ["latest", "earliest", "last"],
+  exportFormat: ["json", "csv"],
+  timeFormat: ["local", "utc", "relative"],
+  valueView: ["auto", "json", "hex", "raw"],
+  binaryAs: ["base64", "utf8"],
+};
+const RANGE: Partial<Record<keyof Settings, [number, number]>> = {
+  fontSize: [10, 24],
+  pollSec: [0, 60],
+  lagWarn: [1, 1e9],
+  lagBad: [2, 1e9],
+  pageSize: [50, 500], // the backend caps a read at 500
+  maxRows: [200, 5000],
+  tailMs: [250, 10000],
+  tailRows: [1, 500],
+  startN: [1, 500],
+  requestTimeoutSec: [2, 120],
+  connectTimeoutSec: [2, 120],
+};
+
+export function sanitize(raw: unknown): Settings {
+  const out: Record<string, unknown> = { ...DEFAULTS };
+  if (raw && typeof raw === "object") {
+    const r = raw as Record<string, unknown>;
+    for (const k of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+      const v = r[k];
+      const d = DEFAULTS[k];
+      if (k === "customThemes") out[k] = Array.isArray(v) ? v.filter(validTheme) : [];
+      else if (ENUMS[k]) {
+        if (ENUMS[k]!.includes(v as string)) out[k] = v;
+      } else if (typeof d === "number") {
+        const [lo, hi] = RANGE[k] ?? [0, Infinity];
+        if (typeof v === "number" && Number.isFinite(v)) out[k] = Math.min(hi, Math.max(lo, Math.round(v)));
+      } else if (typeof v === typeof d) out[k] = v;
+    }
+  }
+  const s = out as unknown as Settings;
+  if (s.lagWarn >= s.lagBad) s.lagBad = s.lagWarn + 1;
+  return s;
+}
+
+const KEY = "kv.settings";
+const load = () => {
+  try {
+    return sanitize(JSON.parse(localStorage.getItem(KEY) ?? "null"));
+  } catch {
+    return sanitize(null);
+  }
+};
+
+let current = load();
+const subs = new Set<() => void>();
+const commit = (next: Settings) => {
+  current = next;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(next));
+  } catch {} // storage unavailable: settings still apply for this session
+  subs.forEach((f) => f());
+};
+
+export const getSettings = () => current;
+export const setSettings = (patch: Partial<Settings>) => commit(sanitize({ ...current, ...patch }));
+export const resetSettings = () => {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {}
+  current = { ...DEFAULTS };
+  subs.forEach((f) => f());
+};
+export const subscribe = (f: () => void) => (subs.add(f), () => void subs.delete(f));
+export const useSettings = () => useSyncExternalStore(subscribe, getSettings);

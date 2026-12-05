@@ -1,6 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../api";
 import type { ClusterInfo, Snapshot } from "../api";
+import { getSettings, setSettings, useSettings } from "../settings";
+import { SettingsButton } from "./Settings";
 import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../flow";
 
 interface Props {
@@ -12,14 +14,16 @@ interface Props {
 }
 type Hover = { kind: "topic" | "group"; id: string } | null;
 
-const POLL_MS = 2000;
 const ANIM_MS = 220; // keep in sync with .extra in base.css
 const PREVIEW = 5; // partitions shown per topic until "Show all"
 
 export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }: Props) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
-  const [hideInternal, setHideInternal] = useState(true);
+  const st = useSettings();
+  const { hideInternal, pollSec } = st;
+  const lagT = { warn: st.lagWarn, bad: st.lagBad };
+  const [tick, setTick] = useState(0); // bumped by Refresh when polling is off
   const [query, setQuery] = useState("");
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [closing, setClosing] = useState<Set<string>>(new Set()); // collapsed but still mounted while the close animation runs
@@ -35,15 +39,15 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
         (e) => alive && setError(String(e)),
       );
     poll();
-    const timer = setInterval(poll, POLL_MS);
+    const timer = pollSec ? setInterval(poll, pollSec * 1000) : undefined;
     return () => {
       alive = false;
       clearInterval(timer);
     };
-  }, [hideInternal]);
+  }, [hideInternal, pollSec, tick]);
 
   const view = snap && filterSnapshot(snap, query);
-  const edges = view ? buildEdges(view) : [];
+  const edges = view ? buildEdges(view, lagT) : [];
   const key = (topic: string, group: string) => `${topic}\n${group}`;
 
   // Measure card edges relative to the stage; redo on data change and when the stage resizes.
@@ -93,7 +97,8 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
       on ? n.add(name) : n.delete(name);
       return n;
     };
-    if (expanded.has(name)) {
+    if (expanded.has(name) && !getSettings().animations) setExpanded((c) => flip(c, false));
+    else if (expanded.has(name)) {
       setExpanded((c) => flip(c, false));
       setClosing((c) => flip(c, true));
       setTimeout(() => setClosing((c) => flip(c, false)), ANIM_MS);
@@ -146,13 +151,20 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           onChange={(e) => setQuery(e.target.value)}
         />
         <label className="toggle">
-          <input type="checkbox" checked={hideInternal} onChange={(e) => setHideInternal(e.target.checked)} />
+          <input type="checkbox" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
           Hide internal topics
         </label>
-        <span className="pill live">
-          <i />
-          Live · every 2s
-        </span>
+        {pollSec ? (
+          <span className="pill live">
+            <i />
+            Live · every {pollSec}s
+          </span>
+        ) : (
+          <button className="btn" onClick={() => setTick((n) => n + 1)}>
+            Refresh
+          </button>
+        )}
+        <SettingsButton />
         <button className="btn" onClick={onDisconnect}>
           Disconnect
         </button>
@@ -169,6 +181,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
       </div>
       <main className="stage" ref={stage}>
         <section className="col">
+          {!snap && !error && [0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 96, borderRadius: "var(--radius)" }} />)}
           {view?.topics.map((t) => {
             const max = Math.max(...t.partitions.map((p) => p.high));
             const open = expanded.has(t.name);
@@ -213,6 +226,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           ))}
         </svg>
         <section className="col groups">
+          {!snap && !error && [0, 1, 2].map((i) => <span key={i} className="sk" style={{ height: 120, borderRadius: "var(--radius)" }} />)}
           {view?.groups.map((g) => {
             const total = Object.values(g.lag).reduce((a, b) => a + b, 0);
             return (
@@ -222,11 +236,11 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
                   <span className={`state ${g.state}`}>{g.state}</span>
                 </header>
                 <p className="meta">
-                  {g.members} member{g.members === 1 ? "" : "s"} · <b className={level(total)}>{fmt(total)}</b> behind
+                  {g.members} member{g.members === 1 ? "" : "s"} · <b className={level(total, lagT)}>{fmt(total)}</b> behind
                 </p>
                 <ul className="lags">
                   {Object.entries(g.lag).map(([topic, lag]) => (
-                    <li key={topic} className={level(lag)}>
+                    <li key={topic} className={level(lag, lagT)}>
                       <span className="dot" />
                       <span className="t">{topic}</span>
                       <b>{fmt(lag)}</b>
@@ -238,7 +252,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           })}
         </section>
       </main>
-      {!snap && !error && <p className="empty loading">Loading cluster…</p>}
+      {!snap && !error && <p className="sr-only" role="status">Loading cluster…</p>}
       {snap && !snap.topics.length && <p className="empty loading">No topics in this cluster</p>}
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
         <p className="empty loading">No topics or groups match</p>

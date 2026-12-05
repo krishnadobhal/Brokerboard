@@ -1,18 +1,40 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import type { ClusterInfo, Snapshot } from "./api";
 import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
 import Messages from "./screens/Messages";
+import { getSettings, useSettings } from "./settings";
+
+const ls = {
+  get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
+  set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
+};
+type Open = { topic: string; partition: number };
+const lastOpen = (): Open | null => {
+  try { const v = JSON.parse(ls.get("kv.last") ?? "null"); return typeof v?.topic === "string" && Number.isInteger(v.partition) ? v : null; } catch { return null; }
+};
 
 export default function App() {
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
-  const [open, setOpen] = useState<{ topic: string; partition: number } | null>(null);
+  const [open, setOpen] = useState<Open | null>(null);
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  if (!connected) return <Connect onConnected={setConnected} />;
+  const { readOnlyBadge } = useSettings();
+  const first = useRef(true);
+  const go = (o: Open | null) => (setOpen(o), o && getSettings().rememberLast && ls.set("kv.last", JSON.stringify(o)));
+  const connect = (info: ClusterInfo) => (setConnected(info), setOpen(getSettings().rememberLast ? lastOpen() : null));
+  useEffect(() => {
+    if (!first.current) return;
+    first.current = false; // only at launch, never after Disconnect
+    const { autoConnect: a, requestTimeoutSec: r, connectTimeoutSec: c } = getSettings();
+    const id = a === "last" ? ls.get("kv.lastCluster") : a;
+    if (id) api.connect(id, r, c).then(connect, () => {});
+  }, []);
+  if (!connected) return <Connect onConnected={connect} />;
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
+      {readOnlyBadge && <span className="pill ro-badge" title="This app never writes to Kafka">Read-only</span>}
       <div hidden={!!open}>
         <Flow
           info={connected}
@@ -23,7 +45,7 @@ export default function App() {
             setSnap(null);
           }}
           onSnapshot={setSnap}
-          onOpenPartition={(topic, partition) => setOpen({ topic, partition })}
+          onOpenPartition={(topic, partition) => go({ topic, partition })}
         />
       </div>
       {open && (
@@ -33,8 +55,8 @@ export default function App() {
           topic={open.topic}
           partition={open.partition}
           snap={snap}
-          onBack={() => setOpen(null)}
-          onPartition={(partition) => setOpen({ ...open, partition })}
+          onBack={() => go(null)}
+          onPartition={(partition) => go({ ...open, partition })}
         />
       )}
     </>

@@ -71,7 +71,9 @@ export const listClusters = () => invoke<SavedCluster[]>("list_clusters");
 export const saveCluster = (cluster: Omit<SavedCluster, "id"> & { id?: string }, password?: string) =>
   invoke<SavedCluster>("save_cluster", password ? { cluster, password } : { cluster });
 export const deleteCluster = (id: string) => invoke<void>("delete_cluster", { id });
-export const connect = (id: string) => invoke<ClusterInfo>("connect", { id });
+export const connect = (id: string, requestTimeoutSecs?: number, connectTimeoutSecs?: number) =>
+  invoke<ClusterInfo>("connect", { id, requestTimeoutSecs, connectTimeoutSecs });
+export const clearPasswords = () => invoke<number>("clear_passwords");
 export const connectDemo = () => invoke<ClusterInfo>("connect_demo");
 export const disconnect = () => invoke<void>("disconnect");
 export const snapshot = (hideInternal: boolean) => invoke<Snapshot>("snapshot", { hideInternal });

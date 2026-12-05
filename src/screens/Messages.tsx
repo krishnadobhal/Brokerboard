@@ -2,7 +2,9 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../api";
 import type { ClusterInfo, MessageRow, Row, Snapshot } from "../api";
 import { fmt, fmtRate } from "../flow";
-import { gapText, groupsFor, fmtSize, fmtTime, isPending, layout, matches, mergeTail, prettyValue, toGo, TAIL_CAP } from "../messages";
+import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../messages";
+import { useSettings, type Settings as S } from "../settings";
+import { SettingsButton } from "./Settings";
 import { Mark } from "./Flow";
 import "../styles/messages.css";
 
@@ -16,10 +18,15 @@ interface Props {
   onPartition: (p: number) => void;
 }
 
-const PAGE = 200;
-const TAIL_MS = 1000;
 const PREVIEW = 200;
 const HIGHLIGHT_MAX = 50_000;
+
+function download(rows: Row[], format: S["exportFormat"], name: string) {
+  const type = format === "json" ? "application/json" : "text/csv";
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([exportRows(rows, format)], { type })), download: `${name}.${format}` });
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
 
 const lastEnd = (rows: Row[]) => {
   const r = rows[rows.length - 1];
@@ -27,6 +34,9 @@ const lastEnd = (rows: Row[]) => {
 };
 
 export default function Messages({ info, topic, partition, snap, onBack, onPartition }: Props) {
+  const st = useSettings();
+  const stRef = useRef(st);
+  stRef.current = st;
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
@@ -51,7 +61,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     const mine = ++seq.current;
     nextFrom.current = from;
     stick.current = toBottom;
-    api.readMessages(topic, partition, from, PAGE).then(
+    api.readMessages(topic, partition, from, stRef.current.pageSize).then(
       (p) => {
         if (mine !== seq.current) return;
         setRows(p.rows);
@@ -69,7 +79,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     if (!p) return;
     setRows([]);
     setSelected(null);
-    load(Math.max(p.low, p.high - PAGE), true);
+    load(startFrom(p, st.startAt, st.startN, st.pageSize), true);
     return () => void seq.current++;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic, partition, known]);
@@ -83,26 +93,26 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
       const next = rowsRef.current.length ? lastEnd(rowsRef.current) + 1 : nextFrom.current;
       const p = partRef.current;
       // Further behind than a tick can read: jump to the latest page instead of replaying old rows at TAIL_CAP per second.
-      if (p && stick.current && p.high - next > TAIL_CAP) {
-        load(Math.max(p.low, p.high - PAGE), true);
+      if (p && stick.current && p.high - next > stRef.current.tailRows) {
+        load(Math.max(p.low, p.high - stRef.current.pageSize), true);
         return;
       }
       const mine = seq.current;
       busy.current = true;
       api
-        .readMessages(topic, partition, next, TAIL_CAP)
+        .readMessages(topic, partition, next, stRef.current.tailRows)
         .then(
           (p) => {
             if (mine !== seq.current) return;
-            setRows((r) => mergeTail(r, p.rows));
+            setRows((r) => mergeTail(r, p.rows, { max: stRef.current.maxRows, cap: stRef.current.tailRows }));
             setError("");
           },
           (e) => mine === seq.current && setError(String(e)),
         )
         .finally(() => (busy.current = false));
-    }, TAIL_MS);
+    }, st.tailMs);
     return () => clearInterval(timer);
-  }, [tail, topic, partition]);
+  }, [tail, topic, partition, st.tailMs]);
 
   useLayoutEffect(() => {
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -134,8 +144,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         </span>
         <span className="pill live">
           <i />
-          Live · every 2s
+          Live · every {st.pollSec || "–"}s
         </span>
+        <SettingsButton />
       </header>
       <nav className="crumbs" aria-label="Breadcrumb">
         <button className="btn" onClick={onBack}>
@@ -195,6 +206,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             <input className="search" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <input className="search off-in" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
+            <button type="button" className="btn" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
+              Export {st.exportFormat.toUpperCase()}
+            </button>
             <label className="tail">
               <input type="checkbox" className="sr" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw" />
@@ -230,12 +244,22 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                   </li>
                 ) : (
                   <Fragment key={it.row.offset}>
-                    <MessageLine m={it.row} groups={groups} on={it.row.offset === selected} onSelect={setSelected} />
+                    <MessageLine m={it.row} groups={groups} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} on={it.row.offset === selected} onSelect={setSelected} />
                   </Fragment>
                 ),
               )}
             </ul>
-            {rows.length === 0 && !error && <p className="empty pad">{known ? "No messages at or after this offset." : "Loading…"}</p>}
+            {rows.length === 0 && !error && known && <p className="empty pad">No messages at or after this offset.</p>}
+            {rows.length === 0 && !error && !known && (
+              <div aria-busy="true">
+                <p className="sr-only" role="status">Loading…</p>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <div key={i} className="msg" style={{ cursor: "default" }}>
+                    {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
           <div className="more">
             <span>
@@ -249,16 +273,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           </div>
         </section>
         <aside className="insp" aria-label="Message detail" aria-live="polite">
-          {sel ? <Detail m={sel} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty">Select a message to inspect it.</p>}
+          {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty">Select a message to inspect it.</p>}
         </aside>
       </main>
     </>
   );
 }
 
-function MessageLine({ m, groups, on, onSelect }: { m: MessageRow; groups: ReturnType<typeof groupsFor>; on: boolean; onSelect: (o: number) => void }) {
+function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; groups: ReturnType<typeof groupsFor>; on: boolean; onSelect: (o: number) => void }) {
   const go = () => onSelect(m.offset);
-  const preview = m.kind === "bytes" ? `bytes ${m.value}` : m.value;
+  const v = valueText(m, view, binaryAs).text;
+  const preview = m.kind === "bytes" && view !== "hex" && binaryAs === "base64" ? `bytes ${v}` : v;
   return (
     <li
       className={`msg${on ? " on" : ""}`}
@@ -272,8 +297,8 @@ function MessageLine({ m, groups, on, onSelect }: { m: MessageRow; groups: Retur
       }}
     >
       <span className="o">{fmt(m.offset)}</span>
-      <span className="ts">{fmtTime(m.timestampMs)}</span>
-      <span className="k">{m.key ?? "–"}</span>
+      <span className="ts">{fmtTime(m.timestampMs, false, time)}</span>
+      <span className="k">{keyText(m.key, view)}</span>
       <span className="v">{preview.slice(0, PREVIEW)}</span>
       <span className="sz">{fmtSize(m.size)}</span>
       <span className="dots" role="img" aria-label="consumer group status">
@@ -290,17 +315,17 @@ function MessageLine({ m, groups, on, onSelect }: { m: MessageRow; groups: Retur
   );
 }
 
-function Detail({ m, partition, low, groups }: { m: MessageRow; partition: number; low: number; groups: ReturnType<typeof groupsFor> }) {
-  const text = prettyValue(m);
-  const label = m.kind === "json" ? "Value" : m.kind === "text" ? "Value (text)" : "Value (bytes, base64)";
+function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; partition: number; low: number; groups: ReturnType<typeof groupsFor> }) {
+  const { text, json } = valueText(m, view, binaryAs);
+  const label = view === "hex" ? "Value (hex)" : m.kind === "json" ? "Value" : m.kind === "text" ? "Value (text)" : `Value (bytes, ${binaryAs === "utf8" ? "utf-8" : "base64"})`;
   return (
     <>
       <h2>Offset {fmt(m.offset)}</h2>
       <dl>
         <dt>Key</dt>
-        <dd>{m.key ?? "(none)"}</dd>
+        <dd>{m.key === null ? "(none)" : keyText(m.key, view)}</dd>
         <dt>Time</dt>
-        <dd>{fmtTime(m.timestampMs, true)}</dd>
+        <dd>{fmtTime(m.timestampMs, true, time === "relative" ? "local" : time)}</dd>
         <dt>Size</dt>
         <dd>{fmtSize(m.size)}</dd>
         <dt>Partition</dt>
@@ -323,7 +348,7 @@ function Detail({ m, partition, low, groups }: { m: MessageRow; partition: numbe
       </div>
       <div>
         <h4>{label}</h4>
-        <pre>{m.kind === "json" && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
+        <pre>{json && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
       </div>
       {groups.length > 0 && (
         <div>

@@ -45,7 +45,7 @@ describe("saved cluster list", () => {
     render(<Connect onConnected={onConnected} />);
     await userEvent.setup().click(await screen.findByRole("button", { name: "Connect prod" }));
     await waitFor(() => expect(onConnected).toHaveBeenCalledWith({ cluster: "prod", brokers: 3 }));
-    expect(mock).toHaveBeenCalledWith("connect", { id: "c1" });
+    expect(mock).toHaveBeenCalledWith("connect", { id: "c1", requestTimeoutSecs: 10, connectTimeoutSecs: 30 });
   });
 
   it("a rejected connect shows the error text and re-enables the button", async () => {
@@ -104,12 +104,12 @@ describe("cluster form", () => {
     await user.type(screen.getByLabelText("Name"), "local");
     expect(save).toBeDisabled(); // servers still empty
 
-    await user.type(screen.getByLabelText("Bootstrap servers"), "localhost");
+    await user.type(screen.getByLabelText("Broker 1"), "localhost");
     expect(save).toBeDisabled(); // no port
     expect(screen.getByText(/host:port/i)).toBeInTheDocument();
 
-    await user.clear(screen.getByLabelText("Bootstrap servers"));
-    await user.type(screen.getByLabelText("Bootstrap servers"), "a.example:9092, b.example:9093");
+    await user.clear(screen.getByLabelText("Broker 1"));
+    await user.type(screen.getByLabelText("Broker 1"), "a.example:9092");
     expect(save).toBeEnabled();
 
     await user.clear(screen.getByLabelText("Name"));
@@ -141,7 +141,7 @@ describe("cluster form", () => {
     const user = userEvent.setup();
     await openForm(user);
     await user.type(screen.getByLabelText("Name"), "local");
-    await user.type(screen.getByLabelText("Bootstrap servers"), "localhost:9092");
+    await user.type(screen.getByLabelText("Broker 1"), "localhost:9092");
     await user.click(screen.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(calls("save_cluster")).toHaveLength(1));
     expect(calls("save_cluster")[0][1]).toStrictEqual({ cluster: { name: "local", bootstrapServers: "localhost:9092", security: "plaintext" } });
@@ -153,7 +153,7 @@ describe("cluster form", () => {
     const user = userEvent.setup();
     await openForm(user);
     await user.type(screen.getByLabelText("Name"), "prod");
-    await user.type(screen.getByLabelText("Bootstrap servers"), "b1:9093");
+    await user.type(screen.getByLabelText("Broker 1"), "b1:9093");
     await user.selectOptions(screen.getByLabelText("Security"), "saslSsl");
     await user.selectOptions(screen.getByLabelText("Mechanism"), "scramSha256");
     await user.type(screen.getByLabelText("Username"), "alice");
@@ -172,7 +172,8 @@ describe("cluster form", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Edit prod" }));
     expect(screen.getByLabelText("Name")).toHaveValue("prod");
-    expect(screen.getByLabelText("Bootstrap servers")).toHaveValue("b1:9092,b2:9092");
+    expect(screen.getByLabelText("Broker 1")).toHaveValue("b1:9092");
+    expect(screen.getByLabelText("Broker 2")).toHaveValue("b2:9092");
     expect(screen.getByLabelText("Security")).toHaveValue("saslSsl");
     expect(screen.getByLabelText("Mechanism")).toHaveValue("scramSha512");
     expect(screen.getByLabelText("Username")).toHaveValue("alice");
@@ -194,9 +195,86 @@ describe("cluster form", () => {
     const user = userEvent.setup();
     await openForm(user);
     await user.type(screen.getByLabelText("Name"), "x");
-    await user.type(screen.getByLabelText("Bootstrap servers"), "h:1");
+    await user.type(screen.getByLabelText("Broker 1"), "h:1");
     await user.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText(/keychain unavailable/)).toBeInTheDocument();
     expect(screen.getByLabelText("Name")).toBeInTheDocument();
+  });
+});
+
+describe("broker list", () => {
+  async function form(clusters: SavedCluster[] = []) {
+    backend(clusters);
+    render(<Connect onConnected={vi.fn()} />);
+    const user = userEvent.setup();
+    if (clusters.length) await user.click(await screen.findByRole("button", { name: `Edit ${clusters[0].name}` }));
+    else await openForm(user);
+    return user;
+  }
+  const rows = () => screen.queryAllByLabelText(/^Broker \d+$/);
+
+  it("starts with one row; Add broker adds one; remove deletes that row; the last row cannot be removed", async () => {
+    const user = await form();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /^Remove broker/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "+ Add broker" }));
+    expect(rows()).toHaveLength(2);
+    await user.type(screen.getByLabelText("Broker 1"), "a:1");
+    await user.type(screen.getByLabelText("Broker 2"), "b:2");
+
+    await user.click(screen.getByRole("button", { name: "Remove broker 1" }));
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByLabelText("Broker 1")).toHaveValue("b:2");
+    expect(screen.queryByRole("button", { name: /^Remove broker/ })).not.toBeInTheDocument();
+  });
+
+  it("Save joins trimmed rows with commas and drops empty ones", async () => {
+    const user = await form();
+    await user.type(screen.getByLabelText("Name"), "x");
+    for (let i = 0; i < 3; i++) await user.click(screen.getByRole("button", { name: "+ Add broker" }));
+    await user.type(screen.getByLabelText("Broker 1"), " a:9092 ");
+    await user.type(screen.getByLabelText("Broker 3"), "b:9092");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls("save_cluster")).toHaveLength(1));
+    expect(calls("save_cluster")[0][1]).toStrictEqual({ cluster: { name: "x", bootstrapServers: "a:9092,b:9092", security: "plaintext" } });
+  });
+
+  it("editing splits the saved string into rows", async () => {
+    await form([prod]);
+    expect(rows().map((r) => (r as HTMLInputElement).value)).toEqual(["b1:9092", "b2:9092"]);
+  });
+
+  it("an invalid row shows the hint and disables Save", async () => {
+    const user = await form();
+    await user.type(screen.getByLabelText("Name"), "x");
+    await user.type(screen.getByLabelText("Broker 1"), "a:9092");
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "+ Add broker" }));
+    await user.type(screen.getByLabelText("Broker 2"), "nohost");
+    expect(screen.getByText(/host:port/i)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  });
+
+  it("an empty extra row does not block Save", async () => {
+    const user = await form();
+    await user.type(screen.getByLabelText("Name"), "x");
+    await user.type(screen.getByLabelText("Broker 1"), "a:9092");
+    await user.click(screen.getByRole("button", { name: "+ Add broker" }));
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("pasting a comma-separated list splits it into rows", async () => {
+    const user = await form();
+    await user.click(screen.getByLabelText("Broker 1"));
+    await user.paste("a:9092, b:9092");
+    expect(rows().map((r) => (r as HTMLInputElement).value)).toEqual(["a:9092", "b:9092"]);
+  });
+
+  it("Enter in a row does not submit the form", async () => {
+    const user = await form();
+    await user.type(screen.getByLabelText("Name"), "x");
+    await user.type(screen.getByLabelText("Broker 1"), "a:9092{Enter}");
+    expect(calls("save_cluster")).toHaveLength(0);
   });
 });

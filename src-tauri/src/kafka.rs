@@ -68,16 +68,24 @@ pub fn client_config(cfg: &ConnConfig) -> ClientConfig {
     c
 }
 
-const TIMEOUT: Duration = Duration::from_secs(10);
 const READ_BUDGET: Duration = Duration::from_millis(1500);
 
 pub struct RdkafkaReader {
     cfg: ConnConfig,
+    timeout: Duration,
+    connect_timeout: Duration,
 }
 
 impl RdkafkaReader {
     pub fn new(cfg: ConnConfig) -> Self {
-        RdkafkaReader { cfg }
+        RdkafkaReader { cfg, timeout: Duration::from_secs(10), connect_timeout: Duration::from_secs(30) }
+    }
+
+    /// Per-request timeout for metadata/offset calls, and how long a broker connection may take to set up.
+    pub fn with_timeouts(mut self, request_secs: u64, connect_secs: u64) -> Self {
+        self.timeout = Duration::from_secs(request_secs.max(1));
+        self.connect_timeout = Duration::from_secs(connect_secs.max(1));
+        self
     }
 
     /// A consumer that never commits or stores offsets. `group` is only set to *query* that
@@ -85,6 +93,7 @@ impl RdkafkaReader {
     /// reader (placeholder group id) assigns.
     fn consumer(&self, group: Option<&str>) -> Result<BaseConsumer> {
         let mut c = client_config(&self.cfg);
+        c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
         c.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false");
         // librdkafka refuses `assign` ("Unknown group") without a group.id; we only assign, so it never joins or commits.
         c.set("group.id", group.unwrap_or("kafka-visualizer-reader"));
@@ -99,7 +108,7 @@ impl RdkafkaReader {
                 tpl.add_partition(&t.name, p.id);
             }
         }
-        let res = self.consumer(Some(group))?.committed_offsets(tpl, TIMEOUT)?;
+        let res = self.consumer(Some(group))?.committed_offsets(tpl, self.timeout)?;
         let all: Vec<RawCommitted> = res
             .elements()
             .iter()
@@ -121,12 +130,12 @@ impl ClusterReader for RdkafkaReader {
     // ponytail: one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
     fn snapshot(&self) -> Result<RawSnapshot> {
         let c = self.consumer(None)?;
-        let md = c.fetch_metadata(None, TIMEOUT)?;
+        let md = c.fetch_metadata(None, self.timeout)?;
         let mut topics = Vec::new();
         for t in md.topics().iter().filter(|t| t.error().is_none()) {
             let mut partitions = Vec::new();
             for p in t.partitions() {
-                let (low, high) = c.fetch_watermarks(t.name(), p.id(), TIMEOUT)?;
+                let (low, high) = c.fetch_watermarks(t.name(), p.id(), self.timeout)?;
                 partitions.push(RawPartition { id: p.id(), low, high, leader: p.leader() });
             }
             partitions.sort_by_key(|p| p.id);
@@ -135,7 +144,7 @@ impl ClusterReader for RdkafkaReader {
         topics.sort_by(|a, b| a.name.cmp(&b.name));
 
         let mut groups = Vec::new();
-        for g in c.fetch_group_list(None, TIMEOUT)?.groups() {
+        for g in c.fetch_group_list(None, self.timeout)?.groups() {
             if !matches!(g.protocol_type(), "" | "consumer") {
                 continue;
             }
@@ -153,7 +162,7 @@ impl ClusterReader for RdkafkaReader {
     /// or a short time budget.
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
         let c = self.consumer(None)?;
-        let (low, high) = c.fetch_watermarks(topic, partition, TIMEOUT)?;
+        let (low, high) = c.fetch_watermarks(topic, partition, self.timeout)?;
         let start = from.max(low);
         if limit == 0 || start >= high {
             return Ok(vec![]);

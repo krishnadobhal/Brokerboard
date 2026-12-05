@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
+import { setSettings } from "./settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -62,4 +63,34 @@ it("shows a snapshot error instead of crashing", async () => {
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
   expect(await screen.findByText(/broker unreachable/)).toBeInTheDocument();
+});
+
+it("auto-connects to the chosen cluster on launch, with the timeout settings", async () => {
+  setSettings({ autoConnect: "c1", requestTimeoutSec: 7, connectTimeoutSec: 20 });
+  mock.mockImplementation(async (cmd: string) => (cmd === "connect" ? { cluster: "prod", brokers: 2 } : cmd === "snapshot" ? snap : undefined));
+  render(<App />);
+  expect(await screen.findByText("prod")).toBeInTheDocument();
+  expect(mock).toHaveBeenCalledWith("connect", { id: "c1", requestTimeoutSecs: 7, connectTimeoutSecs: 20 });
+});
+
+it("shows the read-only badge unless turned off", async () => {
+  const user = userEvent.setup();
+  const { unmount } = render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  expect(await screen.findByText("Read-only", { selector: ".ro-badge" })).toBeInTheDocument();
+  unmount();
+  setSettings({ readOnlyBadge: false });
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await screen.findByText("demo");
+  expect(screen.queryByText("Read-only", { selector: ".ro-badge" })).toBeNull();
+});
+
+it("reopens the last partition when remember-last is on", async () => {
+  localStorage.setItem("kv.last", JSON.stringify({ topic: "orders", partition: 0 }));
+  setSettings({ rememberLast: true });
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await waitFor(() => expect(mock).toHaveBeenCalledWith("read_messages", expect.objectContaining({ topic: "orders", partition: 0 })));
 });

@@ -326,6 +326,20 @@ small.bad {
   color: var(--text);
   font-size: 14px;
 }
+.brokers-label {
+  display: block;
+  font: var(--label-font);
+  color: var(--muted);
+}
+.broker {
+  margin-bottom: 6px;
+}
+.broker .field {
+  flex: 1;
+}
+.f > .btn {
+  margin-top: 4px;
+}
 .demo {
   display: grid;
   grid-template-columns: 1fr auto;
@@ -578,4 +592,15 @@ small.bad {
 }
 .loading {
   padding: 0 28px;
+}
+/* ---------- skeletons ---------- */
+.sk { display: block; border-radius: 8px; background: linear-gradient(90deg, var(--track) 25%, var(--chip) 50%, var(--track) 75%) 0 0 / 200% 100%; animation: sk 1.4s linear infinite; }
+@keyframes sk { to { background-position: -200% 0; } }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* ---------- settings: animations off ---------- */
+html[data-anim="off"] *,
+html[data-anim="off"] *::before,
+html[data-anim="off"] *::after {
+  animation: none !important;
+  transition: none !important;
 }

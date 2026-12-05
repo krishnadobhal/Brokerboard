@@ -173,6 +173,8 @@ mod commands {
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
         id: String,
+        request_timeout_secs: Option<u64>,
+        connect_timeout_secs: Option<u64>,
     ) -> Result<ClusterInfo, String> {
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
@@ -185,12 +187,21 @@ mod commands {
             let password = Keychain.get(&id).map_err(err)?.unwrap_or_default();
             super::open(
                 &state,
-                Arc::new(RdkafkaReader::new(conn_config(&saved, &password))),
+                Arc::new(
+                    RdkafkaReader::new(conn_config(&saved, &password))
+                        .with_timeouts(request_timeout_secs.unwrap_or(10), connect_timeout_secs.unwrap_or(30)),
+                ),
                 Some(&saved.name),
             )
         })
         .await
         .map_err(err)?
+    }
+
+    /// Remove every saved password from the OS keychain. Returns how many were stored.
+    #[tauri::command]
+    pub fn clear_passwords(app: tauri::AppHandle) -> Result<usize, String> {
+        store::clear_passwords(&data_dir(&app)?, &Keychain).map_err(err)
     }
 
     #[tauri::command]
@@ -239,6 +250,7 @@ pub fn run() {
             commands::list_clusters,
             commands::save_cluster,
             commands::delete_cluster,
+            commands::clear_passwords,
             commands::connect,
             commands::connect_demo,
             commands::disconnect,

@@ -1,5 +1,6 @@
 // Pure logic for the partition messages page.
 import type { MessageRow, Row, Snapshot } from "./api";
+import type { Settings } from "./settings";
 import { fmt } from "./flow";
 
 export interface GroupPos {
@@ -68,12 +69,63 @@ export const gapText = (g: Gap) => (g.from === g.to ? `offset ${fmt(g.from)} del
 export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
-/** Local time, HH:MM:SS.mmm; with `date` also the YYYY-MM-DD prefix. */
-export const fmtTime = (ms: number | null, date = false) => {
+export const fmtRelative = (ms: number, now = Date.now()) => {
+  const d = Math.max(0, now - ms);
+  if (d < 1000) return "just now";
+  const [n, u] = d < 60_000 ? [d / 1000, "s"] : d < 3_600_000 ? [d / 60_000, "m"] : d < 86_400_000 ? [d / 3_600_000, "h"] : [d / 86_400_000, "d"];
+  return `${Math.floor(n)}${u} ago`;
+};
+
+/** HH:MM:SS.mmm; with `date` also the YYYY-MM-DD prefix. `local` and `utc` pick the zone, `relative` ignores `date`. */
+export const fmtTime = (ms: number | null, date = false, mode: Settings["timeFormat"] = "local", now = Date.now()) => {
   if (ms === null) return "–";
+  if (mode === "relative") return fmtRelative(ms, now);
   const d = new Date(ms);
-  const t = `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
-  return date ? `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${t}` : t;
+  const u = mode === "utc";
+  const [y, mo, da, h, mi, se, msec] = u
+    ? [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()]
+    : [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()];
+  const t = `${pad(h)}:${pad(mi)}:${pad(se)}.${pad(msec, 3)}`;
+  return date ? `${y}-${pad(mo + 1)}-${pad(da)} ${t}` : t;
+};
+
+const b64 = (v: string) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
+const hexOf = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, "0")).join(" ");
+const utf8 = (b: Uint8Array) => new TextDecoder().decode(b);
+const bytesOf = (m: MessageRow) => {
+  try {
+    return m.kind === "bytes" ? b64(m.value) : new TextEncoder().encode(m.value);
+  } catch {
+    return new TextEncoder().encode(m.value);
+  }
+};
+
+/** The value as the chosen view shows it; `json` says whether it is pretty-printed JSON (for styling). */
+export const valueText = (m: MessageRow, view: Settings["valueView"], binaryAs: Settings["binaryAs"]): { text: string; json: boolean } => {
+  if (view === "hex") return { text: hexOf(bytesOf(m)), json: false };
+  const plain = m.kind === "bytes" ? (binaryAs === "utf8" ? utf8(bytesOf(m)) : m.value) : m.value;
+  if (view === "raw" || (view === "auto" && m.kind !== "json")) return { text: plain, json: false };
+  try {
+    return { text: JSON.stringify(JSON.parse(plain), null, 2), json: true };
+  } catch {
+    return { text: plain, json: false };
+  }
+};
+
+export const keyText = (key: string | null, view: Settings["valueView"]) =>
+  key === null ? "–" : view === "hex" ? hexOf(new TextEncoder().encode(key)) : key;
+
+/** First offset to read when a partition opens. */
+export const startFrom = (p: { low: number; high: number }, at: Settings["startAt"], n: number, pageSize: number) =>
+  at === "earliest" ? p.low : Math.max(p.low, p.high - (at === "last" ? n : pageSize));
+export const startOffsetLabel = (at: Settings["startAt"], n: number) => (at === "last" ? `last ${n}` : at);
+
+const csvCell = (v: string | number) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+/** Messages (not gaps) as JSON or CSV text. */
+export const exportRows = (rows: Row[], format: Settings["exportFormat"]) => {
+  const ms = rows.filter((r): r is MessageRow => r.type === "message");
+  if (format === "json") return JSON.stringify(ms.map(({ offset, timestampMs, key, value, size, headers }) => ({ offset, timestampMs, key, value, size, headers })), null, 2);
+  return ["offset,timestampMs,key,value,size", ...ms.map((m) => [m.offset, m.timestampMs ?? "", m.key ?? "", m.value, m.size].map(csvCell).join(","))].join("\r\n");
 };
 
 /** Pretty-printed JSON for json messages, the raw value otherwise. */

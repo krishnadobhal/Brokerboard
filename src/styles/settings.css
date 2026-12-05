@@ -1,0 +1,63 @@
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.s-modal::backdrop { background: color-mix(in srgb, #000 45%, transparent); overflow: hidden; overscroll-behavior: contain; }
+.s-modal { margin: auto; inset: 0; padding: 0; color: var(--text); overscroll-behavior: contain; max-width: none; max-height: none; width: min(1100px, calc(100% - 48px)); height: min(860px, calc(100% - 48px)); border-radius: 14px; overflow: hidden; background: var(--bg); border: var(--card-border); box-shadow: var(--shadow); }
+.s-nav { width: 220px; flex: none; padding: 16px 10px; display: flex; flex-direction: column; gap: 2px; overflow: auto; }
+.s-logo { font-weight: 700; padding: 4px 10px 14px; }
+.s-nav small { color: var(--muted); font-size: 11px; padding: 6px 10px; }
+.s-nav button { text-align: left; padding: 8px 10px; border: 0; border-radius: 8px; background: none; color: var(--text); font: 500 13.5px var(--ui); cursor: pointer; }
+.s-nav button:hover { background: var(--track); }
+.s-nav button.on { background: var(--track); font-weight: 600; }
+.s-main { flex: 1; min-width: 0; margin: 8px 8px 8px 0; display: flex; flex-direction: column; background: var(--panel); border: var(--card-border); border-radius: 12px; overflow: hidden; }
+.s-top { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 4px; }
+.s-top h2 { font-size: 20px; font-weight: 600; }
+.s-x { border: 0; background: none; color: var(--muted); font-size: 22px; cursor: pointer; }
+.s-pane { flex: 1; overflow: auto; padding: 8px 24px 16px; }
+.s-pane h3 { font-size: 15px; margin-top: 12px; }
+.s-blurb, .s-hint { color: var(--muted); font-size: 12.5px; margin-top: 2px; }
+.s-row { display: grid; grid-template-columns: 260px 1fr; gap: 24px; padding: 20px 0; border-bottom: var(--bar-border); align-items: start; }
+.s-row:last-child { border-bottom: 0; }
+.s-label { font-weight: 600; font-size: 13.5px; }
+.s-ctl select, .s-ctl input[type="number"], .s-editor input:not([type="color"]) { padding: 6px 10px; border: var(--pill-border); border-radius: 8px; background: var(--panel); color: var(--text); font: 13px var(--ui); }
+.s-ctl input[type="number"] { width: 96px; }
+.s-seg { display: inline-flex; border: var(--pill-border); border-radius: 8px; overflow: hidden; }
+.s-seg button { border: 0; border-right: var(--pill-border); padding: 6px 14px; background: var(--panel); color: var(--text); font: 13px var(--ui); cursor: pointer; }
+.s-seg button:last-child { border-right: 0; }
+.s-seg button.on { background: var(--accent); color: var(--on-accent); }
+.s-sw { width: 38px; height: 22px; border-radius: 99px; border: var(--pill-border); background: var(--track); position: relative; cursor: pointer; padding: 0; }
+.s-sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--panel); box-shadow: var(--knob-shadow); transition: left 0.15s; }
+.s-sw.on { background: var(--accent); border-color: var(--accent); }
+.s-sw.on::after { left: 18px; }
+.s-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 16px; }
+.s-card { position: relative; display: block; text-align: left; padding: 6px 6px 10px; border: 2px solid transparent; border-radius: 10px; background: none; color: var(--text); cursor: pointer; }
+.s-card.on { border-color: var(--accent); }
+.s-card.on::after { content: "✓"; position: absolute; top: -9px; right: -9px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; background: var(--accent); color: var(--on-accent); border: 2px solid var(--panel); }
+.s-card b { display: block; margin-top: 8px; font-size: 13px; }
+.s-card small { color: var(--muted); font-size: 12px; }
+.s-pv { height: 76px; border-radius: 6px; border: var(--card-border); overflow: hidden; display: grid; grid-template-rows: 12px 1fr; }
+.s-pv > i { display: block; }
+.s-pv > div { display: flex; gap: 6px; padding: 7px; }
+.s-pv em { flex: 1; border-radius: 4px; border: var(--card-border); padding: 6px 5px; }
+.s-pv u { display: block; height: 4px; border-radius: 2px; }
+.s-pv.split { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: none; }
+.s-add { min-height: 108px; border: 2px dashed var(--card-hover); border-radius: 10px; background: none; color: var(--muted); font: 13px var(--ui); cursor: pointer; }
+.s-editor { margin-top: 16px; padding: 14px; border: var(--card-border); border-radius: 10px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; align-items: end; }
+.s-editor label { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.s-editor input[type="color"] { width: 100%; height: 30px; padding: 0; border: var(--pill-border); border-radius: 6px; background: none; }
+.s-editor .wide { grid-column: span 2; }
+.s-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 24px; border-top: var(--bar-border); }
+.s-save { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.s-confirm { display: inline-flex; gap: 8px; }
+.s-mono { font: 12.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+@media (max-width: 720px) { .s-nav { width: 150px; } .s-row { grid-template-columns: 1fr; gap: 10px; } }
+.ro-badge { position: fixed; left: 12px; bottom: 12px; z-index: 50; font-size: 11px; }
+.s-custom { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.s-pane { overscroll-behavior: contain; }
+
+/* thin themed scrollbars, app-wide */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: content-box; }
+
+.s-modal[open] { display: flex; }

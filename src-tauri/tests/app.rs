@@ -262,3 +262,15 @@ fn real_keychain_round_trip() {
     k.delete(&id).unwrap();
     assert_eq!(k.get(&id).unwrap(), None);
 }
+
+#[test]
+fn clear_passwords_removes_every_saved_password_but_keeps_clusters() {
+    let dir = tmp("clear");
+    let keys = MemSecrets::default();
+    let a = store::save(&dir, &keys, sasl_cluster(), Some("pw-a")).unwrap();
+    let b = store::save(&dir, &keys, cluster("dev"), None).unwrap();
+    assert_eq!(store::clear_passwords(&dir, &keys).unwrap(), 1, "only clusters with a stored password count");
+    assert_eq!(keys.get(&a.id).unwrap(), None);
+    assert_eq!(store::list(&dir).unwrap().len(), 2);
+    assert_eq!(keys.get(&b.id).unwrap(), None);
+}
