@@ -105,6 +105,7 @@ export function applyAppearance(s: Settings, systemDark: boolean, root: HTMLElem
   root.dataset.scheme = mode;
   root.dataset.anim = s.animations ? "on" : "off";
   root.style.zoom = String(s.fontSize / BASE_FONT);
+  root.style.setProperty("--zoom", String(s.fontSize / BASE_FONT)); // viewport units grow with zoom: divide by this
   root.style.setProperty("--ui", UI[s.uiFont]);
   root.style.setProperty("--mono", MONO[s.monoFont]);
 }

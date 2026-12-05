@@ -84,6 +84,7 @@ describe("themes", () => {
     expect(root.dataset.scheme).toBe("dark");
     expect(root.dataset.anim).toBe("off");
     expect(Number(root.style.zoom)).toBeCloseTo(16 / 14, 3);
+    expect(root.style.getPropertyValue("--zoom")).toBe(String(16 / 14));
     expect(root.style.getPropertyValue("--ui")).toContain("system-ui");
     expect(root.style.getPropertyValue("--mono")).toContain("Consolas");
     applyAppearance({ ...DEFAULTS, theme: "ocean", scheme: "system" }, false, root);

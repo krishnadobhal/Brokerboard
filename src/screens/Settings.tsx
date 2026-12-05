@@ -60,7 +60,7 @@ function Modal({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       ref={ref}
-      className="s-modal m-auto inset-0 p-0 text-text overscroll-contain max-w-none max-h-none w-[min(1100px,92vw)] h-[min(860px,90vh)] rounded-[14px] overflow-hidden bg-bg [border:var(--card-border)] [box-shadow:var(--shadow)] open:flex backdrop:[background:color-mix(in_srgb,#000_45%,transparent)] backdrop:overflow-hidden backdrop:overscroll-contain"
+      className="s-modal m-auto inset-0 p-0 text-text overscroll-contain max-w-none max-h-none w-[min(1100px,calc(92vw/var(--zoom,1)))] h-[min(860px,calc(90vh/var(--zoom,1)))] rounded-[14px] overflow-hidden bg-bg [border:var(--card-border)] [box-shadow:var(--shadow)] open:flex backdrop:[background:color-mix(in_srgb,#000_45%,transparent)] backdrop:overflow-hidden backdrop:overscroll-contain"
       aria-label={t("settings.title")}
       onCancel={(e) => (e.preventDefault(), onClose())}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
