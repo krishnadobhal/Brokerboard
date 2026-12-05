@@ -17,6 +17,9 @@ type Hover = { kind: "topic" | "group"; id: string } | null;
 
 const ANIM_MS = 220; // keep in sync with .extra in base.css
 const PREVIEW = 5; // partitions shown per topic until "Show all"
+const CARD = "[transition:opacity_0.2s,border-color_0.2s]";
+const EDGE = "fill-none [stroke:var(--c)] [stroke-linecap:round] [transition:stroke-opacity_0.2s]";
+const LEVEL_TEXT = { ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 
 export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, onSwitched, onAddCluster }: Props & SwitchProps) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -120,7 +123,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
   const connected = (kind: "topic" | "group", id: string) =>
     hover !== null && (hover.kind === kind ? hover.id === id : edges.some((e) => (kind === "topic" ? e.topic === id && e.group === hover.id : e.group === id && e.topic === hover.id)));
   const cardClass = (kind: "topic" | "group", id: string) =>
-    `card ${kind}${hover && !connected(kind, id) ? " dim" : ""}`;
+    `card ${kind}${hover && !connected(kind, id) ? " dim [opacity:0.35]" : ""} ${CARD}`;
   const hoverProps = (kind: "topic" | "group", id: string) => ({
     "data-kind": kind,
     "data-id": id,
@@ -129,7 +132,8 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
   });
   const edgeClass = (e: (typeof edges)[number]) => {
     const on = hover && (hover.kind === "topic" ? hover.id === e.topic : hover.id === e.group);
-    return `edge ${e.level}${hover ? (on ? " on" : " dim") : ""}`;
+    const opacity = !hover ? "[stroke-opacity:0.55]" : on ? "[stroke-opacity:1]" : "[stroke-opacity:0.12]";
+    return `edge ${e.level}${hover ? (on ? " on" : " dim") : ""} ${EDGE} ${opacity}`;
   };
 
   return (
@@ -149,7 +153,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="toggle">
+        <label className="toggle inline-flex items-center gap-[6px] text-muted text-[13px]">
           <input type="checkbox" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
           Hide internal topics
         </label>
@@ -169,45 +173,45 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
         </button>
       </header>
       {error && (
-        <div className="banner" role="alert">
+        <div className="banner py-[8px] px-[28px] text-[13px] [overflow-wrap:anywhere] text-bad [background:color-mix(in_srgb,var(--bad)_10%,var(--bg))] [border-bottom:1px_solid_color-mix(in_srgb,var(--bad)_30%,transparent)]" role="alert">
           {isConnectionLost(error) ? `Connection lost, retrying… (${error})` : error}
         </div>
       )}
-      <div className="heads">
+      <div className="heads grid grid-cols-[380px_1fr_340px] pt-[18px] px-[28px] [font:var(--label-font)] text-muted">
         <span>Topics · write rate · partition offsets</span>
         <span />
-        <span>Consumer groups · lag</span>
+        <span className="col-start-3">Consumer groups · lag</span>
       </div>
-      <main className="stage" ref={stage}>
-        <section className="col">
+      <main className="stage relative min-h-[620px] grid grid-cols-[380px_1fr_340px] pt-[14px] px-[28px] pb-[20px] items-center" ref={stage}>
+        <section className="col flex flex-col gap-[18px] relative z-[1]">
           {!snap && !error && [0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 96, borderRadius: "var(--radius)" }} />)}
           {view?.topics.map((t) => {
             const max = Math.max(...t.partitions.map((p) => p.high));
             const open = expanded.has(t.name);
             const mounted = open || closing.has(t.name);
             const row = (p: (typeof t.partitions)[number]) => (
-              <li key={p.id} onClick={() => onOpenPartition(t.name, p.id)}>
-                <span className="pid">P{p.id}</span>
-                <span className="bar">
-                  <i style={{ width: `${barPct(p.high, max)}%` }} />
+              <li key={p.id} className="grid grid-cols-[26px_1fr_66px] items-center gap-[10px] text-[12px] cursor-pointer group/row" onClick={() => onOpenPartition(t.name, p.id)}>
+                <span className="pid font-mono tabular-nums text-muted group-hover/row:text-text">P{p.id}</span>
+                <span className="bar block h-[4px] bg-track rounded-[99px] overflow-hidden">
+                  <i className="block h-full bg-text rounded-[99px]" style={{ width: `${barPct(p.high, max)}%` }} />
                 </span>
-                <span className="off">{fmt(p.high)}</span>
+                <span className="off text-right font-mono tabular-nums">{fmt(p.high)}</span>
               </li>
             );
             return (
               <article key={t.name} className={cardClass("topic", t.name)} {...hoverProps("topic", t.name)}>
-                <header>
+                <header className="flex items-baseline justify-between gap-[10px]">
                   <h3>{t.name}</h3>
-                  <span className="rate">
-                    <b>{fmtRate(t.rate)}</b> msg/s
+                  <span className="rate font-mono tabular-nums text-muted text-[12px]">
+                    <b className="text-text text-[14px] font-normal">{fmtRate(t.rate)}</b> msg/s
                   </span>
                 </header>
-                <ul className="parts">
+                <ul className="parts list-none p-0 grid gap-[7px]">
                   {t.partitions.slice(0, PREVIEW).map(row)}
                 </ul>
                 {mounted && (
-                  <div className={`extra${open ? "" : " closing"}`}>
-                    <ul className="parts">{t.partitions.slice(PREVIEW).map(row)}</ul>
+                  <div className={open ? "extra grid grid-rows-[1fr] animate-[extra-open_220ms_ease-out]" : "extra closing grid grid-rows-[0fr] animate-[extra-close_220ms_ease-in]"}>
+                    <ul className="parts list-none p-0 grid gap-[7px] min-h-0 overflow-hidden pt-[7px]">{t.partitions.slice(PREVIEW).map(row)}</ul>
                   </div>
                 )}
                 {t.partitions.length > PREVIEW && (
@@ -219,30 +223,31 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
             );
           })}
         </section>
-        <svg className="edges" viewBox={`0 0 ${geo.w} ${geo.h}`} aria-hidden="true">
+        <svg className="edges absolute inset-0 w-full h-full pointer-events-none overflow-visible" viewBox={`0 0 ${geo.w} ${geo.h}`} aria-hidden="true">
           {edges.map((e) => (
             <path key={key(e.topic, e.group)} className={edgeClass(e)} d={geo.d[key(e.topic, e.group)] ?? ""} strokeWidth={e.width.toFixed(1)} />
           ))}
         </svg>
-        <section className="col groups">
+        <section className="col groups flex flex-col gap-[18px] relative z-[1] col-start-3">
           {!snap && !error && [0, 1, 2].map((i) => <span key={i} className="sk" style={{ height: 120, borderRadius: "var(--radius)" }} />)}
           {view?.groups.map((g) => {
             const total = Object.values(g.lag).reduce((a, b) => a + b, 0);
+            const totalLevel = level(total, lagT);
             return (
               <article key={g.id} className={cardClass("group", g.id)} {...hoverProps("group", g.id)}>
-                <header>
+                <header className="flex items-baseline justify-between gap-[10px]">
                   <h3>{g.id}</h3>
                   <span className={`state ${g.state}`}>{g.state}</span>
                 </header>
-                <p className="meta">
-                  {g.members} member{g.members === 1 ? "" : "s"} · <b className={level(total, lagT)}>{fmt(total)}</b> behind
+                <p className="meta text-muted text-[12.5px]">
+                  {g.members} member{g.members === 1 ? "" : "s"} · <b className={`${totalLevel} ${LEVEL_TEXT[totalLevel]} font-mono tabular-nums`}>{fmt(total)}</b> behind
                 </p>
-                <ul className="lags">
+                <ul className="lags list-none p-0 grid gap-[5px] text-[13px]">
                   {Object.entries(g.lag).map(([topic, lag]) => (
-                    <li key={topic} className={level(lag, lagT)}>
-                      <span className="dot" />
-                      <span className="t">{topic}</span>
-                      <b>{fmt(lag)}</b>
+                    <li key={topic} className={`${level(lag, lagT)} grid grid-cols-[10px_1fr_auto] gap-[9px] items-center`}>
+                      <span className="dot w-[8px] h-[8px] rounded-[50%] [background:var(--c)]" />
+                      <span className="t text-muted">{topic}</span>
+                      <b className="[color:var(--c)] font-normal font-mono tabular-nums">{fmt(lag)}</b>
                     </li>
                   ))}
                 </ul>
@@ -252,15 +257,15 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
         </section>
       </main>
       {!snap && !error && <p className="sr-only" role="status">Loading cluster…</p>}
-      {snap && !snap.topics.length && <p className="empty loading">No topics in this cluster</p>}
+      {snap && !snap.topics.length && <p className="empty loading px-[28px]">No topics in this cluster</p>}
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
-        <p className="empty loading">No topics or groups match</p>
+        <p className="empty loading px-[28px]">No topics or groups match</p>
       )}
-      <footer className="legend">
-        <span className="ok"><i />caught up</span>
-        <span className="warn"><i />behind</span>
-        <span className="bad"><i />backed up</span>
-        <span>line thickness = write rate · click a partition to read its messages</span>
+      <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-[12.5px]">
+        <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />caught up</span>
+        <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />behind</span>
+        <span className="bad inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />backed up</span>
+        <span className="inline-flex items-center gap-[8px]">line thickness = write rate · click a partition to read its messages</span>
       </footer>
     </>
   );
