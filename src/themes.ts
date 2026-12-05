@@ -1,5 +1,6 @@
 // Colour themes. A theme is eight colours per mode; every other CSS token in base.css is derived from them.
 import type { Settings } from "./settings";
+import type { LocaleKey } from "./locales";
 
 export interface Palette {
   bg: string;
@@ -37,6 +38,15 @@ export const PRESETS: Theme[] = [
   { id: "rose", name: "Rose", light: p("#faf4f6", "#ffffff", "#241419", "#7a6169", "#c22a68", "#1b8f5a", "#b36b00", "#c8283a"), dark: p("#160e11", "#20151a", "#f3e6eb", "#b39aa4", "#ff6fa3", "#3cc68a", "#e0962b", "#ff7a84") },
   { id: "graphite", name: "Graphite", light: p("#f4f4f4", "#ffffff", "#111111", "#666666", "#222222", "#1b8f5a", "#b86e00", "#cf2f3a"), dark: p("#0e0e0e", "#171717", "#eeeeee", "#999999", "#e5e5e5", "#3cc68a", "#e0962b", "#ff6b76") },
 ];
+/** Preset id -> translation key for its display name; render with t() at the call site. */
+export const PRESET_NAME_KEYS: Record<string, LocaleKey> = {
+  classic: "settings.theme.classic",
+  ocean: "settings.theme.ocean",
+  forest: "settings.theme.forest",
+  sunset: "settings.theme.sunset",
+  rose: "settings.theme.rose",
+  graphite: "settings.theme.graphite",
+};
 
 export const themeById = (id: string, custom: Theme[]): Theme => [...PRESETS, ...custom].find((t) => t.id === id) ?? PRESETS[0];
 export const resolveScheme = (scheme: Settings["scheme"], systemDark: boolean): Mode => (scheme === "system" ? (systemDark ? "dark" : "light") : scheme);

@@ -3,6 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { Snapshot } from "../api";
 import Flow from "./Flow";
+import { loadLocale, setLocale } from "../i18n";
+import { locales } from "../locales";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -35,7 +37,11 @@ beforeEach(() => {
   mock.mockReset();
   mock.mockResolvedValue(snap);
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  setLocale("en");
+  delete locales.de;
+});
 
 it("renders a card per topic and per group and one path per edge with its level class", async () => {
   const { container } = setup();
@@ -183,6 +189,15 @@ it("shows only the first 5 partitions of a wide topic, with a button to show all
   expect(container.querySelector(".extra")).toHaveClass("closing");
   await tick(400);
   expect(rows(container, "clicks")).toBe(5);
+});
+
+it("renders the loaded language pack", async () => {
+  locales.de = { "flow.noTopics": "Keine Themen in diesem Cluster" };
+  await act(() => loadLocale("de"));
+  mock.mockResolvedValue({ ...snap, topics: [], groups: [] });
+  setup();
+  await tick(0);
+  expect(screen.getByText("Keine Themen in diesem Cluster")).toBeInTheDocument();
 });
 
 it("keeps a topic expanded across polls", async () => {

@@ -1,8 +1,10 @@
 import { pick } from "../test-utils";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getSettings } from "../settings";
+import { loadLocale } from "../i18n";
+import { locales } from "../locales";
 import { SettingsButton } from "./Settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -16,6 +18,19 @@ const open = () => {
 };
 
 beforeEach(() => mock.mockReset());
+
+afterEach(() => delete locales.de);
+
+it("renders the sidebar and heading from a loaded de pack", async () => {
+  locales.de = { "settings.title": "Einstellungen", "settings.group.appearance": "Darstellung" };
+  await loadLocale("de");
+  render(<SettingsButton />);
+  fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
+  const d = screen.getByRole("dialog", { name: "Einstellungen" });
+  expect(within(d).getByRole("heading", { name: "Einstellungen" })).toBeTruthy();
+  expect(within(d).getByRole("button", { name: "Darstellung" })).toBeTruthy();
+  expect(within(d).getByRole("button", { name: "Flow" })).toBeTruthy();
+});
 
 it("lists every group in the sidebar and opens on Appearance", () => {
   const d = open();
@@ -106,6 +121,13 @@ it("About shows the app version and copies diagnostics", async () => {
   await waitFor(() => expect(writeText).toHaveBeenCalled());
   expect(writeText.mock.calls[0][0]).toContain("1.2.3");
   expect(writeText.mock.calls[0][0]).not.toMatch(/password/i);
+});
+
+it("language dropdown saves the choice live, no restart", () => {
+  const d = open();
+  expect(within(d).getByRole("combobox", { name: "Language" }).textContent).toContain("System default");
+  pick("Language", "Deutsch", d);
+  expect(getSettings().language).toBe("de");
 });
 
 it("text size accepts any px value", () => {

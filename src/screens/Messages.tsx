@@ -4,6 +4,7 @@ import type { ClusterInfo, MessageRow, Row, Snapshot } from "../api";
 import { fmt, fmtRate } from "../flow";
 import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../messages";
 import { useSettings, type Settings as S } from "../settings";
+import { t, useLocale } from "../i18n";
 import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 
@@ -44,6 +45,7 @@ const lastEnd = (rows: Row[]) => {
 };
 
 export default function Messages({ info, topic, partition, snap, onBack, onPartition, onSwitched, onAddCluster }: Props & SwitchProps) {
+  useLocale();
   const st = useSettings();
   const stRef = useRef(st);
   stRef.current = st;
@@ -148,13 +150,13 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
           <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
-          Live · every {st.pollSec || "–"}s
+          {t("msg.liveEvery", { sec: st.pollSec || t("msg.none") })}
         </span>
         <SettingsButton />
       </header>
-      <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-base" aria-label="Breadcrumb">
+      <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-base" aria-label={t("msg.breadcrumbAria")}>
         <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
-          ← Back
+          {t("msg.back")}
         </button>
         <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
           {info.cluster}
@@ -164,59 +166,59 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           {topic}
         </button>
         <span>/</span>
-        <b className="text-text font-semibold">P{partition}</b>
+        <b className="text-text font-semibold">{t("msg.partShort", { n: partition })}</b>
       </nav>
       <div className="ptitle flex flex-wrap items-end justify-between gap-[20px] pt-[12px] px-[28px]">
         <h1 className="!font-ui !font-semibold !leading-[1.2] !text-5xl ![letter-spacing:var(--h3-track)]">
-          {topic} <span className="text-muted font-medium">/ partition {partition}</span>
+          {topic} <span className="text-muted font-medium">{t("msg.partitionTitle", { n: partition })}</span>
         </h1>
         <div className="tabs flex gap-[6px]" role="tablist">
           {ids.map((id) => (
             <button key={id} className={TAB_CLASS[id === partition ? "on" : "off"]} role="tab" aria-selected={id === partition} onClick={() => onPartition(id)}>
-              P{id}
+              {t("msg.partShort", { n: id })}
             </button>
           ))}
         </div>
       </div>
-      <div className="facts flex flex-wrap gap-[28px] pt-[12px] px-[28px] text-base text-muted" aria-label="Partition facts">
+      <div className="facts flex flex-wrap gap-[28px] pt-[12px] px-[28px] text-base text-muted" aria-label={t("msg.factsAria")}>
         {part ? (
           <>
             <span>
-              Offsets<b className="text-text font-mono font-medium !ml-[6px]">{fmt(part.low)} to {fmt(part.high)}</b>
+              {t("msg.offsets")}<b className="text-text font-mono font-medium !ml-[6px]">{t("msg.offsetsRange", { from: fmt(part.low), to: fmt(part.high) })}</b>
             </span>
             <span>
-              Retained<b className="text-text font-mono font-medium !ml-[6px]">{fmt(part.high - part.low)} msgs</b>
+              {t("msg.retained")}<b className="text-text font-mono font-medium !ml-[6px]">{t("msg.msgCount", { n: fmt(part.high - part.low) })}</b>
             </span>
             <span>
-              Leader<b className="text-text font-mono font-medium !ml-[6px]">broker {part.leader}</b>
+              {t("msg.leader")}<b className="text-text font-mono font-medium !ml-[6px]">{t("msg.brokerRef", { id: part.leader })}</b>
             </span>
             <span>
-              Write rate<b className="text-text font-mono font-medium !ml-[6px]">{fmtRate(part.rate)} msg/s</b>
+              {t("msg.writeRate")}<b className="text-text font-mono font-medium !ml-[6px]">{t("msg.rateUnit", { rate: fmtRate(part.rate) })}</b>
             </span>
           </>
         ) : (
-          <span>Waiting for the first snapshot…</span>
+          <span>{t("msg.waitingSnapshot")}</span>
         )}
       </div>
       <main className="pbody grid grid-cols-[minmax(0,1fr)_430px] [@media(max-width:1000px)]:grid-cols-[1fr] gap-[20px] pt-[18px] px-[28px] pb-[28px] items-start">
         <section
           className="tablebox bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] overflow-hidden"
-          aria-label="Messages"
+          aria-label={t("msg.messagesAria")}
           style={{ "--gw": `${Math.max(92, 23 * groups.length - 5)}px` } as React.CSSProperties}
           onMouseEnter={() => (hover.current = true)}
           onMouseLeave={() => (hover.current = false)}
         >
           <form className="tools flex items-center gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
-            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")}value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")}inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
             <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
-              Export {st.exportFormat.toUpperCase()}
+              {t("msg.export", { format: st.exportFormat.toUpperCase() })}
             </button>
             <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
               <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
-              Live tail
+              {t("msg.liveTail")}
             </label>
           </form>
           {error && (
@@ -229,18 +231,18 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           }}>
             <div className="th grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] sticky top-0 z-[1] h-[34px] bg-panel [font:var(--label-font)] text-muted [border-bottom:var(--bar-border)]">
-              <span>Offset</span>
-              <span>Time</span>
-              <span>Key</span>
-              <span>Value</span>
-              <span>Size</span>
-              <span>Groups</span>
+              <span>{t("msg.colOffset")}</span>
+              <span>{t("msg.colTime")}</span>
+              <span>{t("msg.colKey")}</span>
+              <span>{t("msg.colValue")}</span>
+              <span>{t("msg.colSize")}</span>
+              <span>{t("msg.colGroups")}</span>
             </div>
             <ul className="list-none p-0">
               {items.map((it) =>
                 it.kind === "divider" ? (
                   <li key={`d-${it.group}`} className="mark flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-semibold text-xs leading-[normal] text-ok [background:color-mix(in_srgb,var(--ok)_9%,transparent)] after:content-[''] after:h-[1px] after:flex-1 after:bg-ok after:opacity-50">
-                    {it.group} is here{it.committed !== null && ` · committed ${fmt(it.committed)}`}
+                    {t("msg.groupHere", { group: it.group })}{it.committed !== null && ` · ${t("msg.committed", { n: fmt(it.committed) })}`}
                   </li>
                 ) : it.row.type === "gap" ? (
                   <li key={`g-${it.row.from}`} className="gap flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-normal text-xs leading-[normal] text-muted [border-bottom:1px_dashed_color-mix(in_srgb,var(--muted)_30%,transparent)]">
@@ -253,10 +255,10 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 ),
               )}
             </ul>
-            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px] text-muted">No messages at or after this offset.</p>}
+            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px] text-muted">{t("msg.noMessages")}</p>}
             {rows.length === 0 && !error && !known && (
               <div aria-busy="true">
-                <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">Loading…</p>
+                <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">{t("msg.loading")}</p>
                 {Array.from({ length: 12 }, (_, i) => (
                   <div key={i} className={MSG_OFF} style={{ cursor: "default" }}>
                     {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
@@ -267,17 +269,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           </div>
           <div className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-xs leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-base ![border-top:var(--bar-border)]">
             <span>
-              Showing {fmt(shown.filter((r) => r.type === "message").length)} of {fmt(part ? part.high - part.low : rows.length)}
-              {filter.trim() ? " (filtered)" : ""}
+              {t("msg.showing", { count: fmt(shown.filter((r) => r.type === "message").length), total: fmt(part ? part.high - part.low : rows.length) })}
+              {filter.trim() ? ` ${t("msg.filtered")}` : ""}
             </span>
             <span>
               {groups.map((g) => `${g.group[0]} ${g.group}`).join(" · ")}
-              {groups.length > 0 && ". Filled = consumed, outlined = pending"}
+              {groups.length > 0 && t("msg.dotsLegend")}
             </span>
           </div>
         </section>
-        <aside className="insp sticky top-[52px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label="Message detail" aria-live="polite">
-          {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">Select a message to inspect it.</p>}
+        <aside className="insp sticky top-[52px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label={t("msg.detailAria")} aria-live="polite">
+          {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">{t("msg.selectHint")}</p>}
         </aside>
       </main>
     </>
@@ -285,9 +287,10 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
 }
 
 function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; groups: ReturnType<typeof groupsFor>; on: boolean; onSelect: (o: number) => void }) {
+  useLocale();
   const go = () => onSelect(m.offset);
   const v = valueText(m, view, binaryAs).text;
-  const preview = m.kind === "bytes" && view !== "hex" && binaryAs === "base64" ? `bytes ${v}` : v;
+  const preview = m.kind === "bytes" && view !== "hex" && binaryAs === "base64" ? t("msg.bytesPreview", { v }) : v;
   return (
     <li
       className={on ? MSG_ON : MSG_OFF}
@@ -305,11 +308,11 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
       <span className="k font-mono tabular-nums overflow-hidden text-ellipsis whitespace-nowrap">{keyText(m.key, view)}</span>
       <span className="v text-muted whitespace-nowrap overflow-hidden text-ellipsis font-mono text-sm">{preview.slice(0, PREVIEW)}</span>
       <span className="sz font-mono tabular-nums text-muted text-right">{fmtSize(m.size)}</span>
-      <span className="dots flex gap-[5px]" role="img" aria-label="consumer group status">
+      <span className="dots flex gap-[5px]" role="img" aria-label={t("msg.groupStatusAria")}>
         {groups.map((g) => {
           const done = !isPending(m.offset, g.committed);
           return (
-            <i key={g.group} className={done ? DOT_DONE : DOT_TODO} title={`${g.group}: ${done ? "consumed" : "pending"}`}>
+            <i key={g.group} className={done ? DOT_DONE : DOT_TODO} title={t(done ? "msg.dotConsumed" : "msg.dotPending", { group: g.group })}>
               {g.group[0]}
             </i>
           );
@@ -320,23 +323,24 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
 }
 
 function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; partition: number; low: number; groups: ReturnType<typeof groupsFor> }) {
+  useLocale();
   const { text, json } = valueText(m, view, binaryAs);
-  const label = view === "hex" ? "Value (hex)" : m.kind === "json" ? "Value" : m.kind === "text" ? "Value (text)" : `Value (bytes, ${binaryAs === "utf8" ? "utf-8" : "base64"})`;
+  const label = view === "hex" ? t("msg.valueHex") : m.kind === "json" ? t("msg.value") : m.kind === "text" ? t("msg.valueText") : t("msg.valueBytes", { enc: binaryAs === "utf8" ? "utf-8" : "base64" });
   return (
     <>
-      <h2 className="font-ui font-semibold text-xl leading-[1.2]">Offset {fmt(m.offset)}</h2>
+      <h2 className="font-ui font-semibold text-xl leading-[1.2]">{t("msg.offsetTitle", { n: fmt(m.offset) })}</h2>
       <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-base">
-        <dt className="text-muted">Key</dt>
-        <dd className="font-mono [overflow-wrap:anywhere]">{m.key === null ? "(none)" : keyText(m.key, view)}</dd>
-        <dt className="text-muted">Time</dt>
+        <dt className="text-muted">{t("msg.colKey")}</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">{m.key === null ? t("msg.noKey") : keyText(m.key, view)}</dd>
+        <dt className="text-muted">{t("msg.colTime")}</dt>
         <dd className="font-mono [overflow-wrap:anywhere]">{fmtTime(m.timestampMs, true, time === "relative" ? "local" : time)}</dd>
-        <dt className="text-muted">Size</dt>
+        <dt className="text-muted">{t("msg.colSize")}</dt>
         <dd className="font-mono [overflow-wrap:anywhere]">{fmtSize(m.size)}</dd>
-        <dt className="text-muted">Partition</dt>
-        <dd className="font-mono [overflow-wrap:anywhere]">P{partition}</dd>
+        <dt className="text-muted">{t("msg.partition")}</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">{t("msg.partShort", { n: partition })}</dd>
       </dl>
       <div>
-        <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Headers</h4>
+        <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">{t("msg.headers")}</h4>
         {m.headers.length ? (
           <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-base">
             {m.headers.map((h, i) => (
@@ -347,7 +351,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
             ))}
           </dl>
         ) : (
-          <p className="empty text-muted">none</p>
+          <p className="empty text-muted">{t("msg.noHeaders")}</p>
         )}
       </div>
       <div>
@@ -356,14 +360,14 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
       </div>
       {groups.length > 0 && (
         <div>
-          <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Consumer groups</h4>
+          <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">{t("msg.consumerGroups")}</h4>
           <ul className="gstat list-none p-0 grid gap-[7px] text-base">
             {groups.map((g) => {
               const n = toGo(m.offset, g.committed, low);
               return (
                 <li key={g.group} className={n === 0 ? "ok grid grid-cols-[1fr_auto] gap-[8px]" : "warn grid grid-cols-[1fr_auto] gap-[8px]"}>
                   <span>{g.group}</span>
-                  <b className="font-mono font-medium [color:var(--c)]">{n === 0 ? "consumed" : `${fmt(n)} to go`}</b>
+                  <b className="font-mono font-medium [color:var(--c)]">{n === 0 ? t("msg.consumed") : t("msg.toGo", { n: fmt(n) })}</b>
                 </li>
               );
             })}
@@ -371,7 +375,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
         </div>
       )}
       <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
-        Copy value
+        {t("msg.copyValue")}
       </button>
     </>
   );

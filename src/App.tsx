@@ -6,6 +6,7 @@ import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
 import Messages from "./screens/Messages";
 import { getSettings, useSettings } from "./settings";
+import { t, useLocale } from "./i18n";
 
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -17,6 +18,7 @@ const lastOpen = (): Open | null => {
 };
 
 export default function App() {
+  useLocale();
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
   const [adding, setAdding] = useState(false);
@@ -47,7 +49,7 @@ export default function App() {
   return (
     <>
       <TitleBar />
-      {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title="This app never writes to Kafka">Read-only</span>}
+      {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title={t("app.readOnlyBadgeTitle")}>{t("app.readOnlyBadge")}</span>}
       <div hidden={!!open}>
         <Flow
           info={connected}

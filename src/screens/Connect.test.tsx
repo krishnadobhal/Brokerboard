@@ -2,10 +2,12 @@ import { pick } from "../test-utils";
 const LABEL = { saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL", ssl: "SSL", plaintext: "Plaintext" } as const;
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import Connect from "./Connect";
 import type { SavedCluster } from "../api";
+import { loadLocale, setLocale } from "../i18n";
+import { locales } from "../locales";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -80,6 +82,21 @@ describe("saved cluster list", () => {
     await user.click(screen.getByRole("button", { name: "Confirm delete prod" }));
     await waitFor(() => expect(screen.queryByText("prod")).not.toBeInTheDocument());
     expect(mock).toHaveBeenCalledWith("delete_cluster", { id: "c1" });
+  });
+});
+
+describe("language packs", () => {
+  afterEach(() => {
+    setLocale("en");
+    delete locales.de;
+  });
+
+  it("renders the screen title in the loaded pack", async () => {
+    backend([]);
+    locales.de = { "connect.title": "Mit einem Cluster verbinden" };
+    await loadLocale("de");
+    render(<Connect onConnected={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Mit einem Cluster verbinden" })).toBeInTheDocument();
   });
 });
 

@@ -1,9 +1,11 @@
 import { pick } from "./test-utils";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
+import { loadLocale, setLocale } from "./i18n";
+import { locales } from "./locales";
 import { setSettings } from "./settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -85,6 +87,23 @@ it("shows the read-only badge unless turned off", async () => {
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
   await screen.findByText("demo");
   expect(screen.queryByText("Read-only", { selector: ".ro-badge" })).toBeNull();
+});
+
+describe("language packs", () => {
+  afterEach(() => {
+    setLocale("en");
+    delete locales.de;
+  });
+
+  it("renders the read-only badge in the loaded pack", async () => {
+    setSettings({ readOnlyBadge: true });
+    locales.de = { "app.readOnlyBadge": "Nur lesen" };
+    await loadLocale("de");
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+    expect(await screen.findByText("Nur lesen", { selector: ".ro-badge" })).toBeInTheDocument();
+  });
 });
 
 it("reopens the last partition when remember-last is on", async () => {

@@ -1,3 +1,5 @@
+import { t } from "./i18n";
+
 /** Frames per second over the last second, and the longest gap between frames over the last 5 s. */
 export function frameStats(times: number[], now: number): { fps: number; worstMs: number } {
   const recent = times.filter((t) => t > now - 5000);
@@ -25,7 +27,7 @@ export function showFps(on: boolean) {
   raf = requestAnimationFrame(tick);
   const timer = setInterval(() => {
     const s = frameStats(times, performance.now());
-    el.textContent = `${s.fps} fps · worst ${s.worstMs.toFixed(0)} ms`;
+    el.textContent = t("settings.fps.overlay", { fps: s.fps, ms: s.worstMs.toFixed(0) });
   }, 250);
   stop = () => (cancelAnimationFrame(raf), clearInterval(timer), el.remove());
 }

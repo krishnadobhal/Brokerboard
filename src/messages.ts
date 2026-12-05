@@ -2,6 +2,8 @@
 import type { MessageRow, Row, Snapshot } from "./api";
 import type { Settings } from "./settings";
 import { fmt } from "./flow";
+import { t } from "./i18n";
+import type { LocaleKey } from "./locales";
 
 export interface GroupPos {
   group: string;
@@ -64,29 +66,30 @@ export const mergeTail = (rows: Row[], incoming: Row[], { max = MAX_ROWS, cap = 
   return [...rows, ...fresh].slice(-max);
 };
 
-export const gapText = (g: Gap) => (g.from === g.to ? `offset ${fmt(g.from)} deleted` : `offsets ${fmt(g.from)}–${fmt(g.to)} deleted`);
+export const gapText = (g: Gap) => (g.from === g.to ? t("msg.gapOne", { from: fmt(g.from) }) : t("msg.gapOther", { from: fmt(g.from), to: fmt(g.to) }));
 
-export const fmtSize = (n: number) => (n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(1)} KB` : `${(n / 1048576).toFixed(1)} MB`);
+export const fmtSize = (n: number) =>
+  n < 1024 ? t("msg.sizeB", { n }) : n < 1048576 ? t("msg.sizeKB", { n: (n / 1024).toFixed(1) }) : t("msg.sizeMB", { n: (n / 1048576).toFixed(1) });
 
 const pad = (n: number, w = 2) => String(n).padStart(w, "0");
 export const fmtRelative = (ms: number, now = Date.now()) => {
   const d = Math.max(0, now - ms);
-  if (d < 1000) return "just now";
-  const [n, u] = d < 60_000 ? [d / 1000, "s"] : d < 3_600_000 ? [d / 60_000, "m"] : d < 86_400_000 ? [d / 3_600_000, "h"] : [d / 86_400_000, "d"];
-  return `${Math.floor(n)}${u} ago`;
+  if (d < 1000) return t("msg.justNow");
+  const [n, key]: [number, LocaleKey] = d < 60_000 ? [d / 1000, "msg.agoS"] : d < 3_600_000 ? [d / 60_000, "msg.agoM"] : d < 86_400_000 ? [d / 3_600_000, "msg.agoH"] : [d / 86_400_000, "msg.agoD"];
+  return t(key, { n: Math.floor(n) });
 };
 
 /** HH:MM:SS.mmm; with `date` also the YYYY-MM-DD prefix. `local` and `utc` pick the zone, `relative` ignores `date`. */
 export const fmtTime = (ms: number | null, date = false, mode: Settings["timeFormat"] = "local", now = Date.now()) => {
-  if (ms === null) return "–";
+  if (ms === null) return t("msg.none");
   if (mode === "relative") return fmtRelative(ms, now);
   const d = new Date(ms);
   const u = mode === "utc";
   const [y, mo, da, h, mi, se, msec] = u
     ? [d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()]
     : [d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds(), d.getMilliseconds()];
-  const t = `${pad(h)}:${pad(mi)}:${pad(se)}.${pad(msec, 3)}`;
-  return date ? `${y}-${pad(mo + 1)}-${pad(da)} ${t}` : t;
+  const clock = `${pad(h)}:${pad(mi)}:${pad(se)}.${pad(msec, 3)}`;
+  return date ? `${y}-${pad(mo + 1)}-${pad(da)} ${clock}` : clock;
 };
 
 const b64 = (v: string) => Uint8Array.from(atob(v), (c) => c.charCodeAt(0));
@@ -113,12 +116,12 @@ export const valueText = (m: MessageRow, view: Settings["valueView"], binaryAs: 
 };
 
 export const keyText = (key: string | null, view: Settings["valueView"]) =>
-  key === null ? "–" : view === "hex" ? hexOf(new TextEncoder().encode(key)) : key;
+  key === null ? t("msg.none") : view === "hex" ? hexOf(new TextEncoder().encode(key)) : key;
 
 /** First offset to read when a partition opens. */
 export const startFrom = (p: { low: number; high: number }, at: Settings["startAt"], n: number, pageSize: number) =>
   at === "earliest" ? p.low : Math.max(p.low, p.high - (at === "last" ? n : pageSize));
-export const startOffsetLabel = (at: Settings["startAt"], n: number) => (at === "last" ? `last ${n}` : at);
+export const startOffsetLabel = (at: Settings["startAt"], n: number) => (at === "last" ? t("msg.startLast", { n }) : at);
 
 const csvCell = (v: string | number) => (/[",\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
 /** Messages (not gaps) as JSON or CSV text. */

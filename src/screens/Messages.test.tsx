@@ -3,6 +3,8 @@ import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
+import { loadLocale } from "../i18n";
+import { locales } from "../locales";
 import Messages from "./Messages";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -51,7 +53,10 @@ beforeEach(() => {
   mock.mockReset();
   mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  delete locales.de;
+});
 
 it("loads the latest page: from = max(low, high - 200), limit 200", async () => {
   await setup();
@@ -198,6 +203,20 @@ it("shows a read error", async () => {
   });
   await setup();
   expect(screen.getByRole("alert")).toHaveTextContent("boom");
+});
+
+it("renders the strings of the active language pack", async () => {
+  locales.de = { "msg.liveTail": "Live-Abruf", "msg.noMessages": "Keine Nachrichten ab diesem Offset." };
+  await setup();
+  await act(async () => {
+    await loadLocale("de");
+  });
+  expect(screen.getByText("Live-Abruf")).toBeInTheDocument();
+  mock.mockImplementation(async () => page());
+  fireEvent.change(screen.getByLabelText("Go to offset"), { target: { value: "5000" } });
+  fireEvent.submit(screen.getByLabelText("Go to offset").closest("form")!);
+  await tick(0);
+  expect(screen.getByText("Keine Nachrichten ab diesem Offset.")).toBeInTheDocument();
 });
 
 it("Back and the breadcrumb call onBack", async () => {

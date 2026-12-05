@@ -3,6 +3,7 @@ import * as api from "./api";
 import { Dropdown } from "./Dropdown";
 import type { ClusterInfo, SavedCluster } from "./api";
 import { getSettings } from "./settings";
+import { t, useLocale } from "./i18n";
 
 export interface SwitchProps {
   onSwitched?: (info: ClusterInfo) => void;
@@ -11,6 +12,7 @@ export interface SwitchProps {
 
 /** Top-bar cluster pill: a native select to jump to another saved cluster, the demo, or the add form. */
 export default function ClusterSwitch({ info, onSwitched, onAddCluster }: SwitchProps & { info: ClusterInfo }) {
+  useLocale();
   const [list, setList] = useState<SavedCluster[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -37,21 +39,21 @@ export default function ClusterSwitch({ info, onSwitched, onAddCluster }: Switch
 
   return (
     <span className="pill switch inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill bg-track text-muted text-base">
-      cluster
+      {t("cluster.label")}
       <Dropdown
         bare
-        label="Cluster"
+        label={t("cluster.select")}
         value={current}
         disabled={busy}
         onChange={pick}
         options={[
           ...(!current ? [{ value: "", label: info.cluster }] : []),
           ...list.map((c) => ({ value: c.id, label: c.name })),
-          { value: "demo", label: "demo" },
-          { value: "+add", label: "Add cluster…" },
+          { value: "demo", label: t("cluster.demo") },
+          { value: "+add", label: t("cluster.addCluster") },
         ]}
       />
-      · {info.brokers} {info.brokers === 1 ? "broker" : "brokers"}
+      · {info.brokers} {info.brokers === 1 ? t("cluster.brokerOne") : t("cluster.brokerOther")}
       {error && (
         <b className="bad font-semibold max-w-[240px] overflow-hidden text-ellipsis whitespace-nowrap" role="alert" title={error}>
           {error}
