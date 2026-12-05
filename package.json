@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "prebuild": "node scripts/gen-licenses.mjs",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "check:dist": "node scripts/check-dist.mjs",
