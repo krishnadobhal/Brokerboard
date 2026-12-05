@@ -314,3 +314,39 @@ it("renames and deletes bookmarks", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Delete first" }));
   expect(stored("kv.bookmarks")).toEqual([]);
 });
+
+// ---- replay ----
+const box = (offset: number) => screen.getByRole("checkbox", { name: `Select offset ${offset}` });
+const replayBtn = () => screen.getByRole("button", { name: "Replay" }) as HTMLButtonElement;
+
+it("Replay is disabled until something is checked or selected; a checkbox does not open the detail pane", async () => {
+  await setup();
+  expect(replayBtn().disabled).toBe(true);
+  fireEvent.click(box(996));
+  expect(replayBtn().disabled).toBe(false);
+  expect(screen.getByLabelText("Message detail")).toHaveTextContent("Select a message");
+  fireEvent.click(box(996));
+  expect(replayBtn().disabled).toBe(true);
+  fireEvent.click(screen.getByText("order-999"));
+  expect(replayBtn().disabled).toBe(false);
+});
+
+it("shift-click checks the range between two checkboxes and replays exactly those", async () => {
+  await setup();
+  fireEvent.click(box(995));
+  fireEvent.click(box(998), { shiftKey: true });
+  expect([995, 996, 998, 999].map((o) => (box(o) as HTMLInputElement).checked)).toEqual([true, true, true, false]);
+  fireEvent.click(replayBtn());
+  pick("Target topic", "orders");
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  expect(screen.getByText("Replay 3 messages to topic orders?")).toBeInTheDocument();
+});
+
+it("with nothing checked, Replay sends the detail-selected message", async () => {
+  await setup();
+  fireEvent.click(screen.getByText("order-999"));
+  fireEvent.click(replayBtn());
+  pick("Target topic", "orders");
+  fireEvent.click(screen.getByRole("button", { name: "Review" }));
+  expect(screen.getByText("Replay 1 message to topic orders?")).toBeInTheDocument();
+});

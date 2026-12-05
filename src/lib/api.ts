@@ -80,5 +80,5 @@ export const snapshot = (hideInternal: boolean) => invoke<Snapshot>("snapshot", 
 export const readMessages = (topic: string, partition: number, from: number, limit: number) =>
   invoke<MessagePage>("read_messages", { topic, partition, from, limit });
 /** The one write. `key` null = keyless. */
-export const produce = (topic: string, partition: number, key: string | null, headers: [string, string][], payload: string) =>
+export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
   invoke<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });

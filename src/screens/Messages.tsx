@@ -7,6 +7,7 @@ import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, l
 import { useSettings, type Settings as S } from "../lib/settings";
 import { t, useLocale } from "../lib/i18n";
 import { SettingsButton } from "./Settings";
+import ReplayDialog from "../components/ReplayDialog";
 import ProduceDialog from "../components/ProduceDialog";
 import SavedBar, { BookmarkToggle } from "./SavedBar";
 import type { Bookmark } from "../utils/saved";
@@ -35,8 +36,8 @@ const TAB_CLASS = {
   off: "tab px-[14px] py-[6px] [border:var(--pill-border)] rounded-pill bg-panel text-muted font-ui font-semibold text-base leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
 };
 // hover stays 7% accent; a selected row keeps 15% on hover too (old `.msg.on` came after `.msg:hover`)
-const MSG_OFF = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
-const MSG_ON = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] [background:color-mix(in_srgb,var(--accent)_15%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const MSG_OFF = "msg grid grid-cols-[24px_84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const MSG_ON = "msg grid grid-cols-[24px_84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] [background:color-mix(in_srgb,var(--accent)_15%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
 const DOT_TODO = "w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_var(--fs-3xs)_var(--ui)] [border:1.5px_solid_var(--warn)] text-warn";
 const DOT_DONE = "done w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_var(--fs-3xs)_var(--ui)] [border:1.5px_solid_var(--ok)] bg-ok text-bg";
 
@@ -63,6 +64,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const [goto, setGoto] = useState("");
   const [tail, setTail] = useState(false);
   const [producing, setProducing] = useState(false);
+  const [replaying, setReplaying] = useState(false);
+  const [checked, setChecked] = useState<Set<number>>(new Set());
+  const lastChecked = useRef<number | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
 
   const topicInfo = snap?.topics.find((t) => t.name === topic);
@@ -100,6 +104,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     if (!p) return;
     setRows([]);
     setSelected(at ?? null);
+    setChecked(new Set());
     if (at === undefined) load(startFrom(p, st.startAt, st.startN, st.pageSize), true);
     else load(Math.max(at, p.low), false);
     return () => void seq.current++;
@@ -158,6 +163,21 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const shown = rows.filter((r) => matches(r, filter));
   const items = layout(shown, groups);
   const sel = rows.find((r): r is MessageRow => r.type === "message" && r.offset === selected) ?? null;
+  const toReplay = checked.size ? rows.filter((r): r is MessageRow => r.type === "message" && checked.has(r.offset)) : sel ? [sel] : [];
+  // shift-click checks every displayed message between the last-clicked box and this one
+  const check = (offset: number, shift: boolean) => {
+    const offs = shown.filter((r): r is MessageRow => r.type === "message").map((r) => r.offset);
+    const a = offs.indexOf(lastChecked.current ?? -1);
+    const b = offs.indexOf(offset);
+    const span = shift && a >= 0 ? offs.slice(Math.min(a, b), Math.max(a, b) + 1) : [offset];
+    setChecked((c) => {
+      const n = new Set(c);
+      const on = !c.has(offset) || span.length > 1;
+      span.forEach((o) => (on ? n.add(o) : n.delete(o)));
+      return n;
+    });
+    lastChecked.current = offset;
+  };
   const ids = topicInfo?.partitions.map((p) => p.id) ?? [partition];
 
   return (
@@ -235,6 +255,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             <Button type="button" onClick={() => setProducing(true)}>
               {t("produce.button")}
             </Button>
+            <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
+              {t("replay.button")}
+            </Button>
             <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
               <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
@@ -242,6 +265,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             </label>
           </form>
           {producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
+          {replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
           {error && (
             <p className="error pad px-[16px] py-[12px] text-bad text-base [overflow-wrap:anywhere]" role="alert">
               {error}
@@ -251,7 +275,8 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           }}>
-            <div className="th grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] sticky top-0 z-[1] h-[34px] bg-panel [font:var(--label-font)] text-muted [border-bottom:var(--bar-border)]">
+            <div className="th grid grid-cols-[24px_84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] sticky top-0 z-[1] h-[34px] bg-panel [font:var(--label-font)] text-muted [border-bottom:var(--bar-border)]">
+              <span />
               <span>{t("msg.colOffset")}</span>
               <span>{t("msg.colTime")}</span>
               <span>{t("msg.colKey")}</span>
@@ -271,7 +296,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                   </li>
                 ) : (
                   <Fragment key={it.row.offset}>
-                    <MessageLine m={it.row} groups={groups} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} on={it.row.offset === selected} onSelect={setSelected} />
+                    <MessageLine m={it.row} groups={groups} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} on={it.row.offset === selected} onSelect={setSelected} checked={checked.has(it.row.offset)} onCheck={check} />
                   </Fragment>
                 ),
               )}
@@ -282,7 +307,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">{t("msg.loading")}</p>
                 {Array.from({ length: 12 }, (_, i) => (
                   <div key={i} className={MSG_OFF} style={{ cursor: "default" }}>
-                    {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
+                    {[0, 1, 2, 3, 4, 5, 6].map((c) => <span key={c} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 14, width: c === 4 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
                   </div>
                 ))}
               </div>
@@ -308,7 +333,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   );
 }
 
-function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; groups: ReturnType<typeof groupsFor>; on: boolean; onSelect: (o: number) => void }) {
+function MessageLine({ m, groups, on, onSelect, checked, onCheck, view, binaryAs, time }: { view: S["valueView"]; binaryAs: S["binaryAs"]; time: S["timeFormat"]; m: MessageRow; groups: ReturnType<typeof groupsFor>; on: boolean; onSelect: (o: number) => void; checked: boolean; onCheck: (o: number, shift: boolean) => void }) {
   useLocale();
   const go = () => onSelect(m.offset);
   const v = valueText(m, view, binaryAs).text;
@@ -325,6 +350,14 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
         }
       }}
     >
+      <input
+        type="checkbox"
+        aria-label={t("replay.select", { offset: m.offset })}
+        checked={checked}
+        onChange={() => {}}
+        onClick={(e) => (e.stopPropagation(), onCheck(m.offset, e.shiftKey))}
+        onKeyDown={(e) => e.stopPropagation()}
+      />
       <span className="o font-mono tabular-nums">{fmt(m.offset)}</span>
       <span className="ts font-mono tabular-nums text-muted">{fmtTime(m.timestampMs, false, time)}</span>
       <span className="k font-mono tabular-nums overflow-hidden text-ellipsis whitespace-nowrap">{keyText(m.key, view)}</span>

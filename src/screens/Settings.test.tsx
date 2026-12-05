@@ -6,6 +6,7 @@ import { getSettings } from "../lib/settings";
 import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import { SettingsButton } from "./Settings";
+import { alerts, runAlerts } from "../utils/alerts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("1.2.3") }));
@@ -34,7 +35,7 @@ it("renders the sidebar and heading from a loaded de pack", async () => {
 
 it("lists every group in the sidebar and opens on Appearance", () => {
   const d = open();
-  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Keybindings", "Advanced", "About"]) {
+  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Advanced", "About"]) {
     expect(within(d).getByRole("button", { name: g })).toBeTruthy();
   }
   expect(within(d).getByText("Color scheme")).toBeTruthy();
@@ -186,4 +187,59 @@ it("search filters rows across all groups", async () => {
   await waitFor(() => expect(within(d).queryByText("Text size")).toBeNull());
   expect(within(d).getByText("Language")).toBeTruthy();
   expect(within(d).queryByText("Text size")).toBeNull();
+});
+
+it("Alerts: add, edit, toggle and delete rules; pickers come from the last snapshot", () => {
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Alerts" }));
+  expect(within(d).getByText("No alert rules yet.")).toBeTruthy();
+
+  // no snapshot yet: free-text group
+  fireEvent.click(within(d).getByRole("button", { name: "Add lag rule" }));
+  const row = within(d).getByRole("group", { name: "Lag" });
+  fireEvent.change(within(row).getByRole("textbox", { name: "Consumer group" }), { target: { value: "billing" } });
+  fireEvent.change(within(row).getByRole("spinbutton", { name: "Lag over" }), { target: { value: "250" } });
+  fireEvent.change(within(row).getByRole("textbox", { name: "Name (optional)" }), { target: { value: "Bill" } });
+  expect(alerts.get()).toMatchObject([{ kind: "lag", group: "billing", over: 250, name: "Bill", enabled: true }]);
+
+  fireEvent.click(within(row).getByRole("switch", { name: "Enabled" }));
+  expect(alerts.get()[0].enabled).toBe(false);
+
+  // with a snapshot: topic picker is a dropdown
+  runAlerts({ cluster: "c", brokers: 1, groups: [], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] }, { fired: {}, hw: {} });
+  fireEvent.click(within(d).getByRole("button", { name: "Add no-messages rule" }));
+  const idle = within(d).getByRole("group", { name: "No messages" });
+  pick("Topic", "orders", idle);
+  fireEvent.change(within(idle).getByRole("spinbutton", { name: "No messages for (minutes)" }), { target: { value: "15" } });
+  expect(alerts.get()[1]).toMatchObject({ kind: "idle", topic: "orders", minutes: 15 });
+
+  fireEvent.click(within(row).getByRole("button", { name: "Delete rule" }));
+  expect(alerts.get().map((r) => r.kind)).toEqual(["idle"]);
+});
+
+it("Alerts: a number box can be cleared and retyped; values below 1 are not saved", () => {
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Alerts" }));
+  fireEvent.click(within(d).getByRole("button", { name: "Add lag rule" }));
+  const box = within(d).getByRole("spinbutton", { name: "Lag over" }) as HTMLInputElement;
+  fireEvent.change(box, { target: { value: "" } });
+  expect(box.value).toBe("");
+  fireEvent.change(box, { target: { value: "0" } });
+  expect(alerts.get()[0]).toMatchObject({ over: 1000 });
+  fireEvent.change(box, { target: { value: "50" } });
+  expect(alerts.get()[0]).toMatchObject({ over: 50 });
+  fireEvent.change(box, { target: { value: "" } });
+  fireEvent.blur(box);
+  expect(box.value).toBe("50");
+});
+
+it("Alerts: a new rule starts on the first group/topic so the picker shows a value", () => {
+  runAlerts({ cluster: "c", brokers: 1, groups: [{ id: "billing", state: "Stable", members: 1, lag: {}, partitions: [] }], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] } as never, { fired: {}, hw: {} });
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Alerts" }));
+  fireEvent.click(within(d).getByRole("button", { name: "Add lag rule" }));
+  expect(alerts.get()[0]).toMatchObject({ group: "billing" });
+  expect(within(within(d).getByRole("group", { name: "Lag" })).getByRole("combobox", { name: "Consumer group" }).textContent).toContain("billing");
+  fireEvent.click(within(d).getByRole("button", { name: "Add no-messages rule" }));
+  expect(alerts.get()[1]).toMatchObject({ topic: "orders" });
 });

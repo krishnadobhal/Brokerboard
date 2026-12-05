@@ -8,6 +8,7 @@ import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
 import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
 import { t, useLocale } from "../lib/i18n";
+import { runAlerts, type AlertState } from "../utils/alerts";
 import LagPanel from "../components/LagPanel";
 
 interface Props {
@@ -39,12 +40,13 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
   const [hover, setHover] = useState<Hover>(null);
   const [geo, setGeo] = useState<{ w: number; h: number; d: Record<string, string> }>({ w: 0, h: 0, d: {} });
   const stage = useRef<HTMLElement>(null);
+  const alertState = useRef<AlertState>({ fired: {}, hw: {} }); // in-memory cooldowns and idle windows for alert rules
 
   useEffect(() => {
     let alive = true;
     const poll = () =>
       api.snapshot(hideInternal).then(
-        (s) => alive && (setSnap(s), onSnapshot?.(s), setError("")),
+        (s) => alive && (setSnap(s), onSnapshot?.(s), setError(""), (alertState.current = runAlerts(s, alertState.current))),
         (e) => alive && setError(String(e)),
       );
     poll();
