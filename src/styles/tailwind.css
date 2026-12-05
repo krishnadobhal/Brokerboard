@@ -1,7 +1,7 @@
 /* Tailwind v4 (CSS-first). Colours/fonts/radii are bridged to the runtime-written :root variables
    (applyAppearance in src/themes.ts), so `inline` is required: utilities must emit var(--x), not a copy of its value.
-   Legacy base.css/messages.css/settings.css are unlayered and therefore still win over utilities until a screen's
-   rules are deleted during the migration. */
+   base.css (tokens, element resets, keyframes, scrollbars) is unlayered and therefore wins over utilities: where it
+   sets a property on an element, a utility for that property needs `!`. */
 @layer theme, base, components, utilities;
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);

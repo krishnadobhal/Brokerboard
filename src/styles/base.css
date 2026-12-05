@@ -120,3 +120,22 @@ html[data-anim="off"] *::after {
   animation: none !important;
   transition: none !important;
 }
+
+/* Leftovers from the Tailwind migration, kept as CSS because the unlayered `* { margin: 0 }` and `small` rules above beat layered utilities. */
+.hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.s-modal { margin: auto; }
+.s-main { margin: 8px 8px 8px 0; }
+.s-nav small { font-size: 11px; }
+.s-pane h3 { margin-top: 12px; }
+.s-blurb, .s-hint { margin-top: 2px; }
+.s-card b { margin-top: 8px; }
+.s-editor { margin-top: 16px; }
+.s-save { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.ro-badge { position: fixed; left: 12px; bottom: 12px; z-index: 50; font-size: 11px; }
+
+/* thin themed scrollbars, app-wide */
+* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
+*::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: content-box; }
