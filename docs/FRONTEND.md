@@ -5,9 +5,9 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 ## Reuse first
 - Search before writing: `grep` for the component, hook, helper or CSS token. Reuse or extend it, never duplicate.
 - Shared components: `Dropdown` (never a native `<select>`), `Seg`, `Switch`, `Row`, `Pick`, `Num` in `src/screens/Settings.tsx`, `SettingsButton`, `ClusterSwitch`, `Mark`. If a pattern appears twice, extract a component and use it in both places.
-- Logic lives outside components: formatting, parsing and thresholds in `src/messages.ts`, `src/flow.ts`, `src/settings.ts`, `src/themes.ts`.
+- Logic lives outside components: formatting, parsing and thresholds in `src/utils/messages.ts`, `src/utils/flow.ts`, `src/lib/settings.ts`, `src/utils/themes.ts`.
 - Settings are read with `useSettings()` and written with `setSettings()`. Never touch `localStorage` for them directly.
-- Tauri calls only through `src/api.ts`: add a typed wrapper, don't call `invoke` in screens.
+- Tauri calls only through `src/lib/api.ts`: add a typed wrapper, don't call `invoke` in screens.
 - No new dependency if the platform or an installed package does it.
 
 ## Structure
@@ -24,5 +24,5 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 ## Tests
 - Write the test first, watch it fail, then implement.
 - jsdom has no `matchMedia` or `showModal`: dialogs are `div role=dialog`, guard `matchMedia`.
-- Choose Dropdown options with `pick()` from `src/test-utils.ts`.
+- Choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
 - Before finishing: `npx tsc --noEmit` and `pnpm test`.

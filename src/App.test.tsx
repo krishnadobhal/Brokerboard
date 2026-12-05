@@ -1,12 +1,12 @@
-import { pick } from "./test-utils";
+import { pick } from "./utils/test-utils";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
-import { loadLocale, setLocale } from "./i18n";
+import { loadLocale, setLocale } from "./lib/i18n";
 import { locales } from "./locales";
-import { setSettings } from "./settings";
+import { setSettings } from "./lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);

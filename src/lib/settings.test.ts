@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULTS, getSettings, languageTag, resetSettings, sanitize, setSettings, subscribe } from "./settings";
-import { applyAppearance, PRESETS, resolveScheme, themeById, tokens, mix } from "./themes";
-import { fmtTime, fmtRelative, valueText, keyText, startFrom, exportRows, startOffsetLabel } from "./messages";
-import { level } from "./flow";
+import { applyAppearance, PRESETS, resolveScheme, themeById, tokens, mix } from "../utils/themes";
+import { fmtTime, fmtRelative, valueText, keyText, startFrom, exportRows, startOffsetLabel } from "../utils/messages";
+import { level } from "../utils/flow";
 import type { MessageRow, Row } from "./api";
 
 beforeEach(() => resetSettings());

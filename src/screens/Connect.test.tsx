@@ -1,12 +1,12 @@
-import { pick } from "../test-utils";
+import { pick } from "../utils/test-utils";
 const LABEL = { saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL", ssl: "SSL", plaintext: "Plaintext" } as const;
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import Connect from "./Connect";
-import type { SavedCluster } from "../api";
-import { loadLocale, setLocale } from "../i18n";
+import type { SavedCluster } from "../lib/api";
+import { loadLocale, setLocale } from "../lib/i18n";
 import { locales } from "../locales";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

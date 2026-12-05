@@ -148,6 +148,7 @@
   "saved.rename": "Rinomina {name}",
   "saved.delete": "Elimina {name}",
   "settings.title": "Impostazioni",
+  "settings.search": "Cerca",
   "settings.groupsAria": "Gruppi di impostazioni",
   "settings.close": "Chiudi",
   "settings.closeEditor": "Chiudi editor",

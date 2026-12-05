@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { t } from "../lib/i18n";
 
 /** Frames per second over the last second, and the longest gap between frames over the last 5 s. */
 export function frameStats(times: number[], now: number): { fps: number; worstMs: number } {

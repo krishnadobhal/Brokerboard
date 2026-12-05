@@ -1,11 +1,13 @@
-import { Dropdown } from "../Dropdown";
-import { t, useLocale } from "../i18n";
+import { Dropdown } from "../components/Dropdown";
+import { Input } from "../components/Input";
+import { Search } from "../components/Search";
+import { t, useLocale } from "../lib/i18n";
 import { localeChoices, type LocaleKey } from "../locales";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import * as api from "../api";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import * as api from "../lib/api";
 import licenses from "../licenses.json";
-import { getSettings, resetSettings, setSettings, type Settings } from "../settings";
-import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../themes";
+import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
+import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../utils/themes";
 
 const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Keybindings", "Advanced", "About"] as const;
 type Group = (typeof GROUPS)[number];
@@ -44,18 +46,32 @@ export function SettingsButton() {
   );
 }
 
+const Query = createContext("");
+
 type Set = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
 
 function Modal({ onClose }: { onClose: () => void }) {
   useLocale();
   const [draft, setDraft] = useState<Settings>(getSettings);
   const [group, setGroup] = useState<Group>("Appearance");
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const search = useRef<HTMLInputElement>(null);
   const set: Set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const d = ref.current!;
     if (d.showModal) d.showModal(); // native: inert page, focus trap, Esc, focus return
     else d.setAttribute("open", ""); // jsdom
+  }, []);
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      if (e.key !== "/" || /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
+      e.preventDefault();
+      search.current?.focus();
+    };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
   }, []);
   const save = () => (setSettings(draft), onClose());
 
@@ -68,8 +84,9 @@ function Modal({ onClose }: { onClose: () => void }) {
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <nav className="s-nav w-[220px] flex-none p-[16px_10px] flex flex-col gap-[2px] overflow-auto [@media(max-width:720px)]:w-[150px]" aria-label={t("settings.groupsAria")}>
-        <div className="s-logo font-bold p-[4px_10px_14px]">Brokerboard</div>
-        <small className="p-[6px_10px] text-muted">{t("settings.title")}</small>
+        <div className="m-[4px_0_20px]">
+          <Search ref={search} onChange={setQuery} placeholder={t("settings.search")} hint="/" debounce duration={150} />
+        </div>
         {GROUPS.map((g) =>
           g === group ? (
             <button key={g} className="on text-left p-[8px_10px] [border:0] rounded-[8px] [background:none] text-text font-ui text-md font-medium leading-[normal] cursor-pointer [&:hover]:bg-track [&.on]:bg-track [&.on]:font-semibold" aria-current={true} onClick={() => setGroup(g)}>
@@ -90,18 +107,24 @@ function Modal({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="s-pane flex-1 overflow-auto p-[8px_24px_16px] overscroll-contain">
-          <h3>{t(GROUP_KEY[group])}</h3>
-          <p className="s-blurb text-muted text-sm">{t(BLURB[group])}</p>
-          {group === "Appearance" && <Appearance d={draft} set={(k, v) => (set(k, v), setSettings({ [k]: v }))} />}
-          {group === "Flow" && <FlowGroup d={draft} set={set} />}
-          {group === "Messages" && <MessagesGroup d={draft} set={set} />}
-          {group === "Data display" && <DisplayGroup d={draft} set={set} />}
-          {group === "Connection" && <ConnectionGroup d={draft} set={set} />}
-          {group === "Keybindings" && <KeysGroup />}
-          {group === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), onClose())} />}
-          {group === "About" && <About d={draft} />}
+          <Query.Provider value={q}>
+            {(q ? [...GROUPS] : [group]).map((g) => (
+              <section key={g} className={q ? "[&:not(:has(.s-row))]:hidden" : undefined}>
+                <h3>{t(GROUP_KEY[g])}</h3>
+                {!q && <p className="s-blurb text-muted text-sm">{t(BLURB[g])}</p>}
+                {g === "Appearance" && <Appearance d={draft} set={(k, v) => (set(k, v), setSettings({ [k]: v }))} />}
+                {g === "Flow" && <FlowGroup d={draft} set={set} />}
+                {g === "Messages" && <MessagesGroup d={draft} set={set} />}
+                {g === "Data display" && <DisplayGroup d={draft} set={set} />}
+                {g === "Connection" && <ConnectionGroup d={draft} set={set} />}
+                {g === "Keybindings" && <KeysGroup />}
+                {g === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), onClose())} />}
+                {g === "About" && <About d={draft} />}
+              </section>
+            ))}
+          </Query.Provider>
         </div>
-        {group !== "Appearance" && (
+        {(q || group !== "Appearance") && (
           <div className="s-foot flex justify-end gap-[10px] p-[12px_24px] [border-top:var(--bar-border)]">
             <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onClose}>
               {t("settings.cancel")}
@@ -119,6 +142,8 @@ function Modal({ onClose }: { onClose: () => void }) {
 type P = { d: Settings; set: Set };
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
+  const q = useContext(Query);
+  if (q && !`${label} ${hint ?? ""}`.toLowerCase().includes(q)) return null;
   return (
     <div className="s-row grid grid-cols-[260px_1fr] gap-[24px] p-[20px_0] [border-bottom:var(--bar-border)] items-start last:[border-bottom:0] [@media(max-width:720px)]:grid-cols-[1fr] [@media(max-width:720px)]:gap-[10px]">
       <div>
@@ -154,7 +179,7 @@ function PickCustom({ label, unit, value, opts, min, onChange }: { label: string
         options={[...opts.map(([v, l]) => ({ value: String(v), label: l })), { value: "custom", label: t("settings.custom") }]}
         onChange={(x) => (x === "custom" ? setCustom(true) : (setCustom(false), onChange(Number(x))))}
       />
-      {custom && <input type="number" min={min} aria-label={t("settings.labelWithUnit", { label, unit })} className="w-[96px] p-[6px_10px] border-0 rounded-[8px] bg-track text-text font-ui text-base font-normal leading-[normal]" value={value} onChange={(e) => onChange(Number(e.target.value))} />}
+      {custom && <Input type="number" min={min} aria-label={t("settings.labelWithUnit", { label, unit })} className="w-[96px]" value={value} onChange={(e) => onChange(Number(e.target.value))} />}
       {custom && t("settings.unitSuffix", { unit })}
     </span>
   );
@@ -193,7 +218,7 @@ const Switch = ({ label, on, onChange }: { label: string; on: boolean; onChange:
 
 const Num = ({ label, value, onChange, unit }: { label: string; value: number; onChange: (v: number) => void; unit?: string }) => (
   <span>
-    <input type="number" aria-label={label} className="w-[96px] p-[6px_10px] border-0 rounded-[8px] bg-track text-text font-ui text-base font-normal leading-[normal]" value={value} onChange={(e) => onChange(Number(e.target.value))} /> {unit}
+    <Input type="number" aria-label={label} className="w-[96px]" value={value} onChange={(e) => onChange(Number(e.target.value))} /> {unit}
   </span>
 );
 
@@ -283,7 +308,7 @@ function Appearance({ d, set }: P) {
       <Row label={t("settings.textSize")} hint={t("settings.textSizeHint")}>
         <span className="s-custom inline-flex items-center gap-[8px] flex-wrap">
           <Seg label={t("settings.textSize")} value={d.fontSize} opts={[[12, "S"], [14, "M"], [16, "L"], [18, "XL"]]} onChange={(v) => set("fontSize", v)} />
-          <input type="number" min={10} max={24} aria-label={t("settings.labelWithUnit", { label: t("settings.textSize"), unit: "px" })} className="w-[96px] p-[6px_10px] border-0 rounded-[8px] bg-track text-text font-ui text-base font-normal leading-[normal]" value={d.fontSize} onChange={(e) => set("fontSize", Number(e.target.value))} /> px
+          <Input type="number" min={10} max={24} aria-label={t("settings.labelWithUnit", { label: t("settings.textSize"), unit: "px" })} className="w-[96px]" value={d.fontSize} onChange={(e) => set("fontSize", Number(e.target.value))} /> px
         </span>
       </Row>
       <Row label={t("settings.interfaceFont")}>

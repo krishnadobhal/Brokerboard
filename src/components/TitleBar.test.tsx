@@ -1,8 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import TitleBar from "./TitleBar";
-import { loadLocale, setLocale } from "./i18n";
-import { locales } from "./locales";
+import { loadLocale, setLocale } from"../lib/i18n";
+import { locales } from"../locales";
 
 const win = { minimize: vi.fn(), toggleMaximize: vi.fn(), close: vi.fn() };
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));

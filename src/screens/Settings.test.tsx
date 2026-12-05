@@ -1,9 +1,9 @@
-import { pick } from "../test-utils";
+import { pick } from "../utils/test-utils";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { getSettings } from "../settings";
-import { loadLocale } from "../i18n";
+import { getSettings } from "../lib/settings";
+import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import { SettingsButton } from "./Settings";
 
@@ -178,4 +178,12 @@ it("About opens the privacy policy and licenses in a floating panel", () => {
   const l = within(d).getByRole("group", { name: "Open source licenses" });
   expect(within(l).getByText("react")).toBeTruthy();
   expect(within(l).getByText("rdkafka")).toBeTruthy();
+});
+
+it("search filters rows across all groups", async () => {
+  const d = open();
+  fireEvent.change(within(d).getByRole("searchbox", { name: "Search" }), { target: { value: "language" } });
+  await waitFor(() => expect(within(d).queryByText("Text size")).toBeNull());
+  expect(within(d).getByText("Language")).toBeTruthy();
+  expect(within(d).queryByText("Text size")).toBeNull();
 });

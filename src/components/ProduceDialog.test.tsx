@@ -2,8 +2,8 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import ProduceDialog from "./ProduceDialog";
-import { getTemplates, resetTemplates, saveTemplate } from "./templates";
-import { pick } from "./test-utils";
+import { getTemplates, resetTemplates, saveTemplate } from"../utils/templates";
+import { pick } from"../utils/test-utils";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);

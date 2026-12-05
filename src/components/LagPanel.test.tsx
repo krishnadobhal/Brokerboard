@@ -1,6 +1,6 @@
 import { render, screen, within } from "@testing-library/react";
 import { expect, it } from "vitest";
-import type { Group, Snapshot } from "./api";
+import type { Group, Snapshot } from"../lib/api";
 import LagPanel, { appendLag, LAG_HISTORY_CAP, lagRows } from "./LagPanel";
 
 const g = (id: string, members: number, parts: [string, number, number][], state = "Stable"): Group => ({

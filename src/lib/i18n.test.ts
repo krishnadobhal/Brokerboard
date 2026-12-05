@@ -2,7 +2,7 @@ import { act, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { loadLocale, resolveLocale, setLocale, t, useLocale } from "./i18n";
-import { localePacks, locales, type LocaleKey } from "./locales";
+import { localePacks, locales, type LocaleKey } from "../locales/index";
 
 afterEach(() => {
   setLocale("en");

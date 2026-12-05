@@ -16,16 +16,16 @@ Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite fronten
 
 ## Layout
 - `src/App.tsx` connect, then Flow (kept mounted, hidden) and Messages. `src/screens/`: Connect, Flow, Messages, Settings.
-- `src/api.ts` the only place that calls Tauri `invoke`. `src/settings.ts` settings store (localStorage `kv.settings`, `useSettings`). `src/themes.ts` palettes and `applyAppearance`. `src/messages.ts`, `src/flow.ts` pure logic.
-- `src/Dropdown.tsx` themed select, use it instead of native `<select>`.
+- `src/lib/api.ts` the only place that calls Tauri `invoke`. `src/lib/settings.ts` settings store (localStorage `kv.settings`, `useSettings`). `src/utils/themes.ts` palettes and `applyAppearance`. `src/utils/messages.ts`, `src/utils/flow.ts` pure logic.
+- `src/components/` shared UI (Dropdown, Input, TitleBar, ClusterSwitch, LagPanel, ProduceDialog). `Dropdown` themed select, use it instead of native `<select>`.
 - `src-tauri/src`: `lib.rs` commands, `kafka.rs` real reader, `reader.rs` `ClusterReader` trait + demo cluster, `store.rs` saved clusters + keychain secrets, `model.rs` types.
 
 ## i18n
-- `src/locales/en.json` is the source of truth. Every user-visible string goes through `t("area.key")` (`src/i18n.ts`); never hard-code UI text. Call `useLocale()` in components that render `t()`.
+- `src/locales/en.json` is the source of truth. Every user-visible string goes through `t("area.key")` (`src/lib/i18n.ts`); never hard-code UI text. Call `useLocale()` in components that render `t()`.
 - Adding a string: add the key to `en.json`, then `pnpm i18n:gen <code> "<Language>"` for every pack. The parity test fails until all packs have it. `pnpm i18n:check` reports stale or missing keys.
 - Adding a language: create `src/locales/<code>.json`, register it in `packLoaders`, `localePacks` and `localeChoices` (`src/locales/index.ts`), then generate it.
 - Do not translate: Kafka terms (topic, partition, offset, consumer group, broker), payloads, JSON/hex/CSV, cluster names. Backend (Rust) errors stay English; map them to keys on the frontend.
-- Where: `src/locales/`, `src/i18n.ts`, the `language` setting in `src/settings.ts`, `scripts/generate-locale.mjs`.
+- Where: `src/locales/`, `src/lib/i18n.ts`, the `language` setting in `src/lib/settings.ts`, `scripts/generate-locale.mjs`.
 
 ## Reuse first
 Always search for an existing function, component, type or token before writing a new one, and reuse it. Details: `docs/FRONTEND.md` and `docs/BACKEND.md`. Read the one for the side you are changing.
@@ -45,6 +45,6 @@ Always search for an existing function, component, type or token before writing 
 - Colours and font sizes are tokens in `src/styles/base.css` (`--bg`, `--accent`, `--fs-*` ...). Colours are rewritten at runtime by `applyAppearance`. No hard-coded colours or `text-[Npx]`: use `text-base`, `text-xs` etc.
 - Animations must respect the Animations setting (`html[data-anim="off"]` disables them in `base.css`).
 - Do not add fields to `ConnConfig`: tests build it literally. Timeouts go through `RdkafkaReader::with_timeouts`.
-- jsdom has no `matchMedia` or `showModal`: Settings is a `div role=dialog`, guard `matchMedia`. In tests choose Dropdown options with `pick()` from `src/test-utils.ts`.
+- jsdom has no `matchMedia` or `showModal`: Settings is a `div role=dialog`, guard `matchMedia`. In tests choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
 - Passwords live in the OS keychain only, never in settings or localStorage.
 - Don't commit unless asked.

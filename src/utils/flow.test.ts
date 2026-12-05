@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Snapshot } from "./api";
+import type { Snapshot } from "../lib/api";
 import { MAX_WIDTH, curvePath, edges, filterSnapshot, isConnectionLost, level, strokeWidth } from "./flow";
 
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({

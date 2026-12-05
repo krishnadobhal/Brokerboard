@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { en, loadLocalePack, localePacks, locales, type LocaleKey, type LocalePack } from "./locales";
+import { en, loadLocalePack, localePacks, locales, type LocaleKey, type LocalePack } from "../locales/index";
 
 const RTL_LANGUAGES = new Set(["ar", "fa", "he", "ur"]);
 

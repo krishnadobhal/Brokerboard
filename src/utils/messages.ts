@@ -1,9 +1,9 @@
 // Pure logic for the partition messages page.
-import type { MessageRow, Row, Snapshot } from "./api";
-import type { Settings } from "./settings";
+import type { MessageRow, Row, Snapshot } from "../lib/api";
+import type { Settings } from "../lib/settings";
 import { fmt } from "./flow";
-import { t } from "./i18n";
-import type { LocaleKey } from "./locales";
+import { t } from "../lib/i18n";
+import type { LocaleKey } from "../locales/index";
 
 export interface GroupPos {
   group: string;

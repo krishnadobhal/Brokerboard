@@ -2,12 +2,12 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
-import { loadLocale } from "../i18n";
+import type { MessageRow, MessagePage, Row, Snapshot } from "../lib/api";
+import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import Messages from "./Messages";
-import { pick } from "../test-utils";
-import { bookmarks } from "../saved";
+import { pick } from "../utils/test-utils";
+import { bookmarks } from "../utils/saved";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);

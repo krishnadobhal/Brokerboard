@@ -148,6 +148,7 @@
   "saved.rename": "Перейменувати {name}",
   "saved.delete": "Видалити {name}",
   "settings.title": "Налаштування",
+  "settings.search": "Пошук",
   "settings.groupsAria": "Групи налаштувань",
   "settings.close": "Закрити",
   "settings.closeEditor": "Закрити редактор",

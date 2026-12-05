@@ -148,6 +148,7 @@
   "saved.rename": "{name} の名前を変更",
   "saved.delete": "{name} を削除",
   "settings.title": "設定",
+  "settings.search": "検索",
   "settings.groupsAria": "設定グループ",
   "settings.close": "閉じる",
   "settings.closeEditor": "エディターを閉じる",

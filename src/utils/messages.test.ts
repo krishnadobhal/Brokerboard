@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { MessageRow, Row, Snapshot } from "./api";
+import type { MessageRow, Row, Snapshot } from "../lib/api";
 import { gapText, groupsFor, isPending, layout, matches, mergeTail, toGo } from "./messages";
 
 const msg = (offset: number, over: Partial<MessageRow> = {}): MessageRow => ({

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import type { Group, Snapshot } from "./api";
-import { fmt } from "./flow";
-import { t } from "./i18n";
+import type { Group, Snapshot } from"../lib/api";
+import { fmt } from"../utils/flow";
+import { t } from"../lib/i18n";
 
 // ponytail: in-memory only, ~60 samples per group (2 min at the default 2s poll); persist/downsample if longer history is needed
 export const LAG_HISTORY_CAP = 60;

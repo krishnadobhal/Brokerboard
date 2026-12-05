@@ -1,6 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Mark } from "./screens/Flow";
-import { t } from "./i18n";
+import { Mark } from"../screens/Flow";
+import { t } from"../lib/i18n";
 
 const btn = "border-0 bg-transparent text-muted hover:text-text hover:bg-chip w-[46px] h-full grid place-items-center cursor-pointer p-0";
 const ico = { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", stroke: "currentColor", strokeWidth: 1.2 } as const;

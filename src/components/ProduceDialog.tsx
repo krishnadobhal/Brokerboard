@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import * as api from "./api";
+import * as api from"../lib/api";
 import { Dropdown } from "./Dropdown";
-import { t, useLocale } from "./i18n";
-import { deleteTemplate, jsonError, parseHeaders, renderer, saveTemplate, userVars, useTemplates } from "./templates";
+import { t, useLocale } from"../lib/i18n";
+import { deleteTemplate, jsonError, parseHeaders, renderer, saveTemplate, userVars, useTemplates } from"../utils/templates";
 
 const BTN = "btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text";
 const FIELD = "w-full px-[12px] py-[6px] rounded-[8px] [border:var(--pill-border)] bg-panel text-text [font:inherit] font-mono focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2";

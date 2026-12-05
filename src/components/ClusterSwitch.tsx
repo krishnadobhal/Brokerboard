@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import * as api from "./api";
+import * as api from"../lib/api";
 import { Dropdown } from "./Dropdown";
-import type { ClusterInfo, SavedCluster } from "./api";
-import { getSettings } from "./settings";
-import { t, useLocale } from "./i18n";
+import type { ClusterInfo, SavedCluster } from"../lib/api";
+import { getSettings } from"../lib/settings";
+import { t, useLocale } from"../lib/i18n";
 
 export interface SwitchProps {
   onSwitched?: (info: ClusterInfo) => void;

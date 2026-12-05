@@ -1,6 +1,6 @@
 // Colour themes. A theme is eight colours per mode; every other CSS token in base.css is derived from them.
-import type { Settings } from "./settings";
-import type { LocaleKey } from "./locales";
+import type { Settings } from "../lib/settings";
+import type { LocaleKey } from "../locales/index";
 
 export interface Palette {
   bg: string;

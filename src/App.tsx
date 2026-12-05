@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import * as api from "./api";
-import type { ClusterInfo, Snapshot } from "./api";
-import TitleBar from "./TitleBar";
+import * as api from "./lib/api";
+import type { ClusterInfo, Snapshot } from "./lib/api";
+import TitleBar from "./components/TitleBar";
 import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
 import Messages from "./screens/Messages";
-import { getSettings, useSettings } from "./settings";
-import { t, useLocale } from "./i18n";
+import { getSettings, useSettings } from "./lib/settings";
+import { t, useLocale } from "./lib/i18n";
 
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },

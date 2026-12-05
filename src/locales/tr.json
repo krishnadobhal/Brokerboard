@@ -148,6 +148,7 @@
   "saved.rename": "Yeniden adlandır: {name}",
   "saved.delete": "Sil: {name}",
   "settings.title": "Ayarlar",
+  "settings.search": "Ara",
   "settings.groupsAria": "Ayar grupları",
   "settings.close": "Kapat",
   "settings.closeEditor": "Düzenleyiciyi kapat",

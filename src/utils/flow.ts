@@ -1,5 +1,5 @@
 // Pure helpers for the flow diagram, ported from the mockup's render.js (minimal theme).
-import type { Snapshot } from "./api";
+import type { Snapshot } from "../lib/api";
 
 export type Level = "ok" | "warn" | "bad";
 export interface Edge {

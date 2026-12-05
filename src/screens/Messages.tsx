@@ -1,15 +1,15 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
-import * as api from "../api";
-import type { ClusterInfo, MessageRow, Row, Snapshot } from "../api";
-import { fmt, fmtRate } from "../flow";
-import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../messages";
-import { useSettings, type Settings as S } from "../settings";
-import { t, useLocale } from "../i18n";
+import * as api from "../lib/api";
+import type { ClusterInfo, MessageRow, Row, Snapshot } from "../lib/api";
+import { fmt, fmtRate } from "../utils/flow";
+import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../utils/messages";
+import { useSettings, type Settings as S } from "../lib/settings";
+import { t, useLocale } from "../lib/i18n";
 import { SettingsButton } from "./Settings";
-import ProduceDialog from "../ProduceDialog";
+import ProduceDialog from "../components/ProduceDialog";
 import SavedBar, { BookmarkToggle } from "./SavedBar";
-import type { Bookmark } from "../saved";
-import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
+import type { Bookmark } from "../utils/saved";
+import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
 
 interface Props {
   info: ClusterInfo;

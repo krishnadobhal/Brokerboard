@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Dropdown, pageZoom } from "../Dropdown";
-import { bookmarks, queries, type Bookmark } from "../saved";
-import { t, useLocale } from "../i18n";
+import { Dropdown, pageZoom } from "../components/Dropdown";
+import { bookmarks, queries, type Bookmark } from "../utils/saved";
+import { t, useLocale } from "../lib/i18n";
 
 const BTN = "btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text";
 const SMALL = "px-[8px] py-[2px] rounded-pill text-muted text-xs cursor-pointer hover:text-text [border:var(--pill-border)] bg-panel";

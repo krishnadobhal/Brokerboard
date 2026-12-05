@@ -1,12 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import * as api from "../api";
-import type { ClusterInfo, Snapshot } from "../api";
-import { getSettings, setSettings, useSettings } from "../settings";
+import * as api from "../lib/api";
+import type { ClusterInfo, Snapshot } from "../lib/api";
+import { getSettings, setSettings, useSettings } from "../lib/settings";
 import { SettingsButton } from "./Settings";
-import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
-import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../flow";
-import { t, useLocale } from "../i18n";
-import LagPanel from "../LagPanel";
+import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
+import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
+import { t, useLocale } from "../lib/i18n";
+import LagPanel from "../components/LagPanel";
 
 interface Props {
   info: ClusterInfo;

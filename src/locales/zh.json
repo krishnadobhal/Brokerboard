@@ -148,6 +148,7 @@
   "saved.rename": "重命名 {name}",
   "saved.delete": "删除 {name}",
   "settings.title": "设置",
+  "settings.search": "搜索",
   "settings.groupsAria": "设置分组",
   "settings.close": "关闭",
   "settings.closeEditor": "关闭编辑器",

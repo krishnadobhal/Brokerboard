@@ -148,6 +148,7 @@
   "saved.rename": "{name} 이름 바꾸기",
   "saved.delete": "{name} 삭제",
   "settings.title": "설정",
+  "settings.search": "검색",
   "settings.groupsAria": "설정 그룹",
   "settings.close": "닫기",
   "settings.closeEditor": "편집기 닫기",

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import type { Snapshot } from "../api";
+import type { Snapshot } from "../lib/api";
 import Flow from "./Flow";
-import { loadLocale, setLocale } from "../i18n";
+import { loadLocale, setLocale } from "../lib/i18n";
 import { locales } from "../locales";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));

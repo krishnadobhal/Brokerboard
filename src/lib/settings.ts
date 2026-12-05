@@ -1,7 +1,7 @@
 // User settings: one flat object in localStorage, validated on every load and write.
 import { useSyncExternalStore } from "react";
-import { validTheme, type Theme } from "./themes";
-import { localeChoices } from "./locales";
+import { validTheme, type Theme } from "../utils/themes";
+import { localeChoices } from "../locales/index";
 
 export interface Settings {
   // Appearance

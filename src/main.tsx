@@ -8,10 +8,10 @@ import "./styles/base.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
-import { installFpsToggle, showFps } from "./fps";
-import { loadLocale } from "./i18n";
-import { getSettings, languageTag, setSettings, subscribe } from "./settings";
-import { applyAppearance } from "./themes";
+import { installFpsToggle, showFps } from "./utils/fps";
+import { loadLocale } from "./lib/i18n";
+import { getSettings, languageTag, setSettings, subscribe } from "./lib/settings";
+import { applyAppearance } from "./utils/themes";
 
 const dark = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
 const apply = () => {

@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
-import * as api from "../api";
-import { Dropdown } from "../Dropdown";
-import { getSettings } from "../settings";
-import { t, useLocale } from "../i18n";
+import * as api from "../lib/api";
+import { Dropdown } from "../components/Dropdown";
+import { getSettings } from "../lib/settings";
+import { t, useLocale } from "../lib/i18n";
 import { SettingsButton } from "./Settings";
-import type { ClusterInfo, Mechanism, SavedCluster, Security } from "../api";
+import type { ClusterInfo, Mechanism, SavedCluster, Security } from "../lib/api";
 
 const SECURITY_LABEL: Record<Security, string> = { plaintext: "Plaintext", ssl: "SSL", saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL" };
 const MECHANISM_LABEL: Record<Mechanism, string> = { plain: "PLAIN", scramSha256: "SCRAM-SHA-256", scramSha512: "SCRAM-SHA-512" };

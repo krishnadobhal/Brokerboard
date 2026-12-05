@@ -20,7 +20,7 @@ A **read-only** desktop viewer for Apache Kafka (Windows). Connect to a cluster 
 
 ## How it works
 
-A Tauri 2 shell hosts a React 19 UI in a webview. The UI never talks to Kafka: it calls Rust commands through a single module (`src/api.ts`), and the Rust side reads the cluster with `rdkafka` through a `ClusterReader` trait. A fake in-memory implementation of the same trait powers the demo cluster and the tests.
+A Tauri 2 shell hosts a React 19 UI in a webview. The UI never talks to Kafka: it calls Rust commands through a single module (`src/lib/api.ts`), and the Rust side reads the cluster with `rdkafka` through a `ClusterReader` trait. A fake in-memory implementation of the same trait powers the demo cluster and the tests.
 
 ```mermaid
 flowchart LR
@@ -81,7 +81,7 @@ sequenceDiagram
     R-->>UI: MessagePage (rows, headers, group status)
 ```
 
-Thresholds are the defaults in `src/flow.ts` and can be changed in Settings.
+Thresholds are the defaults in `src/utils/flow.ts` and can be changed in Settings.
 
 ## Getting started
 

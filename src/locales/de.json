@@ -148,6 +148,7 @@
   "saved.rename": "{name} umbenennen",
   "saved.delete": "{name} löschen",
   "settings.title": "Einstellungen",
+  "settings.search": "Suchen",
   "settings.groupsAria": "Einstellungsgruppen",
   "settings.close": "Schließen",
   "settings.closeEditor": "Editor schließen",
