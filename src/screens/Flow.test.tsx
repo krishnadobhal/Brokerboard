@@ -93,6 +93,9 @@ it("keeps the cards and shows the error when a poll fails", async () => {
   await tick(2000);
   expect(container.querySelectorAll(".topic")).toHaveLength(2);
   expect(screen.getByRole("alert")).toHaveTextContent("broker unreachable");
+  expect(snapshotCalls()).toHaveLength(2);
+  await tick(2000);
+  expect(snapshotCalls()).toHaveLength(3); // keeps polling
   mock.mockResolvedValue(snap);
   await tick(2000);
   expect(screen.queryByRole("alert")).toBeNull();
@@ -115,4 +118,44 @@ it("clicking a partition row calls onOpenPartition(topic, id)", async () => {
   const card = container.querySelector('.topic[data-id="orders"]') as HTMLElement;
   fireEvent.click(within(card).getByText("P1"));
   expect(onOpen).toHaveBeenCalledWith("orders", 1);
+});
+
+it("typing in the search box reduces the cards and paths", async () => {
+  const { container } = setup();
+  await tick(0);
+  fireEvent.change(screen.getByRole("searchbox", { name: /search/i }), { target: { value: "PAYM" } });
+  expect(container.querySelectorAll(".topic")).toHaveLength(1);
+  expect(container.querySelectorAll(".group")).toHaveLength(1); // analytics
+  expect(paths(container)).toHaveLength(1);
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+  expect(container.querySelectorAll(".card")).toHaveLength(0);
+  expect(screen.getByText("No topics or groups match")).toBeInTheDocument();
+});
+
+it("shows a loading state until the first snapshot resolves", async () => {
+  let resolve!: (s: Snapshot) => void;
+  mock.mockReturnValue(new Promise<Snapshot>((r) => (resolve = r)));
+  const { container } = setup();
+  await tick(0);
+  expect(screen.getByText("Loading cluster…")).toBeInTheDocument();
+  resolve(snap);
+  await tick(0);
+  expect(screen.queryByText("Loading cluster…")).toBeNull();
+  expect(container.querySelectorAll(".topic")).toHaveLength(2);
+});
+
+it("shows a message for a cluster with no topics", async () => {
+  mock.mockResolvedValue({ ...snap, topics: [], groups: [] });
+  setup();
+  await tick(0);
+  expect(screen.getByText("No topics in this cluster")).toBeInTheDocument();
+  expect(screen.queryByText("No topics or groups match")).toBeNull();
+});
+
+it("labels broker-down errors as Connection lost", async () => {
+  setup();
+  await tick(0);
+  mock.mockRejectedValue("Kafka error: all brokers down");
+  await tick(2000);
+  expect(screen.getByRole("alert")).toHaveTextContent(/Connection lost/);
 });

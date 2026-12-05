@@ -60,7 +60,7 @@
 }
 .tab.on {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-accent);
   border-color: var(--accent);
 }
 .tab:focus-visible,
@@ -103,22 +103,6 @@
   padding: 12px 14px;
   border-bottom: var(--bar-border);
 }
-.search {
-  width: 220px;
-  padding: 6px 12px;
-  border-radius: var(--pill-r);
-  border: var(--pill-border);
-  background: var(--panel);
-  color: var(--text);
-  font: inherit;
-}
-.search::placeholder {
-  color: var(--muted);
-}
-.search:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
 .tools .search {
   flex: 1;
   width: auto;
@@ -160,8 +144,8 @@
   width: 16px;
   height: 16px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  background: var(--on-accent);
+  box-shadow: 0 1px 2px var(--knob-shadow);
   transition: transform 0.15s;
 }
 .sr:checked + .sw {

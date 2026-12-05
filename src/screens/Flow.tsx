@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import * as api from "../api";
 import type { ClusterInfo, Snapshot } from "../api";
-import { barPct, curvePath, edges as buildEdges, fmt, fmtRate, level } from "../flow";
+import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../flow";
 
 interface Props {
   info: ClusterInfo;
@@ -18,6 +18,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [hideInternal, setHideInternal] = useState(true);
+  const [query, setQuery] = useState("");
   const [hover, setHover] = useState<Hover>(null);
   const [geo, setGeo] = useState<{ w: number; h: number; d: Record<string, string> }>({ w: 0, h: 0, d: {} });
   const stage = useRef<HTMLElement>(null);
@@ -37,7 +38,8 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
     };
   }, [hideInternal]);
 
-  const edges = snap ? buildEdges(snap) : [];
+  const view = snap && filterSnapshot(snap, query);
+  const edges = view ? buildEdges(view) : [];
   const key = (topic: string, group: string) => `${topic}\n${group}`;
 
   // Measure card edges relative to the stage; redo on data change and when the stage resizes.
@@ -69,7 +71,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
   const measureRef = useRef(measure);
   measureRef.current = measure;
 
-  useLayoutEffect(measure, [snap]);
+  useLayoutEffect(measure, [snap, query]);
   useEffect(() => {
     const el = stage.current;
     const run = () => measureRef.current();
@@ -104,15 +106,19 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
         <span className="pill">
           cluster <b>{info.cluster}</b> · {info.brokers} brokers
         </span>
+        <input
+          className="search"
+          type="search"
+          spellCheck={false}
+          placeholder="Search topics and groups"
+          aria-label="Search topics and groups"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
         <label className="toggle">
           <input type="checkbox" checked={hideInternal} onChange={(e) => setHideInternal(e.target.checked)} />
           Hide internal topics
         </label>
-        {error && (
-          <span className="error" role="alert">
-            {error}
-          </span>
-        )}
         <span className="pill live">
           <i />
           Live · every 2s
@@ -121,6 +127,11 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           Disconnect
         </button>
       </header>
+      {error && (
+        <div className="banner" role="alert">
+          {isConnectionLost(error) ? `Connection lost, retrying… (${error})` : error}
+        </div>
+      )}
       <div className="heads">
         <span>Topics · write rate · partition offsets</span>
         <span />
@@ -128,7 +139,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
       </div>
       <main className="stage" ref={stage}>
         <section className="col">
-          {snap?.topics.map((t) => {
+          {view?.topics.map((t) => {
             const max = Math.max(...t.partitions.map((p) => p.high));
             return (
               <article key={t.name} className={cardClass("topic", t.name)} {...hoverProps("topic", t.name)}>
@@ -159,7 +170,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           ))}
         </svg>
         <section className="col groups">
-          {snap?.groups.map((g) => {
+          {view?.groups.map((g) => {
             const total = Object.values(g.lag).reduce((a, b) => a + b, 0);
             return (
               <article key={g.id} className={cardClass("group", g.id)} {...hoverProps("group", g.id)}>
@@ -184,7 +195,11 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           })}
         </section>
       </main>
-      {!snap && !error && <p className="empty loading">Loading…</p>}
+      {!snap && !error && <p className="empty loading">Loading cluster…</p>}
+      {snap && !snap.topics.length && <p className="empty loading">No topics in this cluster</p>}
+      {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
+        <p className="empty loading">No topics or groups match</p>
+      )}
       <footer className="legend">
         <span className="ok"><i />caught up</span>
         <span className="warn"><i />behind</span>

@@ -33,3 +33,18 @@ export const edges = (s: Snapshot): Edge[] => {
 export const fmt = (n: number) => n.toLocaleString("en-US");
 export const fmtRate = (r: number) => fmt(Number(r.toFixed(r < 10 ? 1 : 0)));
 export const barPct = (high: number, max: number) => (max > 0 ? (high / max) * 100 : 0).toFixed(1);
+
+/** Case-insensitive substring search. Topics match by name, groups by id; a match keeps everything it is connected to. */
+export const filterSnapshot = (s: Snapshot, query: string): Snapshot => {
+  const q = query.trim().toLowerCase();
+  if (!q) return s;
+  const has = (x: string) => x.toLowerCase().includes(q);
+  const topicHit = new Set(s.topics.filter((t) => has(t.name)).map((t) => t.name));
+  const groupHit = new Set(s.groups.filter((g) => has(g.id)).map((g) => g.id));
+  const groups = s.groups.filter((g) => groupHit.has(g.id) || Object.keys(g.lag).some((t) => topicHit.has(t)));
+  const shown = new Set(groups.filter((g) => groupHit.has(g.id)).flatMap((g) => Object.keys(g.lag)));
+  return { ...s, groups, topics: s.topics.filter((t) => topicHit.has(t.name) || shown.has(t.name)) };
+};
+
+/** Poll errors that mean the broker is gone (rdkafka wording), as opposed to e.g. a permissions error. */
+export const isConnectionLost = (e: string) => /all brokers down|transport failure|timed out|unreachable|connection refused/i.test(e);

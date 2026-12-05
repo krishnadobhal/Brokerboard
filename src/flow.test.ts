@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Snapshot } from "./api";
-import { MAX_WIDTH, curvePath, edges, level, strokeWidth } from "./flow";
+import { MAX_WIDTH, curvePath, edges, filterSnapshot, isConnectionLost, level, strokeWidth } from "./flow";
 
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   cluster: "c",
@@ -60,5 +60,54 @@ describe("curvePath", () => {
     const n = curvePath(10, 20, 110, 220).match(/-?\d+(\.\d+)?/g)!.map(Number);
     expect(n.slice(0, 2)).toEqual([10, 20]);
     expect(n.slice(-2)).toEqual([110, 220]);
+  });
+});
+
+describe("filterSnapshot", () => {
+  const s = snap({
+    topics: [
+      { name: "orders", internal: false, rate: 1, partitions: [] },
+      { name: "payments", internal: false, rate: 1, partitions: [] },
+      { name: "audit", internal: false, rate: 1, partitions: [] },
+    ],
+    groups: [
+      { id: "billing", state: "Stable", members: 1, lag: { orders: 1, payments: 1 }, partitions: [] },
+      { id: "shipping", state: "Stable", members: 1, lag: { orders: 1 }, partitions: [] },
+      { id: "idle", state: "Empty", members: 0, lag: {}, partitions: [] },
+    ],
+  });
+  const names = (x: Snapshot) => [x.topics.map((t) => t.name), x.groups.map((g) => g.id)];
+
+  it("empty or blank query returns the snapshot unchanged", () => {
+    expect(filterSnapshot(s, "")).toBe(s);
+    expect(filterSnapshot(s, "  ")).toBe(s);
+  });
+  it("a matched topic keeps every group that consumes it", () => {
+    expect(names(filterSnapshot(s, "pay"))).toEqual([["payments"], ["billing"]]);
+    expect(names(filterSnapshot(s, "orders"))).toEqual([["orders"], ["billing", "shipping"]]);
+  });
+  it("a matched group keeps every topic it consumes", () => {
+    expect(names(filterSnapshot(s, "billing"))).toEqual([["orders", "payments"], ["billing"]]);
+  });
+  it("is case-insensitive", () => {
+    expect(names(filterSnapshot(s, "SHIPP"))).toEqual([["orders"], ["shipping"]]);
+  });
+  it("a topic match does not keep unrelated groups or topics", () => {
+    expect(names(filterSnapshot(s, "audit"))).toEqual([["audit"], []]);
+  });
+  it("no match gives empty topics and groups", () => {
+    expect(names(filterSnapshot(s, "zzz"))).toEqual([[], []]);
+  });
+  it("edges follow the filtered snapshot", () => {
+    expect(edges(filterSnapshot(s, "shipping")).map((e) => [e.topic, e.group])).toEqual([["orders", "shipping"]]);
+  });
+});
+
+describe("isConnectionLost", () => {
+  it("recognises broker-down style errors", () => {
+    expect(isConnectionLost("Kafka error: all brokers down")).toBe(true);
+    expect(isConnectionLost("Local: Broker transport failure")).toBe(true);
+    expect(isConnectionLost("Local: Timed out")).toBe(true);
+    expect(isConnectionLost("something else")).toBe(false);
   });
 });
