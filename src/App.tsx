@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "./api";
 import type { ClusterInfo, Snapshot } from "./api";
+import TitleBar from "./TitleBar";
 import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
 import Messages from "./screens/Messages";
@@ -41,10 +42,11 @@ export default function App() {
     onSwitched: (info: ClusterInfo) => (setSnap(null), setOpen(null), setConnected(info)),
     onAddCluster: () => (setAdding(true), disconnect()),
   };
-  if (!connected) return <Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} />;
+  if (!connected) return <><TitleBar /><Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} /></>;
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
+      <TitleBar />
       {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title="This app never writes to Kafka">Read-only</span>}
       <div hidden={!!open}>
         <Flow

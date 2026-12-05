@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "title": "Kafka Visualizer", "width": 1440, "height": 900, "minWidth": 1000, "minHeight": 640 }
+      { "title": "Kafka Visualizer", "decorations": false, "width": 1440, "height": 900, "minWidth": 1000, "minHeight": 640 }
     ],
     "security": { "csp": null }
   },

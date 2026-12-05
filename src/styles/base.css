@@ -69,6 +69,7 @@
   margin: 0;
 }
 body {
+  padding-top: 36px; /* custom TitleBar */
   background: var(--bg);
   color: var(--text);
   font: var(--fs-lg)/1.4 var(--ui);

@@ -1,0 +1,20 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Mark } from "./screens/Flow";
+
+const btn = "border-0 bg-transparent text-muted hover:text-text hover:bg-chip w-[46px] h-full grid place-items-center cursor-pointer p-0";
+const ico = { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", stroke: "currentColor", strokeWidth: 1.2 } as const;
+
+/** Custom window chrome (native decorations are off in tauri.conf.json). */
+export default function TitleBar() {
+  const w = () => getCurrentWindow();
+  return (
+    <div data-tauri-drag-region className="titlebar fixed top-0 inset-x-0 h-[36px] z-[3000] flex items-center justify-between pl-[28px] bg-bg select-none">
+      <span className="pointer-events-none flex items-center gap-[8px] whitespace-nowrap text-sm text-muted [&_svg]:w-[16px] [&_svg]:h-[16px]"><Mark />Kafka Visualizer</span>
+      <div className="flex h-full">
+        <button className={btn} aria-label="Minimize" onClick={() => w().minimize()}><svg {...ico}><path d="M2 6h8" /></svg></button>
+        <button className={btn} aria-label="Maximize" onClick={() => w().toggleMaximize()}><svg {...ico}><rect x="2.5" y="2.5" width="7" height="7" rx="1" /></svg></button>
+        <button className={btn + " hover:!bg-bad hover:!text-white"} aria-label="Close" onClick={() => w().close()}><svg {...ico}><path d="M2.5 2.5l7 7M9.5 2.5l-7 7" /></svg></button>
+      </div>
+    </div>
+  );
+}
