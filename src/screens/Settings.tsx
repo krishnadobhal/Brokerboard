@@ -45,30 +45,36 @@ function Modal({ onClose }: { onClose: () => void }) {
   return (
     <dialog
       ref={ref}
-      className="s-modal"
+      className="s-modal inset-0 p-0 text-text overscroll-contain max-w-none max-h-none w-[min(1100px,calc(100%_-_48px))] h-[min(860px,calc(100%_-_48px))] rounded-[14px] overflow-hidden bg-bg [border:var(--card-border)] [box-shadow:var(--shadow)] open:flex backdrop:[background:color-mix(in_srgb,#000_45%,transparent)] backdrop:overflow-hidden backdrop:overscroll-contain"
       aria-label="Settings"
       onCancel={(e) => (e.preventDefault(), onClose())}
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
-        <nav className="s-nav" aria-label="Settings groups">
-          <div className="s-logo">Kafka Visualizer</div>
-          <small>Settings</small>
-          {GROUPS.map((g) => (
-            <button key={g} className={g === group ? "on" : ""} aria-current={g === group || undefined} onClick={() => setGroup(g)}>
-              {g}
-            </button>
-          ))}
+        <nav className="s-nav w-[220px] flex-none p-[16px_10px] flex flex-col gap-[2px] overflow-auto [@media(max-width:720px)]:w-[150px]" aria-label="Settings groups">
+          <div className="s-logo font-bold p-[4px_10px_14px]">Kafka Visualizer</div>
+          <small className="p-[6px_10px] text-muted">Settings</small>
+          {GROUPS.map((g) =>
+            g === group ? (
+              <button key={g} className="on text-left p-[8px_10px] [border:0] rounded-[8px] [background:none] text-text font-ui text-[13.5px] font-medium leading-[normal] cursor-pointer [&:hover]:bg-track [&.on]:bg-track [&.on]:font-semibold" aria-current={true} onClick={() => setGroup(g)}>
+                {g}
+              </button>
+            ) : (
+              <button key={g} className="text-left p-[8px_10px] [border:0] rounded-[8px] [background:none] text-text font-ui text-[13.5px] font-medium leading-[normal] cursor-pointer [&:hover]:bg-track [&.on]:bg-track [&.on]:font-semibold" onClick={() => setGroup(g)}>
+                {g}
+              </button>
+            ),
+          )}
         </nav>
-        <div className="s-main">
-          <div className="s-top">
-            <h2>Settings</h2>
-            <button className="s-x" aria-label="Close" onClick={onClose}>
+        <div className="s-main flex-1 min-w-0 flex flex-col bg-panel [border:var(--card-border)] rounded-[12px] overflow-hidden">
+          <div className="s-top flex justify-between items-center p-[18px_24px_4px]">
+            <h2 className="text-[20px] font-semibold">Settings</h2>
+            <button className="s-x [border:0] [background:none] text-muted text-[22px] cursor-pointer" aria-label="Close" onClick={onClose}>
               ×
             </button>
           </div>
-          <div className="s-pane">
+          <div className="s-pane flex-1 overflow-auto p-[8px_24px_16px] overscroll-contain">
             <h3>{group}</h3>
-            <p className="s-blurb">{BLURB[group]}</p>
+            <p className="s-blurb text-muted text-[12.5px]">{BLURB[group]}</p>
             {group === "Appearance" && <Appearance d={draft} set={(k, v) => (set(k, v), setSettings({ [k]: v }))} />}
             {group === "Flow" && <FlowGroup d={draft} set={set} />}
             {group === "Messages" && <MessagesGroup d={draft} set={set} />}
@@ -78,7 +84,7 @@ function Modal({ onClose }: { onClose: () => void }) {
             {group === "About" && <About d={draft} />}
           </div>
           {group !== "Appearance" && (
-          <div className="s-foot">
+          <div className="s-foot flex justify-end gap-[10px] p-[12px_24px] [border-top:var(--bar-border)]">
             <button className="btn" onClick={onClose}>
               Cancel
             </button>
@@ -96,10 +102,10 @@ type P = { d: Settings; set: Set };
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   return (
-    <div className="s-row">
+    <div className="s-row grid grid-cols-[260px_1fr] gap-[24px] p-[20px_0] [border-bottom:var(--bar-border)] items-start last:[border-bottom:0] [@media(max-width:720px)]:grid-cols-[1fr] [@media(max-width:720px)]:gap-[10px]">
       <div>
-        <div className="s-label">{label}</div>
-        {hint && <div className="s-hint">{hint}</div>}
+        <div className="s-label font-semibold text-[13.5px]">{label}</div>
+        {hint && <div className="s-hint text-muted text-[12.5px]">{hint}</div>}
       </div>
       <div className="s-ctl">{children}</div>
     </div>
@@ -108,7 +114,7 @@ function Row({ label, hint, children }: { label: string; hint?: string; children
 
 function Pick<T extends string | number>({ label, value, opts, onChange }: { label: string; value: T; opts: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <select aria-label={label} value={String(value)} onChange={(e) => onChange(opts.find(([v]) => String(v) === e.target.value)![0])}>
+    <select aria-label={label} className="p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={String(value)} onChange={(e) => onChange(opts.find(([v]) => String(v) === e.target.value)![0])}>
       {opts.map(([v, l]) => (
         <option key={String(v)} value={String(v)}>
           {l}
@@ -123,8 +129,8 @@ function PickCustom({ label, unit, value, opts, min, onChange }: { label: string
   const preset = opts.some(([v]) => v === value);
   const [custom, setCustom] = useState(!preset);
   return (
-    <span className="s-custom">
-      <select aria-label={label} value={custom ? "custom" : String(value)} onChange={(e) => (e.target.value === "custom" ? setCustom(true) : (setCustom(false), onChange(Number(e.target.value))))}>
+    <span className="s-custom inline-flex items-center gap-[8px] flex-wrap">
+      <select aria-label={label} className="p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={custom ? "custom" : String(value)} onChange={(e) => (e.target.value === "custom" ? setCustom(true) : (setCustom(false), onChange(Number(e.target.value))))}>
         {opts.map(([v, l]) => (
           <option key={v} value={String(v)}>
             {l}
@@ -132,7 +138,7 @@ function PickCustom({ label, unit, value, opts, min, onChange }: { label: string
         ))}
         <option value="custom">Custom</option>
       </select>
-      {custom && <input type="number" min={min} aria-label={`${label} (${unit})`} value={value} onChange={(e) => onChange(Number(e.target.value))} />}
+      {custom && <input type="number" min={min} aria-label={`${label} (${unit})`} className="w-[96px] p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={value} onChange={(e) => onChange(Number(e.target.value))} />}
       {custom && ` ${unit}`}
     </span>
   );
@@ -140,36 +146,45 @@ function PickCustom({ label, unit, value, opts, min, onChange }: { label: string
 
 function Seg<T extends string | number>({ label, value, opts, onChange }: { label: string; value: T; opts: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <div className="s-seg" role="group" aria-label={label}>
-      {opts.map(([v, l]) => (
-        <button key={String(v)} className={v === value ? "on" : ""} aria-pressed={v === value} onClick={() => onChange(v)}>
-          {l}
-        </button>
-      ))}
+    <div className="s-seg inline-flex [border:var(--pill-border)] rounded-[8px] overflow-hidden" role="group" aria-label={label}>
+      {opts.map(([v, l]) =>
+        v === value ? (
+          <button key={String(v)} className="on p-[6px_14px] [border-top:0] [border-bottom:0] [border-left:0] [border-right:var(--pill-border)] last:[border-right:0] font-ui text-[13px] font-normal leading-[normal] cursor-pointer bg-accent text-on-accent" aria-pressed={true} onClick={() => onChange(v)}>
+            {l}
+          </button>
+        ) : (
+          <button key={String(v)} className="p-[6px_14px] [border-top:0] [border-bottom:0] [border-left:0] [border-right:var(--pill-border)] last:[border-right:0] font-ui text-[13px] font-normal leading-[normal] cursor-pointer bg-panel text-text" aria-pressed={false} onClick={() => onChange(v)}>
+            {l}
+          </button>
+        ),
+      )}
     </div>
   );
 }
 
-const Switch = ({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) => (
-  <button role="switch" aria-checked={on} aria-label={label} className={`s-sw${on ? " on" : ""}`} onClick={() => onChange(!on)} />
-);
+const Switch = ({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) =>
+  on ? (
+    <button role="switch" aria-checked={on} aria-label={label} className="s-sw on relative w-[38px] h-[22px] rounded-[99px] [border:var(--pill-border)] bg-accent [&.on]:[border-color:var(--accent)] cursor-pointer p-0 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-[16px] after:w-[16px] after:rounded-[50%] after:bg-panel after:[box-shadow:var(--knob-shadow)] after:[transition:left_0.15s] [&.on]:after:left-[18px]" onClick={() => onChange(!on)} />
+  ) : (
+    <button role="switch" aria-checked={on} aria-label={label} className="s-sw relative w-[38px] h-[22px] rounded-[99px] [border:var(--pill-border)] bg-track cursor-pointer p-0 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:h-[16px] after:w-[16px] after:rounded-[50%] after:bg-panel after:[box-shadow:var(--knob-shadow)] after:[transition:left_0.15s]" onClick={() => onChange(!on)} />
+  );
 
 const Num = ({ label, value, onChange, unit }: { label: string; value: number; onChange: (v: number) => void; unit?: string }) => (
   <span>
-    <input type="number" aria-label={label} value={value} onChange={(e) => onChange(Number(e.target.value))} /> {unit}
+    <input type="number" aria-label={label} className="w-[96px] p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={value} onChange={(e) => onChange(Number(e.target.value))} /> {unit}
   </span>
 );
 
 function Preview({ p }: { p: Palette }) {
   return (
-    <div className="s-pv" style={{ background: p.bg }}>
-      <i style={{ background: p.panel }} />
-      <div>
-        <em style={{ background: p.panel }}>
-          <u style={{ background: p.accent }} />
+    <div className="s-pv h-[76px] rounded-[6px] [border:var(--card-border)] overflow-hidden grid grid-rows-[12px_1fr]" style={{ background: p.bg }}>
+      <i className="block" style={{ background: p.panel }} />
+      <div className="flex gap-[6px] p-[7px]">
+        <em className="flex-1 rounded-[4px] [border:var(--card-border)] p-[6px_5px]" style={{ background: p.panel }}>
+          <u className="block h-[4px] rounded-[2px]" style={{ background: p.accent }} />
         </em>
-        <em style={{ background: p.panel }}>
-          <u style={{ background: p.ok }} />
+        <em className="flex-1 rounded-[4px] [border:var(--card-border)] p-[6px_5px]" style={{ background: p.panel }}>
+          <u className="block h-[4px] rounded-[2px]" style={{ background: p.ok }} />
         </em>
       </div>
     </div>
@@ -178,10 +193,18 @@ function Preview({ p }: { p: Palette }) {
 
 function Card({ on, title, desc, onClick, children }: { on: boolean; title: string; desc?: string; onClick: () => void; children: ReactNode }) {
   return (
-    <button className={`s-card${on ? " on" : ""}`} aria-pressed={on} onClick={onClick}>
+    <button
+      className={
+        on
+          ? "s-card on relative block text-left p-[6px_6px_10px] [border:2px_solid_var(--accent)] rounded-[10px] [background:none] text-text cursor-pointer after:content-['✓'] after:absolute after:-top-[9px] after:-right-[9px] after:h-[20px] after:w-[20px] after:rounded-[50%] after:grid after:place-items-center after:text-[12px] after:bg-accent after:text-on-accent after:[border:2px_solid_var(--panel)]"
+          : "s-card relative block text-left p-[6px_6px_10px] [border:2px_solid_transparent] rounded-[10px] [background:none] text-text cursor-pointer"
+      }
+      aria-pressed={on}
+      onClick={onClick}
+    >
       {children}
-      <b>{title}</b>
-      {desc && <small>{desc}</small>}
+      <b className="block text-[13px]">{title}</b>
+      {desc && <small className="text-muted text-[12px]">{desc}</small>}
     </button>
   );
 }
@@ -193,9 +216,9 @@ function Appearance({ d, set }: P) {
   return (
     <>
       <Row label="Color scheme" hint="Choose how the app looks.">
-        <div className="s-cards">
+        <div className="s-cards grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-[16px]">
           <Card on={d.scheme === "system"} title="System" desc="Follow your OS." onClick={() => set("scheme", "system")}>
-            <div className="s-pv split">
+            <div className="s-pv split h-[76px] rounded-[6px] [border:var(--card-border)] overflow-hidden grid grid-cols-[1fr_1fr] [&>div]:flex [&>div]:gap-[6px] [&>div]:p-[7px]">
               <Preview p={cur.light} />
               <Preview p={cur.dark} />
             </div>
@@ -209,13 +232,13 @@ function Appearance({ d, set }: P) {
         </div>
       </Row>
       <Row label="Color theme" hint="Pick a palette or create your own.">
-        <div className="s-cards">
+        <div className="s-cards grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-[16px]">
           {themes.map((t) => (
             <Card key={t.id} on={d.theme === t.id} title={t.name} onClick={() => set("theme", t.id)}>
               <Preview p={d.scheme === "dark" ? t.dark : t.light} />
             </Card>
           ))}
-          <button className="s-add" aria-expanded={editing} onClick={() => setEditing(!editing)}>
+          <button className="s-add min-h-[108px] [border:2px_dashed_var(--card-hover)] rounded-[10px] [background:none] text-muted font-ui text-[13px] font-normal leading-[normal] cursor-pointer" aria-expanded={editing} onClick={() => setEditing(!editing)}>
             Create theme
           </button>
         </div>
@@ -234,9 +257,9 @@ function Appearance({ d, set }: P) {
         <Switch label="Enable animations" on={d.animations} onChange={(v) => set("animations", v)} />
       </Row>
       <Row label="Text size" hint="Scales the whole app.">
-        <span className="s-custom">
+        <span className="s-custom inline-flex items-center gap-[8px] flex-wrap">
           <Seg label="Text size" value={d.fontSize} opts={[[12, "S"], [14, "M"], [16, "L"], [18, "XL"]]} onChange={(v) => set("fontSize", v)} />
-          <input type="number" min={10} max={24} aria-label="Text size (px)" value={d.fontSize} onChange={(e) => set("fontSize", Number(e.target.value))} /> px
+          <input type="number" min={10} max={24} aria-label="Text size (px)" className="w-[96px] p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={d.fontSize} onChange={(e) => set("fontSize", Number(e.target.value))} /> px
         </span>
       </Row>
       <Row label="Interface font">
@@ -254,19 +277,19 @@ function Editor({ base, onAdd }: { base: Theme; onAdd: (t: Theme) => void }) {
   const [mode, setMode] = useState<Mode>("light");
   const [pal, setPal] = useState({ light: base.light, dark: base.dark });
   return (
-    <div className="s-editor">
-      <label className="wide">
+    <div className="s-editor p-[14px] [border:var(--card-border)] rounded-[10px] grid grid-cols-[repeat(4,1fr)] gap-[12px] items-end">
+      <label className="wide grid gap-[4px] text-[12px] text-muted [grid-column:span_2]">
         Theme name
-        <input aria-label="Theme name" value={name} onChange={(e) => setName(e.target.value)} />
+        <input aria-label="Theme name" className="p-[6px_10px] [border:var(--pill-border)] rounded-[8px] bg-panel text-text font-ui text-[13px] font-normal leading-[normal]" value={name} onChange={(e) => setName(e.target.value)} />
       </label>
       <Seg label="Editing" value={mode} opts={[["light", "Light"], ["dark", "Dark"]]} onChange={setMode} />
       {PALETTE_KEYS.map((k) => (
-        <label key={k}>
+        <label key={k} className="grid gap-[4px] text-[12px] text-muted">
           {NAMES[k]}
-          <input type="color" aria-label={`${NAMES[k]} (${mode})`} value={pal[mode][k]} onChange={(e) => setPal({ ...pal, [mode]: { ...pal[mode], [k]: e.target.value } })} />
+          <input type="color" aria-label={`${NAMES[k]} (${mode})`} className="w-full h-[30px] p-0 [border:var(--pill-border)] rounded-[6px] [background:none]" value={pal[mode][k]} onChange={(e) => setPal({ ...pal, [mode]: { ...pal[mode], [k]: e.target.value } })} />
         </label>
       ))}
-      <button className="btn primary wide" disabled={!name.trim()} onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim(), ...pal })}>
+      <button className="btn primary wide [grid-column:span_2]" disabled={!name.trim()} onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim(), ...pal })}>
         Add theme
       </button>
     </div>
@@ -361,7 +384,7 @@ function ConnectionGroup({ d, set }: P) {
       </Row>
       <Row label="Saved passwords" hint="Removes every password from the OS keychain. Clusters stay.">
         {ask ? (
-          <span className="s-confirm">
+          <span className="s-confirm inline-flex gap-[8px]">
             <button className="btn danger" onClick={() => (setAsk(false), clear())}>
               Confirm clear
             </button>
@@ -374,7 +397,7 @@ function ConnectionGroup({ d, set }: P) {
             Clear saved passwords
           </button>
         )}
-        {note && <p className="s-hint" role="status">{note}</p>}
+        {note && <p className="s-hint text-muted text-[12.5px]" role="status">{note}</p>}
       </Row>
     </>
   );
@@ -389,7 +412,7 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
       </Row>
       <Row label="Reset all settings" hint="Back to defaults. Saved clusters are kept.">
         {ask ? (
-          <span className="s-confirm">
+          <span className="s-confirm inline-flex gap-[8px]">
             <button className="btn danger" onClick={onReset}>
               Confirm reset
             </button>
@@ -423,20 +446,19 @@ function About({ d }: { d: Settings }) {
   return (
     <>
       <Row label="Version">
-        <span className="s-mono">{version}</span>
+        <span className="s-mono font-mono text-[12.5px] leading-[normal] font-normal text-muted [overflow-wrap:anywhere]">{version}</span>
       </Row>
       {dir && (
         <Row label="Data folder" hint="Saved clusters live here.">
-          <span className="s-mono">{dir}</span>
+          <span className="s-mono font-mono text-[12.5px] leading-[normal] font-normal text-muted [overflow-wrap:anywhere]">{dir}</span>
         </Row>
       )}
       <Row label="Diagnostics" hint="Version, OS and settings. No passwords.">
         <button className="btn" onClick={copy}>
           Copy diagnostics
         </button>
-        {copied && <p className="s-hint" role="status">Copied.</p>}
+        {copied && <p className="s-hint text-muted text-[12.5px]" role="status">Copied.</p>}
       </Row>
     </>
   );
 }
-
