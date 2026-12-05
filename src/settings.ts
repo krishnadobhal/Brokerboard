@@ -1,6 +1,7 @@
 // User settings: one flat object in localStorage, validated on every load and write.
 import { useSyncExternalStore } from "react";
 import { validTheme, type Theme } from "./themes";
+import { localeChoices } from "./locales";
 
 export interface Settings {
   // Appearance
@@ -9,6 +10,7 @@ export interface Settings {
   customThemes: Theme[];
   animations: boolean;
   fontSize: number; // px, 14 = default
+  language: string; // "system" = browser language, otherwise a localeChoices code
   uiFont: "geist" | "system";
   monoFont: "geist-mono" | "consolas" | "system";
   // Flow
@@ -44,6 +46,7 @@ export const DEFAULTS: Settings = {
   customThemes: [],
   animations: true,
   fontSize: 14,
+  language: "system",
   uiFont: "geist",
   monoFont: "geist-mono",
   pollSec: 2,
@@ -100,6 +103,7 @@ export function sanitize(raw: unknown): Settings {
       const v = r[k];
       const d = DEFAULTS[k];
       if (k === "customThemes") out[k] = Array.isArray(v) ? v.filter(validTheme) : [];
+      else if (k === "language") out[k] = v === "system" || localeChoices.some((c) => c.code === v) ? v : "system";
       else if (ENUMS[k]) {
         if (ENUMS[k]!.includes(v as string)) out[k] = v;
       } else if (typeof d === "number") {
@@ -112,6 +116,10 @@ export function sanitize(raw: unknown): Settings {
   if (s.lagWarn >= s.lagBad) s.lagBad = s.lagWarn + 1;
   return s;
 }
+
+/** The language tag to load: "system" follows the browser, anything else is taken as chosen. */
+export const languageTag = (language: string, browser: string | undefined) =>
+  language === "system" ? browser : language;
 
 const KEY = "kv.settings";
 const load = () => {

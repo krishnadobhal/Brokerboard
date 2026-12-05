@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { DEFAULTS, getSettings, resetSettings, sanitize, setSettings, subscribe } from "./settings";
+import { DEFAULTS, getSettings, languageTag, resetSettings, sanitize, setSettings, subscribe } from "./settings";
 import { applyAppearance, PRESETS, resolveScheme, themeById, tokens, mix } from "./themes";
 import { fmtTime, fmtRelative, valueText, keyText, startFrom, exportRows, startOffsetLabel } from "./messages";
 import { level } from "./flow";
@@ -154,5 +154,22 @@ describe("lag thresholds", () => {
     expect(level(150)).toBe("warn");
     expect(level(150, { warn: 500, bad: 5000 })).toBe("ok");
     expect(level(6000, { warn: 500, bad: 5000 })).toBe("bad");
+  });
+});
+
+describe("language", () => {
+  it("defaults to the system language", () => {
+    expect(DEFAULTS.language).toBe("system");
+    expect(sanitize(null).language).toBe("system");
+  });
+  it("accepts system and every offered locale code", () => {
+    for (const code of ["system", "en", "de", "zh-tw"]) expect(sanitize({ language: code }).language).toBe(code);
+  });
+  it("drops unknown or non-code languages back to system", () => {
+    for (const bad of ["xx", "", "DE", 3, null]) expect(sanitize({ language: bad }).language).toBe("system");
+  });
+  it("resolves system to the browser language and leaves a code alone", () => {
+    expect(languageTag("system", "de-DE")).toBe("de-DE");
+    expect(languageTag("fr", "de-DE")).toBe("fr");
   });
 });

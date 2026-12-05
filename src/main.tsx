@@ -9,7 +9,8 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import { installFpsToggle, showFps } from "./fps";
-import { getSettings, setSettings, subscribe } from "./settings";
+import { loadLocale } from "./i18n";
+import { getSettings, languageTag, setSettings, subscribe } from "./settings";
 import { applyAppearance } from "./themes";
 
 const dark = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
@@ -23,8 +24,15 @@ subscribe(apply);
 dark?.addEventListener("change", apply);
 installFpsToggle(() => setSettings({ fpsOverlay: !getSettings().fpsOverlay }));
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const language = () => loadLocale(languageTag(getSettings().language, navigator.language));
+subscribe(() => void language());
+
+async function start() {
+  await language();
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
+void start();
