@@ -10,6 +10,8 @@
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "check:dist": "node scripts/check-dist.mjs",
+    "i18n:gen": "node scripts/generate-locale.mjs",
+    "i18n:check": "node scripts/generate-locale.mjs --check",
     "tauri": "tauri"
   },
   "dependencies": {
