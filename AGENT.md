@@ -47,4 +47,4 @@ Always search for an existing function, component, type or token before writing 
 - Do not add fields to `ConnConfig`: tests build it literally. Timeouts go through `RdkafkaReader::with_timeouts`.
 - jsdom has no `matchMedia` or `showModal`: Settings is a `div role=dialog`, guard `matchMedia`. In tests choose Dropdown options with `pick()` from `src/test-utils.ts`.
 - Passwords live in the OS keychain only, never in settings or localStorage.
-- Don't commit unless asked. No `Co-Authored-By` or "Generated with" trailers.
+- Don't commit unless asked.

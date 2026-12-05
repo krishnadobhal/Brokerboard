@@ -281,5 +281,12 @@
   "settings.policy.5": "L'application ne recherche actuellement pas de mises à jour. Si cette fonctionnalité est ajoutée, elle demandera uniquement le numéro de la dernière version et n'enverra aucune donnée personnelle.",
   "settings.policy.6": "Les diagnostics sont copiés dans votre presse-papiers uniquement lorsque vous cliquez sur Copier les diagnostics. Ils contiennent la version, le système d'exploitation et les paramètres, jamais les mots de passe.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · pire {ms} ms"
+  "settings.fps.overlay": "{fps} fps · pire {ms} ms",
+  "settings.group.keys": "Raccourcis clavier",
+  "settings.blurb.keys": "Raccourcis clavier de l'application.",
+  "settings.keys.fps": "Afficher ou masquer l'indicateur FPS",
+  "settings.keys.openMessage": "Ouvrir le message sélectionné",
+  "settings.keys.dropdownMove": "Naviguer dans une liste déroulante",
+  "settings.keys.dropdownPick": "Choisir l'option en surbrillance",
+  "settings.keys.dropdownClose": "Fermer une liste déroulante"
 }

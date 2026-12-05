@@ -281,5 +281,12 @@
   "settings.policy.5": "현재 앱은 업데이트를 확인하지 않습니다. 업데이트 확인 기능이 추가되더라도 최신 버전 번호만 요청하며 개인 데이터는 전송하지 않습니다.",
   "settings.policy.6": "진단 정보는 진단 정보 복사를 누를 때에만 클립보드에 복사됩니다. 여기에는 버전, OS 및 설정이 포함되며 비밀번호는 절대 포함되지 않습니다.",
   "settings.hexAria": "{label} 16진수",
-  "settings.fps.overlay": "{fps} fps · 최저 {ms} ms"
+  "settings.fps.overlay": "{fps} fps · 최저 {ms} ms",
+  "settings.group.keys": "단축키",
+  "settings.blurb.keys": "앱에서 사용하는 키보드 단축키입니다.",
+  "settings.keys.fps": "FPS 오버레이 표시/숨기기",
+  "settings.keys.openMessage": "포커스된 메시지 열기",
+  "settings.keys.dropdownMove": "드롭다운 항목 간 이동",
+  "settings.keys.dropdownPick": "강조 표시된 옵션 선택",
+  "settings.keys.dropdownClose": "드롭다운 닫기"
 }

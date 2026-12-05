@@ -281,5 +281,12 @@
   "settings.policy.5": "現在、このアプリはアップデートの確認を行いません。今後アップデートの確認機能が追加された場合も、最新のバージョン番号のみを要求し、個人データは送信しません。",
   "settings.policy.6": "診断情報は、「診断情報をコピー」を押したときにのみクリップボードにコピーされます。診断情報にはバージョン、OS、設定が含まれ、パスワードは一切含まれません。",
   "settings.hexAria": "{label}（16 進数）",
-  "settings.fps.overlay": "{fps} fps · 最遅 {ms} ms"
+  "settings.fps.overlay": "{fps} fps · 最遅 {ms} ms",
+  "settings.group.keys": "キーバインド",
+  "settings.blurb.keys": "アプリで使用するキーボードショートカットです。",
+  "settings.keys.fps": "FPS オーバーレイの表示を切り替え",
+  "settings.keys.openMessage": "フォーカス中のメッセージを開く",
+  "settings.keys.dropdownMove": "ドロップダウン内を移動",
+  "settings.keys.dropdownPick": "ハイライトされた項目を選択",
+  "settings.keys.dropdownClose": "ドロップダウンを閉じる"
 }

@@ -281,5 +281,12 @@
   "settings.policy.5": "本应用目前不检查更新。如果将来添加更新检查，也只会请求最新版本号，不会发送任何个人数据。",
   "settings.policy.6": "仅当您点击“复制诊断信息”时，诊断信息才会被复制到剪贴板。其中包含版本、操作系统和设置，绝不包含密码。",
   "settings.hexAria": "{label} 十六进制值",
-  "settings.fps.overlay": "{fps} fps · 最慢 {ms} ms"
+  "settings.fps.overlay": "{fps} fps · 最慢 {ms} ms",
+  "settings.group.keys": "快捷键",
+  "settings.blurb.keys": "应用中的键盘快捷键。",
+  "settings.keys.fps": "显示/隐藏 FPS 叠加层",
+  "settings.keys.openMessage": "打开当前聚焦的消息",
+  "settings.keys.dropdownMove": "在下拉菜单中移动",
+  "settings.keys.dropdownPick": "选择高亮的选项",
+  "settings.keys.dropdownClose": "关闭下拉菜单"
 }

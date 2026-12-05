@@ -281,5 +281,12 @@
   "settings.policy.5": "Actualmente, la aplicación no busca actualizaciones. Si se añade esta función, solo solicitará el número de la última versión y no enviará ningún dato personal.",
   "settings.policy.6": "El diagnóstico solo se copia al portapapeles cuando pulsas Copiar diagnóstico. Contiene la versión, el sistema operativo y los ajustes, nunca contraseñas.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · peor {ms} ms"
+  "settings.fps.overlay": "{fps} fps · peor {ms} ms",
+  "settings.group.keys": "Atajos de teclado",
+  "settings.blurb.keys": "Atajos de teclado de la aplicación.",
+  "settings.keys.fps": "Mostrar u ocultar el indicador de FPS",
+  "settings.keys.openMessage": "Abrir el mensaje seleccionado",
+  "settings.keys.dropdownMove": "Desplazarse por un menú desplegable",
+  "settings.keys.dropdownPick": "Elegir la opción resaltada",
+  "settings.keys.dropdownClose": "Cerrar un menú desplegable"
 }

@@ -281,5 +281,12 @@
   "settings.policy.5": "ऐप वर्तमान में अपडेट की जाँच नहीं करता। यदि अपडेट जाँच जोड़ी जाती है, तो वह केवल नवीनतम संस्करण संख्या का अनुरोध करेगी और कोई व्यक्तिगत डेटा नहीं भेजेगी।",
   "settings.policy.6": "डायग्नोस्टिक्स आपके क्लिपबोर्ड पर केवल तभी कॉपी होते हैं जब आप डायग्नोस्टिक्स कॉपी करें दबाते हैं। इनमें संस्करण, OS और सेटिंग्स होती हैं, पासवर्ड कभी नहीं।",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · सबसे धीमा {ms} ms"
+  "settings.fps.overlay": "{fps} fps · सबसे धीमा {ms} ms",
+  "settings.group.keys": "कीबाइंडिंग",
+  "settings.blurb.keys": "ऐप में कीबोर्ड शॉर्टकट।",
+  "settings.keys.fps": "FPS ओवरले चालू/बंद करें",
+  "settings.keys.openMessage": "फ़ोकस किया गया संदेश खोलें",
+  "settings.keys.dropdownMove": "ड्रॉपडाउन में आगे-पीछे जाएँ",
+  "settings.keys.dropdownPick": "हाइलाइट किया गया विकल्प चुनें",
+  "settings.keys.dropdownClose": "ड्रॉपडाउन बंद करें"
 }

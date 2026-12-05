@@ -281,5 +281,12 @@
   "settings.policy.5": "Die App sucht derzeit nicht nach Updates. Falls eine Update-Prüfung hinzugefügt wird, fragt sie nur die neueste Versionsnummer ab und sendet keine personenbezogenen Daten.",
   "settings.policy.6": "Diagnosedaten werden nur dann in Ihre Zwischenablage kopiert, wenn Sie auf „Diagnose kopieren“ klicken. Sie enthalten die Version, das Betriebssystem und die Einstellungen, niemals Passwörter.",
   "settings.hexAria": "{label} Hex",
-  "settings.fps.overlay": "{fps} fps · langsamster {ms} ms"
+  "settings.fps.overlay": "{fps} fps · langsamster {ms} ms",
+  "settings.group.keys": "Tastenkürzel",
+  "settings.blurb.keys": "Tastenkürzel in der App.",
+  "settings.keys.fps": "FPS-Overlay ein- oder ausblenden",
+  "settings.keys.openMessage": "Ausgewählte Nachricht öffnen",
+  "settings.keys.dropdownMove": "In einem Dropdown-Menü navigieren",
+  "settings.keys.dropdownPick": "Hervorgehobene Option auswählen",
+  "settings.keys.dropdownClose": "Dropdown-Menü schließen"
 }

@@ -281,5 +281,12 @@
   "settings.policy.5": "Hiện tại ứng dụng không kiểm tra bản cập nhật. Nếu tính năng kiểm tra cập nhật được bổ sung, ứng dụng sẽ chỉ yêu cầu số phiên bản mới nhất và không gửi dữ liệu cá nhân nào.",
   "settings.policy.6": "Thông tin chẩn đoán chỉ được sao chép vào bộ nhớ tạm khi bạn nhấn Sao chép thông tin chẩn đoán. Thông tin này gồm phiên bản, hệ điều hành và cài đặt, không bao giờ bao gồm mật khẩu.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · chậm nhất {ms} ms"
+  "settings.fps.overlay": "{fps} fps · chậm nhất {ms} ms",
+  "settings.group.keys": "Phím tắt",
+  "settings.blurb.keys": "Các phím tắt bàn phím trong ứng dụng.",
+  "settings.keys.fps": "Bật/tắt lớp phủ FPS",
+  "settings.keys.openMessage": "Mở tin nhắn đang được chọn",
+  "settings.keys.dropdownMove": "Di chuyển trong danh sách thả xuống",
+  "settings.keys.dropdownPick": "Chọn tùy chọn đang được tô sáng",
+  "settings.keys.dropdownClose": "Đóng danh sách thả xuống"
 }

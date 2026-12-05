@@ -281,5 +281,12 @@
   "settings.policy.5": "No momento, o app não verifica atualizações. Se a verificação de atualizações for adicionada, ela solicitará apenas o número da versão mais recente e não enviará nenhum dado pessoal.",
   "settings.policy.6": "O diagnóstico é copiado para a área de transferência somente quando você clica em Copiar diagnóstico. Ele contém a versão, o sistema operacional e as configurações, nunca senhas.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · pior {ms} ms"
+  "settings.fps.overlay": "{fps} fps · pior {ms} ms",
+  "settings.group.keys": "Atalhos de teclado",
+  "settings.blurb.keys": "Atalhos de teclado do aplicativo.",
+  "settings.keys.fps": "Mostrar ou ocultar o indicador de FPS",
+  "settings.keys.openMessage": "Abrir a mensagem em foco",
+  "settings.keys.dropdownMove": "Navegar por uma lista suspensa",
+  "settings.keys.dropdownPick": "Selecionar a opção destacada",
+  "settings.keys.dropdownClose": "Fechar uma lista suspensa"
 }

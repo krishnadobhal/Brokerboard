@@ -281,5 +281,12 @@
   "settings.policy.5": "The app does not currently check for updates. If update checks are added, they will request the latest version number only and send no personal data.",
   "settings.policy.6": "Diagnostics are copied to your clipboard only when you press Copy diagnostics. They contain the version, OS and settings, never passwords.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · worst {ms} ms"
+  "settings.fps.overlay": "{fps} fps · worst {ms} ms",
+  "settings.group.keys": "Keybindings",
+  "settings.blurb.keys": "Keyboard shortcuts in the app.",
+  "settings.keys.fps": "Toggle the FPS overlay",
+  "settings.keys.openMessage": "Open the focused message",
+  "settings.keys.dropdownMove": "Move through a dropdown",
+  "settings.keys.dropdownPick": "Pick the highlighted option",
+  "settings.keys.dropdownClose": "Close a dropdown"
 }

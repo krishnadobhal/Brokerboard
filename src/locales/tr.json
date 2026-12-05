@@ -281,5 +281,12 @@
   "settings.policy.5": "Uygulama şu anda güncelleme denetimi yapmaz. Güncelleme denetimi eklenirse yalnızca en son sürüm numarasını isteyecek ve hiçbir kişisel veri göndermeyecektir.",
   "settings.policy.6": "Tanılama bilgileri yalnızca Tanılama bilgilerini kopyala düğmesine bastığınızda panonuza kopyalanır. Bu bilgiler sürümü, işletim sistemini ve ayarları içerir; parolaları asla içermez.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · en kötü {ms} ms"
+  "settings.fps.overlay": "{fps} fps · en kötü {ms} ms",
+  "settings.group.keys": "Tuş Atamaları",
+  "settings.blurb.keys": "Uygulamadaki klavye kısayolları.",
+  "settings.keys.fps": "FPS katmanını aç/kapat",
+  "settings.keys.openMessage": "Odaklanılan mesajı aç",
+  "settings.keys.dropdownMove": "Açılır menüde gezin",
+  "settings.keys.dropdownPick": "Vurgulanan seçeneği seç",
+  "settings.keys.dropdownClose": "Açılır menüyü kapat"
 }

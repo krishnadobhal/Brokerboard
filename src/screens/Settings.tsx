@@ -7,7 +7,7 @@ import licenses from "../licenses.json";
 import { getSettings, resetSettings, setSettings, type Settings } from "../settings";
 import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../themes";
 
-const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Advanced", "About"] as const;
+const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Keybindings", "Advanced", "About"] as const;
 type Group = (typeof GROUPS)[number];
 const GROUP_KEY: Record<Group, LocaleKey> = {
   Appearance: "settings.group.appearance",
@@ -15,6 +15,7 @@ const GROUP_KEY: Record<Group, LocaleKey> = {
   Messages: "settings.group.messages",
   "Data display": "settings.group.dataDisplay",
   Connection: "settings.group.connection",
+  Keybindings: "settings.group.keys",
   Advanced: "settings.group.advanced",
   About: "settings.group.about",
 };
@@ -24,6 +25,7 @@ const BLURB: Record<Group, LocaleKey> = {
   Messages: "settings.blurb.messages",
   "Data display": "settings.blurb.dataDisplay",
   Connection: "settings.blurb.connection",
+  Keybindings: "settings.blurb.keys",
   Advanced: "settings.blurb.advanced",
   About: "settings.blurb.about",
 };
@@ -95,6 +97,7 @@ function Modal({ onClose }: { onClose: () => void }) {
           {group === "Messages" && <MessagesGroup d={draft} set={set} />}
           {group === "Data display" && <DisplayGroup d={draft} set={set} />}
           {group === "Connection" && <ConnectionGroup d={draft} set={set} />}
+          {group === "Keybindings" && <KeysGroup />}
           {group === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), onClose())} />}
           {group === "About" && <About d={draft} />}
         </div>
@@ -368,6 +371,24 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 const POLICY: LocaleKey[] = ["settings.policy.1", "settings.policy.2", "settings.policy.3", "settings.policy.4", "settings.policy.5", "settings.policy.6"];
+
+const KEYS: [string, LocaleKey][] = [
+  ["Ctrl+Shift+F", "settings.keys.fps"],
+  ["Enter / Space", "settings.keys.openMessage"],
+  ["↑ ↓ Home End", "settings.keys.dropdownMove"],
+  ["Enter / Space", "settings.keys.dropdownPick"],
+  ["Esc", "settings.keys.dropdownClose"],
+];
+// ponytail: read-only list; the app has no remappable shortcuts yet, add editing when it does.
+const KeysGroup = () => (
+  <>
+    {KEYS.map(([keys, label]) => (
+      <Row key={label} label={t(label)}>
+        <kbd className="font-mono text-sm px-[8px] py-[3px] rounded-[6px] bg-track text-text">{keys}</kbd>
+      </Row>
+    ))}
+  </>
+);
 
 const FlowGroup = ({ d, set }: P) => {
   useLocale();

@@ -281,5 +281,12 @@
   "settings.policy.5": "Al momento l'app non verifica la disponibilità di aggiornamenti. Se in futuro verrà aggiunta questa funzione, richiederà solo il numero dell'ultima versione e non invierà alcun dato personale.",
   "settings.policy.6": "La diagnostica viene copiata negli appunti solo quando premi Copia diagnostica. Contiene la versione, il sistema operativo e le impostazioni, mai le password.",
   "settings.hexAria": "{label} esadecimale",
-  "settings.fps.overlay": "{fps} fps · peggiore {ms} ms"
+  "settings.fps.overlay": "{fps} fps · peggiore {ms} ms",
+  "settings.group.keys": "Scorciatoie da tastiera",
+  "settings.blurb.keys": "Scorciatoie da tastiera disponibili nell'app.",
+  "settings.keys.fps": "Mostra/nascondi l'overlay FPS",
+  "settings.keys.openMessage": "Apri il messaggio selezionato",
+  "settings.keys.dropdownMove": "Spostati tra le voci di un menu a discesa",
+  "settings.keys.dropdownPick": "Seleziona l'opzione evidenziata",
+  "settings.keys.dropdownClose": "Chiudi un menu a discesa"
 }

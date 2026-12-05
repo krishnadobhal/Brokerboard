@@ -34,10 +34,17 @@ it("renders the sidebar and heading from a loaded de pack", async () => {
 
 it("lists every group in the sidebar and opens on Appearance", () => {
   const d = open();
-  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Advanced", "About"]) {
+  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Keybindings", "Advanced", "About"]) {
     expect(within(d).getByRole("button", { name: g })).toBeTruthy();
   }
   expect(within(d).getByText("Color scheme")).toBeTruthy();
+});
+
+it("Keybindings lists the app shortcuts", () => {
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Keybindings" }));
+  expect(within(d).getByText("Toggle the FPS overlay")).toBeTruthy();
+  expect(within(d).getByText("Ctrl+Shift+F")).toBeTruthy();
 });
 
 it("applies nothing until Save, and Cancel discards", () => {

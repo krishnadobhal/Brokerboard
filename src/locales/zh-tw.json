@@ -281,5 +281,12 @@
   "settings.policy.5": "此應用程式目前不會檢查更新。若日後加入更新檢查功能，也只會查詢最新版本號碼，不會傳送任何個人資料。",
   "settings.policy.6": "只有在您按下「複製診斷資訊」時，診斷資訊才會複製到剪貼簿。其中包含版本、作業系統與設定，絕不包含密碼。",
   "settings.hexAria": "{label} 十六進位值",
-  "settings.fps.overlay": "{fps} fps · 最慢 {ms} ms"
+  "settings.fps.overlay": "{fps} fps · 最慢 {ms} ms",
+  "settings.group.keys": "快速鍵",
+  "settings.blurb.keys": "應用程式中的鍵盤快速鍵。",
+  "settings.keys.fps": "切換 FPS 疊加資訊",
+  "settings.keys.openMessage": "開啟目前焦點所在的訊息",
+  "settings.keys.dropdownMove": "在下拉式選單中移動",
+  "settings.keys.dropdownPick": "選取反白顯示的選項",
+  "settings.keys.dropdownClose": "關閉下拉式選單"
 }

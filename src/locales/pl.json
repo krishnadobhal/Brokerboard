@@ -281,5 +281,12 @@
   "settings.policy.5": "Aplikacja obecnie nie sprawdza dostępności aktualizacji. Jeśli taka funkcja zostanie dodana, będzie pobierać wyłącznie numer najnowszej wersji i nie będzie wysyłać żadnych danych osobowych.",
   "settings.policy.6": "Dane diagnostyczne są kopiowane do schowka tylko po kliknięciu Kopiuj diagnostykę. Zawierają wersję, system operacyjny i ustawienia, nigdy hasła.",
   "settings.hexAria": "{label} hex",
-  "settings.fps.overlay": "{fps} fps · najgorsza {ms} ms"
+  "settings.fps.overlay": "{fps} fps · najgorsza {ms} ms",
+  "settings.group.keys": "Skróty klawiszowe",
+  "settings.blurb.keys": "Skróty klawiaturowe dostępne w aplikacji.",
+  "settings.keys.fps": "Włącz/wyłącz nakładkę FPS",
+  "settings.keys.openMessage": "Otwórz zaznaczoną wiadomość",
+  "settings.keys.dropdownMove": "Poruszaj się po liście rozwijanej",
+  "settings.keys.dropdownPick": "Wybierz podświetloną opcję",
+  "settings.keys.dropdownClose": "Zamknij listę rozwijaną"
 }
