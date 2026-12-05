@@ -1,3 +1,4 @@
+import { pick } from "../test-utils";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -27,7 +28,7 @@ it("lists every group in the sidebar and opens on Appearance", () => {
 it("applies nothing until Save, and Cancel discards", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
-  fireEvent.change(within(d).getByLabelText("Poll interval"), { target: { value: "5" } });
+  pick("Poll interval", "5 seconds", d);
   expect(getSettings().pollSec).toBe(2);
   fireEvent.click(within(d).getByRole("button", { name: "Cancel" }));
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -35,7 +36,7 @@ it("applies nothing until Save, and Cancel discards", () => {
 
   const d2 = open();
   fireEvent.click(within(d2).getByRole("button", { name: "Flow" }));
-  fireEvent.change(within(d2).getByLabelText("Poll interval"), { target: { value: "5" } });
+  pick("Poll interval", "5 seconds", d2);
   fireEvent.click(within(d2).getByRole("button", { name: "Save changes" }));
   expect(getSettings().pollSec).toBe(5);
   expect(screen.queryByRole("dialog")).toBeNull();
@@ -44,7 +45,7 @@ it("applies nothing until Save, and Cancel discards", () => {
 it("Escape closes without saving other groups", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
-  fireEvent.change(within(d).getByLabelText("Poll interval"), { target: { value: "10" } });
+  pick("Poll interval", "10 seconds", d);
   fireEvent(d, new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(getSettings().pollSec).toBe(2);
@@ -66,7 +67,7 @@ it("creates a custom theme and selects it instantly", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: /Create theme/ }));
   fireEvent.change(within(d).getByLabelText("Theme name"), { target: { value: "Mine" } });
-  fireEvent.click(within(d).getByRole("button", { name: "Add theme" }));
+  fireEvent.click(within(within(d).getByRole("group", { name: "New theme" })).getByRole("button", { name: "Create theme" }));
   const s = getSettings();
   expect(s.customThemes.map((t) => t.name)).toEqual(["Mine"]);
   expect(s.theme).toBe(s.customThemes[0].id);
@@ -86,7 +87,7 @@ it("clear saved passwords asks first, then calls the backend", async () => {
 it("reset restores defaults after Save", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
-  fireEvent.change(within(d).getByLabelText("Poll interval"), { target: { value: "10" } });
+  pick("Poll interval", "10 seconds", d);
   fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
   const d2 = open();
   fireEvent.click(within(d2).getByRole("button", { name: "Advanced" }));
@@ -118,10 +119,10 @@ it("text size accepts any px value", () => {
 it("poll interval and live tail interval take a custom value", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
-  fireEvent.change(within(d).getByLabelText("Poll interval"), { target: { value: "custom" } });
+  pick("Poll interval", "Custom", d);
   fireEvent.change(within(d).getByLabelText("Poll interval (seconds)"), { target: { value: "7" } });
   fireEvent.click(within(d).getByRole("button", { name: "Messages" }));
-  fireEvent.change(within(d).getByLabelText("Live tail interval"), { target: { value: "custom" } });
+  pick("Live tail interval", "Custom", d);
   fireEvent.change(within(d).getByLabelText("Live tail interval (ms)"), { target: { value: "750" } });
   fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
   expect(getSettings().pollSec).toBe(7);
@@ -134,4 +135,18 @@ it("is a native dialog that contains scroll via CSS, not a body lock", () => {
   expect(document.body.style.overflow).toBe("");
   fireEvent.click(within(d).getByRole("button", { name: "Close" }));
   expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("About opens the privacy policy and licenses in a floating panel", () => {
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "About" }));
+  fireEvent.click(within(d).getByRole("button", { name: "View privacy policy" }));
+  const p = within(d).getByRole("group", { name: "Privacy policy" });
+  expect(p.textContent).toMatch(/ever leaves your machine/i);
+  fireEvent.click(within(p).getByRole("button", { name: "Close" }));
+  expect(within(d).queryByRole("group", { name: "Privacy policy" })).toBeNull();
+  fireEvent.click(within(d).getByRole("button", { name: "View open source licenses" }));
+  const l = within(d).getByRole("group", { name: "Open source licenses" });
+  expect(within(l).getByText("react")).toBeTruthy();
+  expect(within(l).getByText("rdkafka")).toBeTruthy();
 });
