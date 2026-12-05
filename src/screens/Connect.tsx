@@ -56,18 +56,18 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
   }
 
   return (
-    <form className="card form grid gap-[14px]" onSubmit={save}>
+    <form className="card form grid gap-[14px] px-[16px] py-[14px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)]" onSubmit={save}>
       <h3>{editing ? "Edit cluster" : "Add cluster"}</h3>
       <label className="block [font:var(--label-font)] text-muted">
         Name
-        <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="prod-eu-1" autoFocus />
+        <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="prod-eu-1" autoFocus />
       </label>
       <div className="f" role="group" aria-labelledby="brokers-label">
         <span id="brokers-label" className="brokers-label block [font:var(--label-font)] text-muted">Bootstrap servers</span>
         {d.brokers.map((b, i) => (
-          <div className="row broker flex items-center gap-[8px]" key={i}>
+          <div className="row broker flex items-center gap-[8px] !mb-[6px]" key={i}>
             <input
-              className="field mono block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1"
+              className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] mono block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1"
               aria-label={`Broker ${i + 1}`}
               value={b}
               onChange={(e) => setBroker(i, e.target.value)}
@@ -75,20 +75,20 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
               placeholder="broker:9092"
             />
             {d.brokers.length > 1 && (
-              <button className="btn" type="button" aria-label={`Remove broker ${i + 1}`} onClick={() => set("brokers", d.brokers.filter((_, j) => j !== i))}>
+              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" type="button" aria-label={`Remove broker ${i + 1}`} onClick={() => set("brokers", d.brokers.filter((_, j) => j !== i))}>
                 ×
               </button>
             )}
           </div>
         ))}
         {serversBad && <small className="bad">Use host:port, one per row.</small>}
-        <button className="btn" type="button" onClick={() => set("brokers", [...d.brokers, ""])}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mt-[4px]" type="button" onClick={() => set("brokers", [...d.brokers, ""])}>
           + Add broker
         </button>
       </div>
       <label className="block [font:var(--label-font)] text-muted">
         Security
-        <select className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.security} onChange={(e) => set("security", e.target.value as Security)}>
+        <select className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.security} onChange={(e) => set("security", e.target.value as Security)}>
           {Object.entries(SECURITY_LABEL).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
@@ -100,7 +100,7 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
         <>
           <label className="block [font:var(--label-font)] text-muted">
             Mechanism
-            <select className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.mechanism} onChange={(e) => set("mechanism", e.target.value as Mechanism)}>
+            <select className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.mechanism} onChange={(e) => set("mechanism", e.target.value as Mechanism)}>
               {Object.entries(MECHANISM_LABEL).map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -110,27 +110,27 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
           </label>
           <label className="block [font:var(--label-font)] text-muted">
             Username
-            <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
+            <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
           </label>
           <div className="f">
             <label className="block [font:var(--label-font)] text-muted">
               Password
-              <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
+              <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-[14px] block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
             </label>
             <small>{editing ? "Leave blank to keep the saved password." : "Stored in the OS keychain, never in a file."}</small>
           </div>
         </>
       )}
       {error && (
-        <p className="error" role="alert">
+        <p className="error text-bad text-[13px] [overflow-wrap:anywhere]" role="alert">
           {error}
         </p>
       )}
       <div className="row flex items-center gap-[8px]">
-        <button className="btn primary" type="submit" disabled={!valid || saving}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--text)] bg-text text-bg" type="submit" disabled={!valid || saving}>
           Save
         </button>
-        <button className="btn" type="button" onClick={onCancel}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" type="button" onClick={onCancel}>
           Cancel
         </button>
       </div>
@@ -171,40 +171,40 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
   }
 
   const busy = connecting !== null;
-  const errorFor = (id: string) => error?.id === id && <p className="error col-span-full" role="alert">{error.text}</p>;
+  const errorFor = (id: string) => error?.id === id && <p className="error col-span-full text-bad text-[13px] [overflow-wrap:anywhere]" role="alert">{error.text}</p>;
 
   return (
-    <main className="connect grid gap-[18px] w-[min(640px,100%)] p-[56px_28px_40px]">
+    <main className="connect grid gap-[18px] w-[min(640px,100%)] p-[56px_28px_40px] ![margin:0_auto]">
       <header className="hero">
         <div className="hero-top">
           <h1>Connect to a cluster</h1>
           <SettingsButton />
         </div>
-        <p className="text-muted">Read-only: this app never produces, commits offsets or changes topics.</p>
+        <p className="text-muted !mt-[6px]">Read-only: this app never produces, commits offsets or changes topics.</p>
       </header>
 
       <section className="clusters grid gap-[10px]" aria-label="Saved clusters">
-        {clusters.length === 0 && <p className="empty">No saved clusters yet.</p>}
+        {clusters.length === 0 && <p className="empty text-muted">No saved clusters yet.</p>}
         {clusters.map((c) => (
-          <div className="card cluster grid grid-cols-[1fr_auto] items-center gap-[10px_12px]" key={c.id}>
+          <div className="card cluster grid grid-cols-[1fr_auto] items-center gap-[10px_12px] px-[16px] py-[14px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)]" key={c.id}>
             <div className="info grid gap-[3px] min-w-0">
               <h3>{c.name}</h3>
               <span className="mono servers font-mono tabular-nums text-muted text-[12.5px] overflow-hidden text-ellipsis whitespace-nowrap">{c.bootstrapServers}</span>
             </div>
-            <span className="state">{SECURITY_LABEL[c.security]}</span>
-            <div className="row flex items-center gap-[8px] col-span-full">
-              <button className="btn primary" aria-label={`Connect ${c.name}`} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
+            <span className="state text-[11px] px-[9px] py-[2px] rounded-[99px] font-semibold whitespace-nowrap bg-chip-off text-muted">{SECURITY_LABEL[c.security]}</span>
+            <div className="row flex items-center gap-[8px] col-span-full !mt-[2px]">
+              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--text)] bg-text text-bg" aria-label={`Connect ${c.name}`} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
                 {connecting === c.id ? "Connecting…" : "Connect"}
               </button>
-              <button className="btn" aria-label={`Edit ${c.name}`} disabled={busy} onClick={() => setForm({ ...blank, ...c, brokers: c.bootstrapServers.split(",").map((x) => x.trim()), mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
+              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label={`Edit ${c.name}`} disabled={busy} onClick={() => setForm({ ...blank, ...c, brokers: c.bootstrapServers.split(",").map((x) => x.trim()), mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
                 Edit
               </button>
               {confirming === c.id ? (
-                <button className="btn danger" aria-label={`Confirm delete ${c.name}`} onClick={() => remove(c.id)} onBlur={() => setConfirming(null)} autoFocus>
+                <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" aria-label={`Confirm delete ${c.name}`} onClick={() => remove(c.id)} onBlur={() => setConfirming(null)} autoFocus>
                   Confirm delete
                 </button>
               ) : (
-                <button className="btn" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => setConfirming(c.id)}>
+                <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label={`Delete ${c.name}`} disabled={busy} onClick={() => setConfirming(c.id)}>
                   Delete
                 </button>
               )}
@@ -226,18 +226,18 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
         />
       ) : (
         <div className="row flex items-center gap-[8px]">
-          <button className="btn" onClick={() => setForm(blank)}>
+          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setForm(blank)}>
             Add cluster
           </button>
         </div>
       )}
 
-      <footer className="demo grid grid-cols-[1fr_auto] items-center gap-[8px_16px] pt-[18px] [border-top:var(--bar-border)] text-muted">
+      <footer className="demo grid grid-cols-[1fr_auto] items-center gap-[8px_16px] pt-[18px] [border-top:var(--bar-border)] text-muted !mt-[8px]">
         <div>
           <b className="text-text font-semibold">No cluster at hand?</b>
           <span> Explore the app with generated data.</span>
         </div>
-        <button className="btn" disabled={busy} onClick={() => open("demo", api.connectDemo)}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={busy} onClick={() => open("demo", api.connectDemo)}>
           {connecting === "demo" ? "Opening…" : "Open demo cluster"}
         </button>
         {errorFor("demo")}

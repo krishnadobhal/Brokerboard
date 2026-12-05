@@ -17,7 +17,7 @@ type Hover = { kind: "topic" | "group"; id: string } | null;
 
 const ANIM_MS = 220; // keep in sync with .extra in base.css
 const PREVIEW = 5; // partitions shown per topic until "Show all"
-const CARD = "[transition:opacity_0.2s,border-color_0.2s]";
+const CARD = "[transition:opacity_0.2s,border-color_0.2s] px-[16px] py-[14px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] hover:[border-color:var(--card-hover)]";
 const EDGE = "fill-none [stroke:var(--c)] [stroke-linecap:round] [transition:stroke-opacity_0.2s]";
 const LEVEL_TEXT = { ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 
@@ -138,14 +138,14 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
 
   return (
     <>
-      <header className="top">
-        <div className="brand">
+      <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
+        <div className="brand flex items-center gap-[10px] [font:var(--brand-font)] [letter-spacing:var(--brand-track)] [&_svg]:w-[22px] [&_svg]:h-[22px]">
           <Mark />
           Kafka Visualizer
         </div>
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <input
-          className="search"
+          className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2"
           type="search"
           spellCheck={false}
           placeholder="Search topics and groups"
@@ -158,17 +158,17 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           Hide internal topics
         </label>
         {pollSec ? (
-          <span className="pill live">
-            <i />
+          <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px] !ml-auto">
+            <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
             Live · every {pollSec}s
           </span>
         ) : (
-          <button className="btn" onClick={() => setTick((n) => n + 1)}>
+          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setTick((n) => n + 1)}>
             Refresh
           </button>
         )}
         <SettingsButton />
-        <button className="btn" onClick={onDisconnect}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onDisconnect}>
           Disconnect
         </button>
       </header>
@@ -184,7 +184,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
       </div>
       <main className="stage relative min-h-[620px] grid grid-cols-[380px_1fr_340px] pt-[14px] px-[28px] pb-[20px] items-center" ref={stage}>
         <section className="col flex flex-col gap-[18px] relative z-[1]">
-          {!snap && !error && [0, 1, 2, 3].map((i) => <span key={i} className="sk" style={{ height: 96, borderRadius: "var(--radius)" }} />)}
+          {!snap && !error && [0, 1, 2, 3].map((i) => <span key={i} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 96, borderRadius: "var(--radius)" }} />)}
           {view?.topics.map((t) => {
             const max = Math.max(...t.partitions.map((p) => p.high));
             const open = expanded.has(t.name);
@@ -206,7 +206,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
                     <b className="text-text text-[14px] font-normal">{fmtRate(t.rate)}</b> msg/s
                   </span>
                 </header>
-                <ul className="parts list-none p-0 grid gap-[7px]">
+                <ul className="parts list-none p-0 grid gap-[7px] !mt-[10px]">
                   {t.partitions.slice(0, PREVIEW).map(row)}
                 </ul>
                 {mounted && (
@@ -215,7 +215,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
                   </div>
                 )}
                 {t.partitions.length > PREVIEW && (
-                  <button className="more" onClick={() => toggle(t.name)}>
+                  <button className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-[12px] leading-[normal] cursor-pointer [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-[-2px]" onClick={() => toggle(t.name)}>
                     {open ? "Show fewer" : `Show all ${t.partitions.length} partitions`}
                   </button>
                 )}
@@ -229,7 +229,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           ))}
         </svg>
         <section className="col groups flex flex-col gap-[18px] relative z-[1] col-start-3">
-          {!snap && !error && [0, 1, 2].map((i) => <span key={i} className="sk" style={{ height: 120, borderRadius: "var(--radius)" }} />)}
+          {!snap && !error && [0, 1, 2].map((i) => <span key={i} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 120, borderRadius: "var(--radius)" }} />)}
           {view?.groups.map((g) => {
             const total = Object.values(g.lag).reduce((a, b) => a + b, 0);
             const totalLevel = level(total, lagT);
@@ -237,12 +237,12 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
               <article key={g.id} className={cardClass("group", g.id)} {...hoverProps("group", g.id)}>
                 <header className="flex items-baseline justify-between gap-[10px]">
                   <h3>{g.id}</h3>
-                  <span className={`state ${g.state}`}>{g.state}</span>
+                  <span className={`state ${g.state} text-[11px] px-[9px] py-[2px] rounded-[99px] font-semibold whitespace-nowrap ${g.state === "Empty" ? "bg-chip-off text-muted" : "bg-chip text-chip-text"}`}>{g.state}</span>
                 </header>
-                <p className="meta text-muted text-[12.5px]">
+                <p className="meta text-muted text-[12.5px] !mt-[3px]">
                   {g.members} member{g.members === 1 ? "" : "s"} · <b className={`${totalLevel} ${LEVEL_TEXT[totalLevel]} font-mono tabular-nums`}>{fmt(total)}</b> behind
                 </p>
-                <ul className="lags list-none p-0 grid gap-[5px] text-[13px]">
+                <ul className="lags list-none p-0 grid gap-[5px] text-[13px] !mt-[10px]">
                   {Object.entries(g.lag).map(([topic, lag]) => (
                     <li key={topic} className={`${level(lag, lagT)} grid grid-cols-[10px_1fr_auto] gap-[9px] items-center`}>
                       <span className="dot w-[8px] h-[8px] rounded-[50%] [background:var(--c)]" />
@@ -256,15 +256,15 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           })}
         </section>
       </main>
-      {!snap && !error && <p className="sr-only" role="status">Loading cluster…</p>}
-      {snap && !snap.topics.length && <p className="empty loading px-[28px]">No topics in this cluster</p>}
+      {!snap && !error && <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">Loading cluster…</p>}
+      {snap && !snap.topics.length && <p className="empty loading px-[28px] text-muted">No topics in this cluster</p>}
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
-        <p className="empty loading px-[28px]">No topics or groups match</p>
+        <p className="empty loading px-[28px] text-muted">No topics or groups match</p>
       )}
       <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-[12.5px]">
         <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />caught up</span>
         <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />behind</span>
-        <span className="bad inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />backed up</span>
+        <span className="bad inline-flex items-center gap-[8px] !text-muted"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />backed up</span>
         <span className="inline-flex items-center gap-[8px]">line thickness = write rate · click a partition to read its messages</span>
       </footer>
     </>

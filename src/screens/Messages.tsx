@@ -145,20 +145,20 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
 
   return (
     <>
-      <header className="top">
-        <div className="brand">
+      <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
+        <div className="brand flex items-center gap-[10px] [font:var(--brand-font)] [letter-spacing:var(--brand-track)] [&_svg]:w-[22px] [&_svg]:h-[22px]">
           <Mark />
           Kafka Visualizer
         </div>
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
-        <span className="pill live">
-          <i />
+        <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px] !ml-auto">
+          <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
           Live · every {st.pollSec || "–"}s
         </span>
         <SettingsButton />
       </header>
       <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-[13px]" aria-label="Breadcrumb">
-        <button className="btn !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
           ← Back
         </button>
         <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
@@ -212,10 +212,10 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           onMouseLeave={() => (hover.current = false)}
         >
           <form className="tools flex items-center gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
-            <input className="search flex-1 !w-auto min-w-0" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <input className="search flex-none !w-[140px] !font-mono" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
-            <button type="button" className="btn" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
+            <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
               Export {st.exportFormat.toUpperCase()}
             </button>
             <label className="tail inline-flex items-center gap-[8px] text-[13px] text-text whitespace-nowrap cursor-pointer">
@@ -225,7 +225,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             </label>
           </form>
           {error && (
-            <p className="error pad px-[16px] py-[12px]" role="alert">
+            <p className="error pad px-[16px] py-[12px] text-bad text-[13px] [overflow-wrap:anywhere]" role="alert">
               {error}
             </p>
           )}
@@ -258,19 +258,19 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 ),
               )}
             </ul>
-            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px]">No messages at or after this offset.</p>}
+            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px] text-muted">No messages at or after this offset.</p>}
             {rows.length === 0 && !error && !known && (
               <div aria-busy="true">
-                <p className="sr-only" role="status">Loading…</p>
+                <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">Loading…</p>
                 {Array.from({ length: 12 }, (_, i) => (
                   <div key={i} className={MSG_OFF} style={{ cursor: "default" }}>
-                    {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
+                    {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
                   </div>
                 ))}
               </div>
             )}
           </div>
-          <div className="more !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-[13px] ![border-top:var(--bar-border)]">
+          <div className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-[12px] leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-[13px] ![border-top:var(--bar-border)]">
             <span>
               Showing {fmt(shown.filter((r) => r.type === "message").length)} of {fmt(part ? part.high - part.low : rows.length)}
               {filter.trim() ? " (filtered)" : ""}
@@ -282,7 +282,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           </div>
         </section>
         <aside className="insp sticky top-[16px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label="Message detail" aria-live="polite">
-          {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty">Select a message to inspect it.</p>}
+          {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">Select a message to inspect it.</p>}
         </aside>
       </main>
     </>
@@ -352,7 +352,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
             ))}
           </dl>
         ) : (
-          <p className="empty">none</p>
+          <p className="empty text-muted">none</p>
         )}
       </div>
       <div>

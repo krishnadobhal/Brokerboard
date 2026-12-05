@@ -20,7 +20,7 @@ export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn" aria-label="Settings" onClick={() => setOpen(true)}>
+      <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label="Settings" onClick={() => setOpen(true)}>
         Settings
       </button>
       {open && <Modal onClose={() => setOpen(false)} />}
@@ -85,10 +85,10 @@ function Modal({ onClose }: { onClose: () => void }) {
           </div>
           {group !== "Appearance" && (
           <div className="s-foot flex justify-end gap-[10px] p-[12px_24px] [border-top:var(--bar-border)]">
-            <button className="btn" onClick={onClose}>
+            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onClose}>
               Cancel
             </button>
-            <button className="btn s-save" onClick={save}>
+            <button className="btn s-save px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={save}>
               Save changes
             </button>
           </div>
@@ -289,7 +289,7 @@ function Editor({ base, onAdd }: { base: Theme; onAdd: (t: Theme) => void }) {
           <input type="color" aria-label={`${NAMES[k]} (${mode})`} className="w-full h-[30px] p-0 [border:var(--pill-border)] rounded-[6px] [background:none]" value={pal[mode][k]} onChange={(e) => setPal({ ...pal, [mode]: { ...pal[mode], [k]: e.target.value } })} />
         </label>
       ))}
-      <button className="btn primary wide [grid-column:span_2]" disabled={!name.trim()} onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim(), ...pal })}>
+      <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--text)] bg-text text-bg wide [grid-column:span_2]" disabled={!name.trim()} onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim(), ...pal })}>
         Add theme
       </button>
     </div>
@@ -385,15 +385,15 @@ function ConnectionGroup({ d, set }: P) {
       <Row label="Saved passwords" hint="Removes every password from the OS keychain. Clusters stay.">
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">
-            <button className="btn danger" onClick={() => (setAsk(false), clear())}>
+            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => (setAsk(false), clear())}>
               Confirm clear
             </button>
-            <button className="btn" onClick={() => setAsk(false)}>
+            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setAsk(false)}>
               Keep
             </button>
           </span>
         ) : (
-          <button className="btn danger" onClick={() => setAsk(true)}>
+          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => setAsk(true)}>
             Clear saved passwords
           </button>
         )}
@@ -413,15 +413,15 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
       <Row label="Reset all settings" hint="Back to defaults. Saved clusters are kept.">
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">
-            <button className="btn danger" onClick={onReset}>
+            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={onReset}>
               Confirm reset
             </button>
-            <button className="btn" onClick={() => setAsk(false)}>
+            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setAsk(false)}>
               Keep
             </button>
           </span>
         ) : (
-          <button className="btn danger" onClick={() => setAsk(true)}>
+          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => setAsk(true)}>
             Reset all settings
           </button>
         )}
@@ -454,7 +454,7 @@ function About({ d }: { d: Settings }) {
         </Row>
       )}
       <Row label="Diagnostics" hint="Version, OS and settings. No passwords.">
-        <button className="btn" onClick={copy}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={copy}>
           Copy diagnostics
         </button>
         {copied && <p className="s-hint text-muted text-[12.5px]" role="status">Copied.</p>}
