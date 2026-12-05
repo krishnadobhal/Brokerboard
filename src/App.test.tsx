@@ -39,7 +39,7 @@ it("opens on the connect screen, the demo button leads to the flow screen, a par
 
   expect(await screen.findByText("demo")).toBeInTheDocument();
   expect(screen.getByText(/3 brokers/)).toBeInTheDocument();
-  await waitFor(() => expect(screen.getByText("billing")).toBeInTheDocument());
+  await waitFor(() => expect(screen.getAllByText("billing").length).toBeGreaterThan(0));
   expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: true });
 
   await user.click(screen.getByText("P0"));

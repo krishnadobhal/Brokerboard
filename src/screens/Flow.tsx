@@ -6,6 +6,7 @@ import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../flow";
 import { t, useLocale } from "../i18n";
+import LagPanel from "../LagPanel";
 
 interface Props {
   info: ClusterInfo;
@@ -259,6 +260,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
         <p className="empty loading px-[28px] text-muted">{t("flow.noMatch")}</p>
       )}
+      {snap && <LagPanel snap={snap} />}
       <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-sm">
         <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.caughtUp")}</span>
         <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.behind")}</span>
