@@ -159,3 +159,37 @@ it("labels broker-down errors as Connection lost", async () => {
   await tick(2000);
   expect(screen.getByRole("alert")).toHaveTextContent(/Connection lost/);
 });
+
+const wide: Snapshot = {
+  ...snap,
+  topics: [{ name: "clicks", internal: false, rate: 1, partitions: Array.from({ length: 8 }, (_, id) => ({ id, low: 0, high: 100 + id, leader: 1, rate: 0 })) }, snap.topics[1]],
+};
+const rows = (c: HTMLElement, topic: string) => c.querySelectorAll(`.topic[data-id="${topic}"] .parts li`).length;
+
+it("shows only the first 5 partitions of a wide topic, with a button to show all and back", async () => {
+  mock.mockResolvedValue(wide);
+  const onOpen = vi.fn();
+  const { container } = setup(onOpen);
+  await tick(0);
+  expect(rows(container, "clicks")).toBe(5);
+  expect(rows(container, "payments")).toBe(1);
+  expect(screen.queryByRole("button", { name: /show all/i, hidden: false })).toBe(screen.getByRole("button", { name: "Show all 8 partitions" })); // only the wide topic gets one
+  fireEvent.click(screen.getByRole("button", { name: "Show all 8 partitions" }));
+  expect(rows(container, "clicks")).toBe(8);
+  expect(container.querySelector(".extra")).not.toHaveClass("closing");
+  expect(onOpen).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Show fewer" }));
+  expect(rows(container, "clicks")).toBe(8); // still there while it animates closed
+  expect(container.querySelector(".extra")).toHaveClass("closing");
+  await tick(400);
+  expect(rows(container, "clicks")).toBe(5);
+});
+
+it("keeps a topic expanded across polls", async () => {
+  mock.mockResolvedValue(wide);
+  const { container } = setup();
+  await tick(0);
+  fireEvent.click(screen.getByRole("button", { name: "Show all 8 partitions" }));
+  await tick(2100);
+  expect(rows(container, "clicks")).toBe(8);
+});

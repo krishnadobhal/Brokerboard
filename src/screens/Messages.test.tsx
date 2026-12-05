@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
 import Messages from "./Messages";
+import css from "../styles/messages.css?raw";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -84,6 +85,18 @@ it("go to offset loads a page starting there", async () => {
   expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 500, limit: 200 });
 });
 
+// Enter only submits a form with 2+ text inputs when it has a submit button (HTML implicit submission); jsdom can't press Enter, so assert the button.
+it("the tools form has a submit button so Enter in the offset box works", async () => {
+  await setup();
+  expect(screen.getByLabelText("Go to offset").closest("form")!.querySelector("button[type=submit]")).not.toBeNull();
+});
+
+// jsdom has no layout, so assert the CSS rule: without a shrinkable column, a long unbroken value stretches .insp and the whole pane scrolls sideways instead of the <pre>.
+it("the detail pane gives its single column minmax(0, 1fr) so only the value <pre> scrolls sideways", () => {
+  expect(/\.insp \{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css)).toBe(true);
+  expect(/\.insp pre \{[^}]*overflow:\s*auto/.test(css)).toBe(true);
+});
+
 it("renders one dot per group that has an entry (filled = consumed) and a divider per group", async () => {
   const { container } = await setup();
   const first = container.querySelector(".msg")!; // offset 995: consumed by billing (998), pending for shipping (null)
@@ -140,6 +153,13 @@ it("live tail fetches after the last loaded offset once a second, appends, and p
 
   const table = screen.getByRole("region", { name: "Messages" });
   fireEvent.mouseEnter(table);
+  // pinned to the bottom: hovering must not stop the tail
+  await tick(1000);
+  expect(reads().at(-1)!.from).toBe(1002);
+  // scrolled away from the bottom: hovering pauses it so rows don't move under the cursor
+  const rows = table.querySelector(".rows") as HTMLElement;
+  Object.defineProperty(rows, "scrollHeight", { configurable: true, value: 5000 });
+  fireEvent.scroll(rows);
   const n = reads().length;
   await tick(3000);
   expect(reads()).toHaveLength(n);
@@ -149,12 +169,21 @@ it("live tail fetches after the last loaded offset once a second, appends, and p
   expect(reads().at(-1)!.from).toBe(1002);
 });
 
+it("live tail jumps to the latest page when the partition is far ahead of what is shown", async () => {
+  const far = { ...snap, topics: [{ ...snap.topics[0], partitions: [{ ...snap.topics[0].partitions[0], high: 5000 }, ...snap.topics[0].partitions.slice(1)] }] };
+  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={far} onBack={() => {}} onPartition={() => {}} />);
+  fireEvent.click(screen.getByLabelText("Live tail")); // rows end at 999, high is 5000: 50 per tick would never catch up
+  await tick(1000);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 4800, limit: 200 });
+});
+
 it("keeps only 1000 rows while tailing", async () => {
   mock.mockImplementation(async (_c, a) => {
     const from = (a as { from: number }).from;
     return page(...Array.from({ length: 50 }, (_, i) => msg(from + i)));
   });
-  const { container } = await setup();
+  const behind = { ...snap, topics: [{ ...snap.topics[0], partitions: [{ ...snap.topics[0].partitions[0], high: 1 }] }] }; // the partition end never runs ahead, so no jump to the latest page
+  const { container } = await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={behind} onBack={() => {}} onPartition={() => {}} />);
   fireEvent.click(screen.getByLabelText("Live tail"));
   for (let i = 0; i < 25; i++) await tick(1000); // 25 ticks x 50 rows on top of the first page
   expect(container.querySelectorAll(".msg").length).toBeLessThanOrEqual(1000);

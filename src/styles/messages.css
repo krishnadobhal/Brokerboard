@@ -295,6 +295,7 @@
   box-shadow: var(--shadow);
   padding: 16px 18px;
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets a long value shrink to the pane so only the <pre> scrolls sideways */
   gap: 14px;
   max-height: calc(100vh - 250px);
   overflow: auto;

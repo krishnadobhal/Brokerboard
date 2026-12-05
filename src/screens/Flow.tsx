@@ -13,12 +13,16 @@ interface Props {
 type Hover = { kind: "topic" | "group"; id: string } | null;
 
 const POLL_MS = 2000;
+const ANIM_MS = 220; // keep in sync with .extra in base.css
+const PREVIEW = 5; // partitions shown per topic until "Show all"
 
 export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }: Props) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const [hideInternal, setHideInternal] = useState(true);
   const [query, setQuery] = useState("");
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [closing, setClosing] = useState<Set<string>>(new Set()); // collapsed but still mounted while the close animation runs
   const [hover, setHover] = useState<Hover>(null);
   const [geo, setGeo] = useState<{ w: number; h: number; d: Record<string, string> }>({ w: 0, h: 0, d: {} });
   const stage = useRef<HTMLElement>(null);
@@ -71,7 +75,33 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
   const measureRef = useRef(measure);
   measureRef.current = measure;
 
-  useLayoutEffect(measure, [snap, query]);
+  useLayoutEffect(measure, [snap, query, expanded, closing]);
+  // Card height changes while the rows animate, so keep the curves glued to the cards for the duration.
+  useEffect(() => {
+    let id = 0;
+    const end = performance.now() + ANIM_MS + 50;
+    const frame = () => {
+      measureRef.current();
+      if (performance.now() < end) id = requestAnimationFrame(frame);
+    };
+    id = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(id);
+  }, [expanded]);
+  const toggle = (name: string) => {
+    const flip = (cur: Set<string>, on: boolean) => {
+      const n = new Set(cur);
+      on ? n.add(name) : n.delete(name);
+      return n;
+    };
+    if (expanded.has(name)) {
+      setExpanded((c) => flip(c, false));
+      setClosing((c) => flip(c, true));
+      setTimeout(() => setClosing((c) => flip(c, false)), ANIM_MS);
+    } else {
+      setClosing((c) => flip(c, false));
+      setExpanded((c) => flip(c, true));
+    }
+  };
   useEffect(() => {
     const el = stage.current;
     const run = () => measureRef.current();
@@ -141,6 +171,17 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
         <section className="col">
           {view?.topics.map((t) => {
             const max = Math.max(...t.partitions.map((p) => p.high));
+            const open = expanded.has(t.name);
+            const mounted = open || closing.has(t.name);
+            const row = (p: (typeof t.partitions)[number]) => (
+              <li key={p.id} onClick={() => onOpenPartition(t.name, p.id)}>
+                <span className="pid">P{p.id}</span>
+                <span className="bar">
+                  <i style={{ width: `${barPct(p.high, max)}%` }} />
+                </span>
+                <span className="off">{fmt(p.high)}</span>
+              </li>
+            );
             return (
               <article key={t.name} className={cardClass("topic", t.name)} {...hoverProps("topic", t.name)}>
                 <header>
@@ -150,16 +191,18 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
                   </span>
                 </header>
                 <ul className="parts">
-                  {t.partitions.map((p) => (
-                    <li key={p.id} onClick={() => onOpenPartition(t.name, p.id)}>
-                      <span className="pid">P{p.id}</span>
-                      <span className="bar">
-                        <i style={{ width: `${barPct(p.high, max)}%` }} />
-                      </span>
-                      <span className="off">{fmt(p.high)}</span>
-                    </li>
-                  ))}
+                  {t.partitions.slice(0, PREVIEW).map(row)}
                 </ul>
+                {mounted && (
+                  <div className={`extra${open ? "" : " closing"}`}>
+                    <ul className="parts">{t.partitions.slice(PREVIEW).map(row)}</ul>
+                  </div>
+                )}
+                {t.partitions.length > PREVIEW && (
+                  <button className="more" onClick={() => toggle(t.name)}>
+                    {open ? "Show fewer" : `Show all ${t.partitions.length} partitions`}
+                  </button>
+                )}
               </article>
             );
           })}

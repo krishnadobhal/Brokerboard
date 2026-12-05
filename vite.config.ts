@@ -5,5 +5,5 @@ export default defineConfig({
   plugins: [react()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  test: { environment: "jsdom", setupFiles: ["./src/test-setup.ts"] },
+  test: { css: true, environment: "jsdom", setupFiles: ["./src/test-setup.ts"] },
 });

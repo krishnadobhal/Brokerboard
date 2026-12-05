@@ -1,7 +1,7 @@
 //! Wire types (camelCase JSON) and the pure lag / rate / decode math shared by every reader.
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 // ---- raw data, as read from a cluster ----
 
@@ -154,17 +154,26 @@ pub struct MessagePage {
 
 // ---- pure math ----
 
-fn partition_rate(prev: Option<&RawSnapshot>, cur: &RawSnapshot, topic: &str, p: &RawPartition) -> f64 {
-    let Some(prev) = prev else { return 0.0 };
+type Index<'a> = HashMap<(&'a str, i32), &'a RawPartition>;
+
+fn index(s: &RawSnapshot) -> Index<'_> {
+    s.topics.iter().flat_map(|t| t.partitions.iter().map(move |p| ((t.name.as_str(), p.id), p))).collect()
+}
+
+fn partition_rate(prev: Option<(&RawSnapshot, &Index)>, cur: &RawSnapshot, topic: &str, p: &RawPartition) -> f64 {
+    let Some((prev, before)) = prev else { return 0.0 };
     let secs = (cur.taken_at_ms - prev.taken_at_ms) as f64 / 1000.0;
-    let before = prev.topics.iter().find(|t| t.name == topic).and_then(|t| t.partitions.iter().find(|x| x.id == p.id));
-    match before {
+    match before.get(&(topic, p.id)) {
         Some(b) if secs > 0.0 => (p.high - b.high).max(0) as f64 / secs,
         _ => 0.0,
     }
 }
 
 pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot {
+    // lookups by (topic, partition) must stay O(1): clusters can have thousands of partitions
+    let prev_idx = prev.map(index);
+    let prev = prev.zip(prev_idx.as_ref());
+    let now = index(cur);
     let topics = cur
         .topics
         .iter()
@@ -185,7 +194,7 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
             let mut lag = BTreeMap::new();
             let mut partitions = Vec::new();
             for c in &g.committed {
-                let Some(p) = cur.topics.iter().find(|t| t.name == c.topic).and_then(|t| t.partitions.iter().find(|p| p.id == c.partition)) else {
+                let Some(p) = now.get(&(c.topic.as_str(), c.partition)) else {
                     continue;
                 };
                 let l = (p.high - c.offset.unwrap_or(p.low)).max(0);

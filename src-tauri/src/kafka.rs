@@ -81,13 +81,13 @@ impl RdkafkaReader {
     }
 
     /// A consumer that never commits or stores offsets. `group` is only set to *query* that
-    /// group's committed offsets; nothing ever subscribes or assigns on such a consumer.
+    /// group's committed offsets; nothing ever subscribes on a consumer, and only the group-less
+    /// reader (placeholder group id) assigns.
     fn consumer(&self, group: Option<&str>) -> Result<BaseConsumer> {
         let mut c = client_config(&self.cfg);
         c.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false");
-        if let Some(g) = group {
-            c.set("group.id", g);
-        }
+        // librdkafka refuses `assign` ("Unknown group") without a group.id; we only assign, so it never joins or commits.
+        c.set("group.id", group.unwrap_or("kafka-visualizer-reader"));
         Ok(c.create()?)
     }
 

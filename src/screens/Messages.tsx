@@ -78,12 +78,19 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   useEffect(() => {
     if (!tail) return;
     const timer = setInterval(() => {
-      if (hover.current || busy.current) return;
+      // Hover only pauses once you have scrolled away from the bottom; while pinned, new rows should keep arriving.
+      if ((hover.current && !stick.current) || busy.current) return;
+      const next = rowsRef.current.length ? lastEnd(rowsRef.current) + 1 : nextFrom.current;
+      const p = partRef.current;
+      // Further behind than a tick can read: jump to the latest page instead of replaying old rows at TAIL_CAP per second.
+      if (p && stick.current && p.high - next > TAIL_CAP) {
+        load(Math.max(p.low, p.high - PAGE), true);
+        return;
+      }
       const mine = seq.current;
-      const cur = rowsRef.current;
       busy.current = true;
       api
-        .readMessages(topic, partition, cur.length ? lastEnd(cur) + 1 : nextFrom.current, TAIL_CAP)
+        .readMessages(topic, partition, next, TAIL_CAP)
         .then(
           (p) => {
             if (mine !== seq.current) return;
@@ -187,6 +194,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           <form className="tools" onSubmit={submitGoto}>
             <input className="search" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <input className="search off-in" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+            <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
             <label className="tail">
               <input type="checkbox" className="sr" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw" />

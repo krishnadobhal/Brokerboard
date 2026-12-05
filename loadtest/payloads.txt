@@ -1,0 +1,5 @@
+{"orderId":"o-1001","total":12.5,"currency":"USD"}
+{"orderId":"o-1002","total":99,"items":[{"sku":"A1","qty":2},{"sku":"B7","qty":1}]}
+plain text message with no JSON
+{"user":"u-7","action":"click","path":"/home"}
+{"user":"u-9","action":"view","path":"/products/42","referrer":"https://example.com/a/very/long/url/that/keeps/going/and/going/and/going/and/going/and/going/to/test/horizontal/scrolling/of/the/value/box/in/the/detail/pane"}
