@@ -1,4 +1,7 @@
 import { Dropdown } from "../components/Dropdown";
+import { Modal } from "../components/Modal";
+import { Switch } from "../components/Switch";
+import { Button } from "../components/Button";
 import { Input } from "../components/Input";
 import { Search } from "../components/Search";
 import { t, useLocale } from "../lib/i18n";
@@ -38,10 +41,10 @@ export function SettingsButton() {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label={t("settings.title")} onClick={() => setOpen(true)}>
+      <Button aria-label={t("settings.title")} onClick={() => setOpen(true)}>
         {t("settings.title")}
-      </button>
-      {open && <Modal onClose={() => setOpen(false)} />}
+      </Button>
+      {open && <SettingsModal onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -50,7 +53,7 @@ const Query = createContext("");
 
 type Set = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
 
-function Modal({ onClose }: { onClose: () => void }) {
+function SettingsModal({ onClose }: { onClose: () => void }) {
   useLocale();
   const [draft, setDraft] = useState<Settings>(getSettings);
   const [group, setGroup] = useState<Group>("Appearance");
@@ -58,12 +61,6 @@ function Modal({ onClose }: { onClose: () => void }) {
   const q = query.trim().toLowerCase();
   const search = useRef<HTMLInputElement>(null);
   const set: Set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    if (d.showModal) d.showModal(); // native: inert page, focus trap, Esc, focus return
-    else d.setAttribute("open", ""); // jsdom
-  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== "/" || /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement).tagName)) return;
@@ -76,13 +73,7 @@ function Modal({ onClose }: { onClose: () => void }) {
   const save = () => (setSettings(draft), onClose());
 
   return (
-    <dialog
-      ref={ref}
-      className="s-modal m-auto inset-0 p-0 text-text overscroll-contain max-w-none max-h-none w-[min(1100px,calc(92vw/var(--zoom,1)))] h-[min(860px,calc(90vh/var(--zoom,1)))] rounded-[14px] overflow-hidden bg-bg [border:var(--card-border)] [box-shadow:var(--shadow)] open:flex backdrop:[background:color-mix(in_srgb,#000_45%,transparent)] backdrop:overflow-hidden backdrop:overscroll-contain"
-      aria-label={t("settings.title")}
-      onCancel={(e) => (e.preventDefault(), onClose())}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
+    <Modal label={t("settings.title")} onClose={onClose} className="w-[min(1100px,calc(92vw/var(--zoom,1)))] h-[min(860px,calc(90vh/var(--zoom,1)))] open:flex">
       <nav className="s-nav w-[220px] flex-none p-[16px_10px] flex flex-col gap-[2px] overflow-auto [@media(max-width:720px)]:w-[150px]" aria-label={t("settings.groupsAria")}>
         <div className="m-[4px_0_20px]">
           <Search ref={search} onChange={setQuery} placeholder={t("settings.search")} hint="/" debounce duration={150} />
@@ -126,16 +117,16 @@ function Modal({ onClose }: { onClose: () => void }) {
         </div>
         {(q || group !== "Appearance") && (
           <div className="s-foot flex justify-end gap-[10px] p-[12px_24px] [border-top:var(--bar-border)]">
-            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onClose}>
+            <Button onClick={onClose}>
               {t("settings.cancel")}
-            </button>
-            <button className="btn s-save px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={save}>
+            </Button>
+            <Button className="s-save" onClick={save}>
               {t("settings.saveChanges")}
-            </button>
+            </Button>
           </div>
         )}
       </div>
-    </dialog>
+    </Modal>
   );
 }
 
@@ -208,13 +199,6 @@ function Seg<T extends string | number>({ label, value, opts, onChange }: { labe
     </div>
   );
 }
-
-const Switch = ({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) =>
-  on ? (
-    <button role="switch" aria-checked={on} aria-label={label} className="s-sw on border-0 relative w-[38px] h-[22px] rounded-[99px] bg-accent [&.on]:[border-color:var(--accent)] cursor-pointer p-0 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:h-[16px] after:w-[16px] after:rounded-[50%] after:bg-panel after:[box-shadow:var(--knob-shadow)] after:[transition:left_0.15s] [&.on]:after:left-[19px]" onClick={() => onChange(!on)} />
-  ) : (
-    <button role="switch" aria-checked={on} aria-label={label} className="s-sw border-0 relative w-[38px] h-[22px] rounded-[99px] bg-track cursor-pointer p-0 after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:h-[16px] after:w-[16px] after:rounded-[50%] after:bg-panel after:[box-shadow:var(--knob-shadow)] after:[transition:left_0.15s]" onClick={() => onChange(!on)} />
-  );
 
 const Num = ({ label, value, onChange, unit }: { label: string; value: number; onChange: (v: number) => void; unit?: string }) => (
   <span>
@@ -374,8 +358,8 @@ function Editor({ base, onAdd, onCancel }: { base: Theme; onAdd: (t: Theme) => v
         ))}
       </div>
       <div className="flex justify-end gap-[10px] p-[12px_16px] [border-top:var(--bar-border)]">
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer" onClick={onCancel}>{t("settings.cancel")}</button>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer bg-accent text-on-accent border-0" onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim() || t("settings.myTheme"), light: pal.light, dark: pal.dark })}>{t("settings.createTheme")}</button>
+        <Button onClick={onCancel}>{t("settings.cancel")}</Button>
+        <Button className="bg-accent text-on-accent border-0" onClick={() => onAdd({ id: `custom-${Date.now().toString(36)}`, name: name.trim() || t("settings.myTheme"), light: pal.light, dark: pal.dark })}>{t("settings.createTheme")}</Button>
       </div>
     </div>
   );
@@ -514,17 +498,17 @@ function ConnectionGroup({ d, set }: P) {
       <Row label={t("settings.savedPasswords")} hint={t("settings.savedPasswordsHint")}>
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">
-            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => (setAsk(false), clear())}>
+            <Button variant="danger" onClick={() => (setAsk(false), clear())}>
               {t("settings.confirmClear")}
-            </button>
-            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setAsk(false)}>
+            </Button>
+            <Button onClick={() => setAsk(false)}>
               {t("settings.keep")}
-            </button>
+            </Button>
           </span>
         ) : (
-          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => setAsk(true)}>
+          <Button variant="danger" onClick={() => setAsk(true)}>
             {t("settings.clearPasswords")}
-          </button>
+          </Button>
         )}
         {note && <p className="s-hint text-muted text-sm" role="status">{note}</p>}
       </Row>
@@ -543,17 +527,17 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
       <Row label={t("settings.resetAll")} hint={t("settings.resetAllHint")}>
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">
-            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={onReset}>
+            <Button variant="danger" onClick={onReset}>
               {t("settings.confirmReset")}
-            </button>
-            <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setAsk(false)}>
+            </Button>
+            <Button onClick={() => setAsk(false)}>
               {t("settings.keep")}
-            </button>
+            </Button>
           </span>
         ) : (
-          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" onClick={() => setAsk(true)}>
+          <Button variant="danger" onClick={() => setAsk(true)}>
             {t("settings.resetAll")}
-          </button>
+          </Button>
         )}
       </Row>
     </>
@@ -586,16 +570,16 @@ function About({ d }: { d: Settings }) {
         </Row>
       )}
       <Row label={t("settings.about.diagnostics")} hint={t("settings.about.diagnosticsHint")}>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={copy}>
+        <Button onClick={copy}>
           {t("settings.about.copyDiagnostics")}
-        </button>
+        </Button>
         {copied && <p className="s-hint text-muted text-sm" role="status">{t("settings.about.copied")}</p>}
       </Row>
       <Row label={t("settings.about.privacyPolicy")} hint={t("settings.about.privacyPolicyHint")}>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] [border:var(--pill-border)] bg-panel text-text border-0" onClick={() => setPanel("policy")}>{t("settings.about.viewPrivacyPolicy")}</button>
+        <Button className="border-0" onClick={() => setPanel("policy")}>{t("settings.about.viewPrivacyPolicy")}</Button>
       </Row>
       <Row label={t("settings.about.licenses")} hint={t("settings.about.licensesHint")}>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] [border:var(--pill-border)] bg-panel text-text border-0" onClick={() => setPanel("licenses")}>{t("settings.about.viewLicenses")}</button>
+        <Button className="border-0" onClick={() => setPanel("licenses")}>{t("settings.about.viewLicenses")}</Button>
       </Row>
       {panel === "policy" && (
         <Panel title={t("settings.about.privacyPolicy")} onClose={() => setPanel(null)}>

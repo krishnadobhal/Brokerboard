@@ -1,4 +1,8 @@
 import { useEffect, useState } from "react";
+import { ErrorText } from "../components/ErrorText";
+import { FormField } from "../components/FormField";
+import { TextField } from "../components/TextField";
+import { Button } from "../components/Button";
 import * as api from "../lib/api";
 import { Dropdown } from "../components/Dropdown";
 import { getSettings } from "../lib/settings";
@@ -61,16 +65,15 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
   return (
     <form className="card form grid gap-[14px] px-[16px] py-[14px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)]" onSubmit={save}>
       <h3>{editing ? t("connect.titleEdit") : t("connect.titleAdd")}</h3>
-      <label className="block [font:var(--label-font)] text-muted">
-        {t("connect.name")}
-        <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-lg block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder={t("connect.placeholderName")} autoFocus />
-      </label>
+      <FormField label={t("connect.name")}>
+        <TextField pill value={d.name} onChange={(e) => set("name", e.target.value)} placeholder={t("connect.placeholderName")} autoFocus />
+      </FormField>
       <div className="f" role="group" aria-labelledby="brokers-label">
         <span id="brokers-label" className="brokers-label block [font:var(--label-font)] text-muted">{t("connect.bootstrapServers")}</span>
         {d.brokers.map((b, i) => (
           <div className="row broker flex items-center gap-[8px] !mb-[6px]" key={i}>
-            <input
-              className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-lg mono block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1"
+            <TextField pill mono className="flex-1"
+              
               aria-label={t("connect.brokerRow", { n: i + 1 })}
               value={b}
               onChange={(e) => setBroker(i, e.target.value)}
@@ -78,62 +81,58 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
               placeholder="broker:9092"
             />
             {d.brokers.length > 1 && (
-              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" type="button" aria-label={t("connect.removeBroker", { n: i + 1 })} onClick={() => set("brokers", d.brokers.filter((_, j) => j !== i))}>
+              <Button type="button" aria-label={t("connect.removeBroker", { n: i + 1 })} onClick={() => set("brokers", d.brokers.filter((_, j) => j !== i))}>
                 ×
-              </button>
+              </Button>
             )}
           </div>
         ))}
         {serversBad && <small className="bad">{t("connect.brokerHint")}</small>}
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mt-[4px]" type="button" onClick={() => set("brokers", [...d.brokers, ""])}>
+        <Button className="!mt-[4px]" type="button" onClick={() => set("brokers", [...d.brokers, ""])}>
           {t("connect.addBroker")}
-        </button>
+        </Button>
       </div>
-      <label className="block [font:var(--label-font)] text-muted">
-        {t("connect.security")}
+      <FormField label={t("connect.security")}>
         <Dropdown
           label={t("connect.security")} className="field !mt-[6px] w-full !rounded-pill !p-[7px_12px] !text-lg"
           value={d.security}
           options={Object.entries(SECURITY_LABEL).map(([value, label]) => ({ value, label }))}
           onChange={(v) => set("security", v as Security)}
         />
-      </label>
+      </FormField>
       {sasl && (
         <>
-          <label className="block [font:var(--label-font)] text-muted">
-            {t("connect.mechanism")}
+          <FormField label={t("connect.mechanism")}>
             <Dropdown
             label={t("connect.mechanism")}className="field !mt-[6px] w-full !rounded-pill !p-[7px_12px] !text-lg" 
             value={d.mechanism} 
             options={Object.entries(MECHANISM_LABEL).map(([value, label]) => ({ value, label }))} 
             onChange={(v) => set("mechanism", v as Mechanism)} 
             />
-          </label>
-          <label className="block [font:var(--label-font)] text-muted">
-            {t("connect.username")}
-            <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-lg block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
-          </label>
+          </FormField>
+          <FormField label={t("connect.username")}>
+            <TextField pill value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
+          </FormField>
           <div className="f">
-            <label className="block [font:var(--label-font)] text-muted">
-              {t("connect.password")}
-              <input className="field !mt-[6px] [font-family:inherit] [font-weight:inherit] [font-style:inherit] [line-height:inherit] text-lg block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
-            </label>
+            <FormField label={t("connect.password")}>
+              <TextField pill type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
+            </FormField>
             <small>{editing ? t("connect.passwordKeep") : t("connect.passwordStored")}</small>
           </div>
         </>
       )}
       {error && (
-        <p className="error text-bad text-base [overflow-wrap:anywhere]" role="alert">
+        <ErrorText>
           {error}
-        </p>
+        </ErrorText>
       )}
       <div className="row flex items-center gap-[8px]">
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--text)] bg-text text-bg" type="submit" disabled={!valid || saving}>
+        <Button variant="primary" type="submit" disabled={!valid || saving}>
           {t("connect.save")}
-        </button>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" type="button" onClick={onCancel}>
+        </Button>
+        <Button type="button" onClick={onCancel}>
           {t("connect.cancel")}
-        </button>
+        </Button>
       </div>
     </form>
   );
@@ -173,7 +172,7 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
   }
 
   const busy = connecting !== null;
-  const errorFor = (id: string) => error?.id === id && <p className="error col-span-full text-bad text-base [overflow-wrap:anywhere]" role="alert">{error.text}</p>;
+  const errorFor = (id: string) => error?.id === id && <ErrorText className="col-span-full">{error.text}</ErrorText>;
 
   return (
     <main className="connect grid gap-[18px] w-[min(640px,100%)] p-[56px_28px_40px] ![margin:0_auto]">
@@ -195,20 +194,20 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
             </div>
             <span className="state text-2xs px-[9px] py-[2px] rounded-[99px] font-semibold whitespace-nowrap bg-chip-off text-muted">{SECURITY_LABEL[c.security]}</span>
             <div className="row flex items-center gap-[8px] col-span-full !mt-[2px]">
-              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--text)] bg-text text-bg" aria-label={t("connect.connectNamed", { name: c.name })} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
+              <Button variant="primary" aria-label={t("connect.connectNamed", { name: c.name })} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
                 {connecting === c.id ? t("connect.connecting") : t("connect.connect")}
-              </button>
-              <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label={t("connect.editNamed", { name: c.name })} disabled={busy} onClick={() => setForm({ ...blank, ...c, brokers: c.bootstrapServers.split(",").map((x) => x.trim()), mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
+              </Button>
+              <Button aria-label={t("connect.editNamed", { name: c.name })} disabled={busy} onClick={() => setForm({ ...blank, ...c, brokers: c.bootstrapServers.split(",").map((x) => x.trim()), mechanism: c.mechanism ?? "plain", username: c.username ?? "" })}>
                 {t("connect.edit")}
-              </button>
+              </Button>
               {confirming === c.id ? (
-                <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:1px_solid_var(--bad)] bg-panel text-bad" aria-label={t("connect.confirmDeleteNamed", { name: c.name })} onClick={() => remove(c.id)} onBlur={() => setConfirming(null)} autoFocus>
+                <Button variant="danger" aria-label={t("connect.confirmDeleteNamed", { name: c.name })} onClick={() => remove(c.id)} onBlur={() => setConfirming(null)} autoFocus>
                   {t("connect.confirmDelete")}
-                </button>
+                </Button>
               ) : (
-                <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" aria-label={t("connect.deleteNamed", { name: c.name })} disabled={busy} onClick={() => setConfirming(c.id)}>
+                <Button aria-label={t("connect.deleteNamed", { name: c.name })} disabled={busy} onClick={() => setConfirming(c.id)}>
                   {t("connect.delete")}
-                </button>
+                </Button>
               )}
             </div>
             {errorFor(c.id)}
@@ -228,9 +227,9 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
         />
       ) : (
         <div className="row flex items-center gap-[8px]">
-          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setForm(blank)}>
+          <Button onClick={() => setForm(blank)}>
             {t("connect.addClusterButton")}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -239,9 +238,9 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
           <b className="text-text font-semibold">{t("connect.noCluster")}</b>
           <span>{t("connect.demoHint")}</span>
         </div>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={busy} onClick={() => open("demo", api.connectDemo)}>
+        <Button disabled={busy} onClick={() => open("demo", api.connectDemo)}>
           {connecting === "demo" ? t("connect.opening") : t("connect.openDemo")}
-        </button>
+        </Button>
         {errorFor("demo")}
       </footer>
     </main>

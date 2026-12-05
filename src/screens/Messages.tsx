@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Button } from "../components/Button";
 import * as api from "../lib/api";
 import type { ClusterInfo, MessageRow, Row, Snapshot } from "../lib/api";
 import { fmt, fmtRate } from "../utils/flow";
@@ -170,9 +171,9 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         <SettingsButton />
       </header>
       <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-base" aria-label={t("msg.breadcrumbAria")}>
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
+        <Button className="!mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
           {t("msg.back")}
-        </button>
+        </Button>
         <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
           {info.cluster}
         </button>
@@ -228,12 +229,12 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
             <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")}inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
-            <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
+            <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
               {t("msg.export", { format: st.exportFormat.toUpperCase() })}
-            </button>
-            <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setProducing(true)}>
+            </Button>
+            <Button type="button" onClick={() => setProducing(true)}>
               {t("produce.button")}
-            </button>
+            </Button>
             <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
               <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />

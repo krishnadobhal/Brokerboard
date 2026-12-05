@@ -1,24 +1,25 @@
 import { useEffect, useRef, useState } from "react";
+import { EmptyState } from "../components/EmptyState";
+import { Popover } from "../components/Popover";
+import { Button } from "../components/Button";
 import { Dropdown, pageZoom } from "../components/Dropdown";
 import { bookmarks, queries, type Bookmark } from "../utils/saved";
 import { t, useLocale } from "../lib/i18n";
 
-const BTN = "btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text";
-const SMALL = "px-[8px] py-[2px] rounded-pill text-muted text-xs cursor-pointer hover:text-text [border:var(--pill-border)] bg-panel";
 
 /** Star toggle for the selected message (shown in the detail pane). */
 export function BookmarkToggle({ topic, partition, offset }: { topic: string; partition: number; offset: number }) {
   useLocale();
   const hit = bookmarks.use().find((b) => b.topic === topic && b.partition === partition && b.offset === offset);
   return (
-    <button type="button" className={`${BTN} justify-self-start`} onClick={() => (hit ? bookmarks.remove(hit.id) : bookmarks.add({ name: t("saved.defaultName", { topic, partition, offset }), topic, partition, offset }))}>
+    <Button className="justify-self-start" onClick={() => (hit ? bookmarks.remove(hit.id) : bookmarks.add({ name: t("saved.defaultName", { topic, partition, offset }), topic, partition, offset }))}>
       <span aria-hidden="true">{hit ? "★ " : "☆ "}</span>{hit ? t("saved.removeBookmark") : t("saved.bookmark")}
-    </button>
+    </Button>
   );
 }
 
 /** A button that opens a fixed-position panel (escapes the table box's overflow clipping, like Dropdown's list). */
-function Popover({ label, children }: { label: string; children: React.ReactNode }) {
+function MenuButton({ label, children }: { label: string; children: React.ReactNode }) {
   const [at, setAt] = useState<{ left: number; top: number } | null>(null);
   const btn = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -39,11 +40,11 @@ function Popover({ label, children }: { label: string; children: React.ReactNode
   };
   return (
     <>
-      <button ref={btn} type="button" className={BTN} aria-haspopup="dialog" aria-expanded={!!at} onClick={toggle}>{label}</button>
+      <Button ref={btn} type="button" aria-haspopup="dialog" aria-expanded={!!at} onClick={toggle}>{label}</Button>
       {at && (
-        <div ref={panel} role="dialog" aria-label={label} style={{ left: at.left, top: at.top }} className="fixed z-[2000] w-[320px] max-h-[320px] overflow-auto p-[8px] rounded-[10px] bg-panel [border:var(--card-border)] shadow-[0_8px_24px_rgba(0,0,0,0.18)] text-base grid gap-[4px]">
+        <Popover ref={panel} at={at} label={label}>
           {children}
-        </div>
+        </Popover>
       )}
     </>
   );
@@ -53,7 +54,7 @@ function Popover({ label, children }: { label: string; children: React.ReactNode
 function Items({ items, onOpen, onRename, onRemove, empty }: { items: { id: string; name: string }[]; onOpen: (id: string) => void; onRename: (id: string, name: string) => void; onRemove: (id: string) => void; empty: string }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
-  if (!items.length) return <p className="text-muted px-[6px] py-[4px]">{empty}</p>;
+  if (!items.length) return <EmptyState>{empty}</EmptyState>;
   return (
     <>
       {items.map((x) => (
@@ -74,8 +75,8 @@ function Items({ items, onOpen, onRename, onRemove, empty }: { items: { id: stri
           ) : (
             <button type="button" className="flex-1 min-w-0 truncate text-left px-[6px] py-[3px] rounded-[6px] cursor-pointer hover:bg-track" onClick={() => onOpen(x.id)}>{x.name}</button>
           )}
-          <button type="button" className={SMALL} aria-label={t("saved.rename", { name: x.name })} onMouseDown={(e) => e.preventDefault()} onClick={() => (setDraft(x.name), setEditing(x.id))}>✎</button>
-          <button type="button" className={SMALL} aria-label={t("saved.delete", { name: x.name })} onClick={() => onRemove(x.id)}>✕</button>
+          <Button variant="small" type="button" aria-label={t("saved.rename", { name: x.name })} onMouseDown={(e) => e.preventDefault()} onClick={() => (setDraft(x.name), setEditing(x.id))}>✎</Button>
+          <Button variant="small" type="button" aria-label={t("saved.delete", { name: x.name })} onClick={() => onRemove(x.id)}>✕</Button>
         </div>
       ))}
     </>
@@ -91,13 +92,13 @@ export default function SavedBar({ filter, setFilter, onOpenBookmark }: { filter
     <>
       {/* value stays "" so picking the same query twice still fires onChange */}
       <Dropdown label={t("saved.pick")} value="" options={[{ value: "", label: t("saved.pick") }, ...qs.map((q) => ({ value: q.id, label: q.name }))]} onChange={(id) => setFilter(qs.find((q) => q.id === id)?.filter ?? filter)} />
-      <Popover label={t("saved.queries")}>
-        <button type="button" className={BTN} disabled={!filter.trim()} onClick={() => queries.add({ name: filter.trim(), filter })}>{t("saved.save")}</button>
+      <MenuButton label={t("saved.queries")}>
+        <Button type="button" disabled={!filter.trim()} onClick={() => queries.add({ name: filter.trim(), filter })}>{t("saved.save")}</Button>
         <Items items={qs} empty={t("saved.noQueries")} onOpen={(id) => setFilter(qs.find((q) => q.id === id)!.filter)} onRename={queries.rename} onRemove={queries.remove} />
-      </Popover>
-      <Popover label={t("saved.bookmarks")}>
+      </MenuButton>
+      <MenuButton label={t("saved.bookmarks")}>
         <Items items={bs} empty={t("saved.noBookmarks")} onOpen={(id) => onOpenBookmark(bs.find((b) => b.id === id)!)} onRename={bookmarks.rename} onRemove={bookmarks.remove} />
-      </Popover>
+      </MenuButton>
     </>
   );
 }

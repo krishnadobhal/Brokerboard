@@ -1,12 +1,13 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Modal } from "./Modal";
+import { FormField } from "./FormField";
+import { fieldClass, TextField } from "./TextField";
+import { Button } from "./Button";
 import * as api from"../lib/api";
 import { Dropdown } from "./Dropdown";
 import { t, useLocale } from"../lib/i18n";
 import { deleteTemplate, jsonError, parseHeaders, renderer, saveTemplate, userVars, useTemplates } from"../utils/templates";
 
-const BTN = "btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text";
-const FIELD = "w-full px-[12px] py-[6px] rounded-[8px] [border:var(--pill-border)] bg-panel text-text [font:inherit] font-mono focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2";
-const LABEL = "flex flex-col gap-[4px] text-sm text-muted";
 
 /** Compose a message (optionally from a saved template), fill its `{{variables}}`, and send it to one partition. */
 export default function ProduceDialog({ topic, partition, onClose }: { topic: string; partition: number; onClose: () => void }) {
@@ -20,12 +21,6 @@ export default function ProduceDialog({ topic, partition, onClose }: { topic: st
   const [values, setValues] = useState<Record<string, string>>({});
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const ref = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const d = ref.current!;
-    if (d.showModal) d.showModal(); // native: inert page, focus trap, Esc, focus return
-    else d.setAttribute("open", ""); // jsdom
-  }, []);
 
   const load = (next: string) => {
     const tpl = templates.find((x) => x.id === next);
@@ -59,13 +54,7 @@ export default function ProduceDialog({ topic, partition, onClose }: { topic: st
   };
 
   return (
-    <dialog
-      ref={ref}
-      className="s-modal m-auto inset-0 p-0 text-text overscroll-contain max-w-none max-h-none w-[min(640px,calc(92vw/var(--zoom,1)))] max-h-[min(860px,calc(90vh/var(--zoom,1)))] rounded-[14px] overflow-hidden bg-bg [border:var(--card-border)] [box-shadow:var(--shadow)] open:flex open:flex-col backdrop:[background:color-mix(in_srgb,#000_45%,transparent)] backdrop:overflow-hidden backdrop:overscroll-contain"
-      aria-label={t("produce.title")}
-      onCancel={(e) => (e.preventDefault(), onClose())}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-    >
+    <Modal label={t("produce.title")} onClose={onClose} className="w-[min(640px,calc(92vw/var(--zoom,1)))] max-h-[min(860px,calc(90vh/var(--zoom,1)))] open:flex open:flex-col">
       <div className="flex justify-between items-center p-[18px_24px_4px]">
         <h2 className="text-3xl font-semibold">{t("produce.title")}</h2>
         <button className="[border:0] [background:none] text-muted text-4xl cursor-pointer" aria-label={t("produce.close")} onClick={onClose}>
@@ -74,34 +63,30 @@ export default function ProduceDialog({ topic, partition, onClose }: { topic: st
       </div>
       <div className="flex-1 overflow-auto p-[8px_24px_16px] flex flex-col gap-[12px]">
         <div className="flex items-end gap-[8px]">
-          <div className={LABEL + " flex-1"}>
+          <div className="flex flex-col gap-[4px] text-sm text-muted flex-1">
             <Dropdown label={t("produce.template")} value={id} options={[{ value: "", label: t("produce.new") }, ...templates.map((x) => ({ value: x.id, label: x.name }))]} onChange={load} />
           </div>
-          <button className={BTN} disabled={!name.trim()} onClick={save}>{t("produce.save")}</button>
-          <button className={BTN} disabled={!id} onClick={() => (deleteTemplate(id), load(""))}>{t("produce.delete")}</button>
+          <Button disabled={!name.trim()} onClick={save}>{t("produce.save")}</Button>
+          <Button disabled={!id} onClick={() => (deleteTemplate(id), load(""))}>{t("produce.delete")}</Button>
         </div>
-        <label className={LABEL}>
-          {t("produce.name")}
-          <input className={FIELD} value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label className={LABEL}>
-          {t("produce.key")}
-          <input className={FIELD} value={key} onChange={(e) => setKey(e.target.value)} />
-        </label>
-        <label className={LABEL}>
-          {t("produce.headers")}
-          <textarea className={FIELD} rows={2} value={headers} onChange={(e) => setHeaders(e.target.value)} />
-        </label>
-        <label className={LABEL}>
-          {t("produce.payload")}
-          <textarea className={FIELD} rows={8} value={payload} onChange={(e) => setPayload(e.target.value)} />
-        </label>
+        <FormField stacked label={t("produce.name")}>
+          <TextField mono value={name} onChange={(e) => setName(e.target.value)} />
+        </FormField>
+        <FormField stacked label={t("produce.key")}>
+          <TextField mono value={key} onChange={(e) => setKey(e.target.value)} />
+        </FormField>
+        <FormField stacked label={t("produce.headers")}>
+          <textarea className={fieldClass(false, true)} rows={2} value={headers} onChange={(e) => setHeaders(e.target.value)} />
+        </FormField>
+        <FormField stacked label={t("produce.payload")}>
+          <textarea className={fieldClass(false, true)} rows={8} value={payload} onChange={(e) => setPayload(e.target.value)} />
+        </FormField>
         <small className="text-muted">{t("produce.builtins")}</small>
         {vars.length > 0 && (
           <fieldset className="flex flex-col gap-[8px] [border:0] p-0 m-0">
             <legend className="text-sm text-muted">{t("produce.vars")}</legend>
             {vars.map((v) => (
-              <input key={v} className={FIELD} placeholder={v} aria-label={t("produce.var", { name: v })} value={values[v] ?? ""} onChange={(e) => setValues({ ...values, [v]: e.target.value })} />
+              <TextField key={v} mono placeholder={v} aria-label={t("produce.var", { name: v })} value={values[v] ?? ""} onChange={(e) => setValues({ ...values, [v]: e.target.value })} />
             ))}
           </fieldset>
         )}
@@ -112,8 +97,8 @@ export default function ProduceDialog({ topic, partition, onClose }: { topic: st
         )}
       </div>
       <div className="flex justify-end gap-[10px] p-[12px_24px] [border-top:var(--bar-border)]">
-        <button className={BTN} disabled={busy || jsonErr !== null} onClick={send}>{t("produce.send", { partition })}</button>
+        <Button disabled={busy || jsonErr !== null} onClick={send}>{t("produce.send", { partition })}</Button>
       </div>
-    </dialog>
+    </Modal>
   );
 }

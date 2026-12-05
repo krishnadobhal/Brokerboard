@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Skeleton } from "../components/Skeleton";
+import { Button } from "../components/Button";
 import * as api from "../lib/api";
 import type { ClusterInfo, Snapshot } from "../lib/api";
 import { getSettings, setSettings, useSettings } from "../lib/settings";
@@ -162,14 +164,14 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
             {t("flow.liveEvery", { sec: pollSec })}
           </span>
         ) : (
-          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setTick((n) => n + 1)}>
+          <Button onClick={() => setTick((n) => n + 1)}>
             {t("common.refresh")}
-          </button>
+          </Button>
         )}
         <SettingsButton />
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onDisconnect}>
+        <Button onClick={onDisconnect}>
           {t("common.disconnect")}
-        </button>
+        </Button>
       </header>
       {error && (
         <div className="banner py-[8px] px-[28px] text-base [overflow-wrap:anywhere] text-bad [background:color-mix(in_srgb,var(--bad)_10%,var(--bg))] [border-bottom:1px_solid_color-mix(in_srgb,var(--bad)_30%,transparent)]" role="alert">
@@ -183,7 +185,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
       </div>
       <main className="stage relative min-h-[620px] grid grid-cols-[380px_1fr_340px] pt-[14px] px-[28px] pb-[20px] items-center" ref={stage}>
         <section className="col flex flex-col gap-[18px] relative z-[1]">
-          {!snap && !error && [0, 1, 2, 3].map((i) => <span key={i} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 96, borderRadius: "var(--radius)" }} />)}
+          {!snap && !error && [0, 1, 2, 3].map((i) => <Skeleton key={i} height={96} />)}
           {view?.topics.map((topic) => {
             const max = Math.max(...topic.partitions.map((p) => p.high));
             const open = expanded.has(topic.name);
@@ -228,7 +230,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           ))}
         </svg>
         <section className="col groups flex flex-col gap-[18px] relative z-[1] col-start-3">
-          {!snap && !error && [0, 1, 2].map((i) => <span key={i} className="sk block rounded-[8px] [background:linear-gradient(90deg,var(--track)_25%,var(--chip)_50%,var(--track)_75%)_0_0_/_200%_100%] animate-[sk_1.4s_linear_infinite]" style={{ height: 120, borderRadius: "var(--radius)" }} />)}
+          {!snap && !error && [0, 1, 2].map((i) => <Skeleton key={i} height={120} />)}
           {view?.groups.map((g) => {
             const total = Object.values(g.lag).reduce((a, b) => a + b, 0);
             const totalLevel = level(total, lagT);
