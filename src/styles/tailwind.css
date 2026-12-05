@@ -1,0 +1,36 @@
+/* Tailwind v4 (CSS-first). Colours/fonts/radii are bridged to the runtime-written :root variables
+   (applyAppearance in src/themes.ts), so `inline` is required: utilities must emit var(--x), not a copy of its value.
+   Legacy base.css/messages.css/settings.css are unlayered and therefore still win over utilities until a screen's
+   rules are deleted during the migration. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+/* preflight is deliberately NOT imported: the hand-written CSS was written against browser defaults, so resetting them would change pixels. */
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-panel: var(--panel);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-accent: var(--accent);
+  --color-sel: var(--sel);
+  --color-seltext: var(--seltext);
+  --color-track: var(--track);
+  --color-chip: var(--chip);
+  --color-chip-text: var(--chip-text);
+  --color-chip-off: var(--chip-off);
+  --color-on-accent: var(--on-accent);
+  --color-card-hover: var(--card-hover);
+  --color-black: #000;
+  --color-white: #fff;
+  --color-transparent: transparent;
+  --color-current: currentColor;
+  --font-ui: var(--ui);
+  --font-mono: var(--mono);
+  --radius-card: var(--radius);
+  --radius-pill: var(--pill-r);
+}
