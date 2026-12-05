@@ -1,4 +1,5 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { pick } from "./test-utils";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -119,36 +120,39 @@ describe("cluster switcher in the top bar", () => {
   it("shows the current cluster and singular broker count", async () => {
     await openDemo();
     const sel = await screen.findByLabelText("Cluster");
-    expect(sel).toHaveValue("demo");
+    expect(sel).toHaveTextContent("demo");
     expect(screen.getByText(/1 broker$/)).toBeInTheDocument();
-    await waitFor(() => expect(screen.getByRole("option", { name: "testing" })).toBeInTheDocument());
+    fireEvent.click(sel);
+    expect(await screen.findByRole("option", { name: /testing/ })).toBeInTheDocument();
   });
 
   it("switching connects to the chosen saved cluster", async () => {
-    const user = await openDemo();
-    await screen.findByRole("option", { name: "testing" });
-    await user.selectOptions(screen.getByLabelText("Cluster"), "c2");
+    await openDemo();
+    await screen.findByRole("combobox", { name: "Cluster" });
+    pick("Cluster", "testing");
     expect(mock).toHaveBeenCalledWith("connect", expect.objectContaining({ id: "c2" }));
-    await waitFor(() => expect(screen.getByLabelText("Cluster")).toHaveValue("c2"));
+    await waitFor(() => expect(screen.getByLabelText("Cluster")).toHaveTextContent("testing"));
     expect(screen.getByText(/2 brokers/)).toBeInTheDocument();
   });
 
   it("a failed switch shows the error and stays connected", async () => {
-    const user = await openDemo();
+    await openDemo();
     mock.mockImplementation(async (cmd: string) => {
       if (cmd === "list_clusters") return saved;
       if (cmd === "connect") throw "timed out";
       if (cmd === "snapshot") return snap;
       return undefined;
     });
-    await user.selectOptions(await screen.findByLabelText("Cluster"), "c1");
+    await screen.findByRole("combobox", { name: "Cluster" });
+    pick("Cluster", "prod");
     expect(await screen.findByText(/timed out/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Cluster")).toHaveValue("demo");
+    expect(screen.getByLabelText("Cluster")).toHaveTextContent("demo");
   });
 
   it("Add cluster… disconnects and opens the add form", async () => {
-    const user = await openDemo();
-    await user.selectOptions(await screen.findByLabelText("Cluster"), "+add");
+    await openDemo();
+    await screen.findByRole("combobox", { name: "Cluster" });
+    pick("Cluster", "Add cluster…");
     expect(mock).toHaveBeenCalledWith("disconnect");
     expect(await screen.findByRole("heading", { name: "Add cluster" })).toBeInTheDocument();
   });

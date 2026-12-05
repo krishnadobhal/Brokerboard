@@ -45,7 +45,7 @@ export default function App() {
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
-      {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px]" title="This app never writes to Kafka">Read-only</span>}
+      {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title="This app never writes to Kafka">Read-only</span>}
       <div hidden={!!open}>
         <Flow
           info={connected}

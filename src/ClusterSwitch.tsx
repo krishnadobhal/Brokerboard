@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import * as api from "./api";
+import { Dropdown } from "./Dropdown";
 import type { ClusterInfo, SavedCluster } from "./api";
 import { getSettings } from "./settings";
 
@@ -35,18 +36,21 @@ export default function ClusterSwitch({ info, onSwitched, onAddCluster }: Switch
   }
 
   return (
-    <span className="pill switch inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px]">
+    <span className="pill switch inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill bg-track text-muted text-base">
       cluster
-      <select className="[font-family:inherit] [font-size:inherit] [font-style:inherit] [line-height:inherit] [font-weight:600] text-text bg-transparent [border:0] rounded-[4px] p-[0_2px] cursor-pointer hover:bg-track focus-visible:bg-track" aria-label="Cluster" value={current} disabled={busy} onChange={(e) => pick(e.target.value)}>
-        {!current && <option className="bg-panel text-text" value="">{info.cluster}</option>}
-        {list.map((c) => (
-          <option className="bg-panel text-text" key={c.id} value={c.id}>
-            {c.name}
-          </option>
-        ))}
-        <option className="bg-panel text-text" value="demo">demo</option>
-        <option className="bg-panel text-text" value="+add">Add cluster…</option>
-      </select>
+      <Dropdown
+        bare
+        label="Cluster"
+        value={current}
+        disabled={busy}
+        onChange={pick}
+        options={[
+          ...(!current ? [{ value: "", label: info.cluster }] : []),
+          ...list.map((c) => ({ value: c.id, label: c.name })),
+          { value: "demo", label: "demo" },
+          { value: "+add", label: "Add cluster…" },
+        ]}
+      />
       · {info.brokers} {info.brokers === 1 ? "broker" : "brokers"}
       {error && (
         <b className="bad font-semibold max-w-[240px] overflow-hidden text-ellipsis whitespace-nowrap" role="alert" title={error}>

@@ -1,3 +1,5 @@
+import { pick } from "../test-utils";
+const LABEL = { saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL", ssl: "SSL", plaintext: "Plaintext" } as const;
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -124,13 +126,13 @@ describe("cluster form", () => {
     const sasl = ["Mechanism", "Username", "Password"];
     for (const l of sasl) expect(screen.queryByLabelText(l)).not.toBeInTheDocument();
 
-    for (const kind of ["saslPlaintext", "saslSsl"]) {
-      await user.selectOptions(screen.getByLabelText("Security"), kind);
+    for (const kind of ["saslPlaintext", "saslSsl"] as const) {
+      pick("Security", LABEL[kind]);
       for (const l of sasl) expect(screen.getByLabelText(l)).toBeInTheDocument();
       expect(screen.getByLabelText("Password")).toHaveAttribute("type", "password");
     }
-    for (const kind of ["ssl", "plaintext"]) {
-      await user.selectOptions(screen.getByLabelText("Security"), kind);
+    for (const kind of ["ssl", "plaintext"] as const) {
+      pick("Security", LABEL[kind]);
       for (const l of sasl) expect(screen.queryByLabelText(l)).not.toBeInTheDocument();
     }
   });
@@ -154,8 +156,8 @@ describe("cluster form", () => {
     await openForm(user);
     await user.type(screen.getByLabelText("Name"), "prod");
     await user.type(screen.getByLabelText("Broker 1"), "b1:9093");
-    await user.selectOptions(screen.getByLabelText("Security"), "saslSsl");
-    await user.selectOptions(screen.getByLabelText("Mechanism"), "scramSha256");
+    pick("Security", "SASL SSL");
+    pick("Mechanism", "SCRAM-SHA-256");
     await user.type(screen.getByLabelText("Username"), "alice");
     await user.type(screen.getByLabelText("Password"), "s3cret");
     await user.click(screen.getByRole("button", { name: "Save" }));
@@ -174,8 +176,8 @@ describe("cluster form", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("prod");
     expect(screen.getByLabelText("Broker 1")).toHaveValue("b1:9092");
     expect(screen.getByLabelText("Broker 2")).toHaveValue("b2:9092");
-    expect(screen.getByLabelText("Security")).toHaveValue("saslSsl");
-    expect(screen.getByLabelText("Mechanism")).toHaveValue("scramSha512");
+    expect(screen.getByLabelText("Security")).toHaveTextContent("SASL SSL");
+    expect(screen.getByLabelText("Mechanism")).toHaveTextContent("SCRAM-SHA-512");
     expect(screen.getByLabelText("Username")).toHaveValue("alice");
     expect(screen.getByLabelText("Password")).toHaveValue("");
     expect(screen.getByText(/leave blank to keep/i)).toBeInTheDocument();
