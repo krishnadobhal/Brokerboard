@@ -1,4 +1,4 @@
-# Kafka Visualizer
+# Brokerboard
 
 Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It never writes to Kafka.
 

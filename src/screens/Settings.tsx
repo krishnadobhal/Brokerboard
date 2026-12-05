@@ -53,7 +53,7 @@ function Modal({ onClose }: { onClose: () => void }) {
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
     >
       <nav className="s-nav w-[220px] flex-none p-[16px_10px] flex flex-col gap-[2px] overflow-auto [@media(max-width:720px)]:w-[150px]" aria-label="Settings groups">
-        <div className="s-logo font-bold p-[4px_10px_14px]">Kafka Visualizer</div>
+        <div className="s-logo font-bold p-[4px_10px_14px]">Brokerboard</div>
         <small className="p-[6px_10px] text-muted">Settings</small>
         {GROUPS.map((g) =>
           g === group ? (
@@ -348,8 +348,8 @@ function Panel({ title, onClose, children }: { title: string; onClose: () => voi
 }
 
 const POLICY = [
-  "Kafka Visualizer is a personal-use app. It is not built, supported or licensed for enterprise or organisational use, and it has no accounts, admin controls or central data collection.",
-  "Kafka Visualizer collects no analytics, telemetry or crash reports.",
+  "Brokerboard is a personal-use app. It is not built, supported or licensed for enterprise or organisational use, and it has no accounts, admin controls or central data collection.",
+  "Brokerboard collects no analytics, telemetry or crash reports.",
   "Cluster settings and preferences are stored in the app data folder on this device. Passwords are stored only in your operating system keychain. None of this ever leaves your machine except as described below.",
   "The app connects only to the Kafka brokers you configure. Messages you read are shown on screen and are not stored or sent anywhere else. The app never writes to Kafka.",
   "The app does not currently check for updates. If update checks are added, they will request the latest version number only and send no personal data.",
@@ -501,7 +501,7 @@ function About({ d }: { d: Settings }) {
   }, []);
   const copy = () => {
     const { customThemes, ...rest } = d;
-    const text = `Kafka Visualizer ${version}\n${navigator.userAgent}\nsettings: ${JSON.stringify({ ...rest, customThemes: customThemes.length })}`;
+    const text = `Brokerboard ${version}\n${navigator.userAgent}\nsettings: ${JSON.stringify({ ...rest, customThemes: customThemes.length })}`;
     navigator.clipboard.writeText(text).then(() => setCopied(true), () => { });
   };
   return (

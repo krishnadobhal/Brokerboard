@@ -9,7 +9,7 @@ export default function TitleBar() {
   const w = () => getCurrentWindow();
   return (
     <div data-tauri-drag-region className="titlebar fixed top-0 inset-x-0 h-[36px] z-[3000] flex items-center justify-between pl-[28px] bg-bg select-none">
-      <span className="pointer-events-none flex items-center gap-[8px] whitespace-nowrap text-sm text-muted [&_svg]:w-[16px] [&_svg]:h-[16px]"><Mark />Kafka Visualizer</span>
+      <span className="pointer-events-none flex items-center gap-[8px] whitespace-nowrap text-sm text-muted [&_svg]:w-[16px] [&_svg]:h-[16px]"><Mark />Brokerboard</span>
       <div className="flex h-full">
         <button className={btn} aria-label="Minimize" onClick={() => w().minimize()}><svg {...ico}><path d="M2 6h8" /></svg></button>
         <button className={btn} aria-label="Maximize" onClick={() => w().toggleMaximize()}><svg {...ico}><rect x="2.5" y="2.5" width="7" height="7" rx="1" /></svg></button>

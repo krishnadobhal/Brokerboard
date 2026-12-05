@@ -258,5 +258,5 @@ pub fn run() {
             commands::read_messages
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Kafka Visualizer");
+        .expect("error while running Brokerboard");
 }

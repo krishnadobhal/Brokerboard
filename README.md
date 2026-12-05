@@ -1,4 +1,4 @@
-# Kafka Visualizer
+# Brokerboard
 
 A **read-only** desktop viewer for Apache Kafka (Windows). Connect to a cluster and see, at a glance, which topics are being written to, which consumer groups are keeping up, and what the messages actually look like. It never writes to Kafka.
 
