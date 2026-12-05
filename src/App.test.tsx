@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
 import { setSettings } from "./settings";
@@ -93,4 +93,63 @@ it("reopens the last partition when remember-last is on", async () => {
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
   await waitFor(() => expect(mock).toHaveBeenCalledWith("read_messages", expect.objectContaining({ topic: "orders", partition: 0 })));
+});
+
+describe("cluster switcher in the top bar", () => {
+  const saved = [
+    { id: "c1", name: "prod", bootstrapServers: "b1:9092", security: "plaintext" },
+    { id: "c2", name: "testing", bootstrapServers: "t1:9092", security: "plaintext" },
+  ];
+  beforeEach(() => {
+    mock.mockImplementation(async (cmd: string, args?: unknown) => {
+      if (cmd === "list_clusters") return saved;
+      if (cmd === "connect_demo") return { cluster: "demo", brokers: 1 };
+      if (cmd === "connect") return { cluster: (args as { id: string }).id === "c2" ? "testing" : "prod", brokers: 2 };
+      if (cmd === "snapshot") return snap;
+      return undefined;
+    });
+  });
+  const openDemo = async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+    return user;
+  };
+
+  it("shows the current cluster and singular broker count", async () => {
+    await openDemo();
+    const sel = await screen.findByLabelText("Cluster");
+    expect(sel).toHaveValue("demo");
+    expect(screen.getByText(/1 broker$/)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("option", { name: "testing" })).toBeInTheDocument());
+  });
+
+  it("switching connects to the chosen saved cluster", async () => {
+    const user = await openDemo();
+    await screen.findByRole("option", { name: "testing" });
+    await user.selectOptions(screen.getByLabelText("Cluster"), "c2");
+    expect(mock).toHaveBeenCalledWith("connect", expect.objectContaining({ id: "c2" }));
+    await waitFor(() => expect(screen.getByLabelText("Cluster")).toHaveValue("c2"));
+    expect(screen.getByText(/2 brokers/)).toBeInTheDocument();
+  });
+
+  it("a failed switch shows the error and stays connected", async () => {
+    const user = await openDemo();
+    mock.mockImplementation(async (cmd: string) => {
+      if (cmd === "list_clusters") return saved;
+      if (cmd === "connect") throw "timed out";
+      if (cmd === "snapshot") return snap;
+      return undefined;
+    });
+    await user.selectOptions(await screen.findByLabelText("Cluster"), "c1");
+    expect(await screen.findByText(/timed out/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Cluster")).toHaveValue("demo");
+  });
+
+  it("Add cluster… disconnects and opens the add form", async () => {
+    const user = await openDemo();
+    await user.selectOptions(await screen.findByLabelText("Cluster"), "+add");
+    expect(mock).toHaveBeenCalledWith("disconnect");
+    expect(await screen.findByRole("heading", { name: "Add cluster" })).toBeInTheDocument();
+  });
 });

@@ -3,6 +3,7 @@ import * as api from "../api";
 import type { ClusterInfo, Snapshot } from "../api";
 import { getSettings, setSettings, useSettings } from "../settings";
 import { SettingsButton } from "./Settings";
+import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../flow";
 
 interface Props {
@@ -17,7 +18,7 @@ type Hover = { kind: "topic" | "group"; id: string } | null;
 const ANIM_MS = 220; // keep in sync with .extra in base.css
 const PREVIEW = 5; // partitions shown per topic until "Show all"
 
-export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }: Props) {
+export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, onSwitched, onAddCluster }: Props & SwitchProps) {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
   const st = useSettings();
@@ -138,9 +139,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot }
           <Mark />
           Kafka Visualizer
         </div>
-        <span className="pill">
-          cluster <b>{info.cluster}</b> · {info.brokers} brokers
-        </span>
+        <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <input
           className="search"
           type="search"

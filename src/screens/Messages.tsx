@@ -5,6 +5,7 @@ import { fmt, fmtRate } from "../flow";
 import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../messages";
 import { useSettings, type Settings as S } from "../settings";
 import { SettingsButton } from "./Settings";
+import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 import { Mark } from "./Flow";
 import "../styles/messages.css";
 
@@ -33,7 +34,7 @@ const lastEnd = (rows: Row[]) => {
   return r.type === "gap" ? r.to : r.offset;
 };
 
-export default function Messages({ info, topic, partition, snap, onBack, onPartition }: Props) {
+export default function Messages({ info, topic, partition, snap, onBack, onPartition, onSwitched, onAddCluster }: Props & SwitchProps) {
   const st = useSettings();
   const stRef = useRef(st);
   stRef.current = st;
@@ -139,9 +140,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           <Mark />
           Kafka Visualizer
         </div>
-        <span className="pill">
-          cluster <b>{info.cluster}</b> · {info.brokers} brokers
-        </span>
+        <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <span className="pill live">
           <i />
           Live · every {st.pollSec || "–"}s

@@ -142,6 +142,31 @@ small.bad {
   color: var(--text);
   font-weight: 600;
 }
+.pill.switch select {
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.pill.switch select:hover,
+.pill.switch select:focus-visible {
+  background: var(--track);
+}
+.pill.switch option {
+  background: var(--panel);
+  color: var(--text);
+}
+.pill.switch .bad {
+  color: var(--bad);
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .banner {
   padding: 8px 28px;
   font-size: 13px;

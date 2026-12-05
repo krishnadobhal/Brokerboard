@@ -18,6 +18,7 @@ const lastOpen = (): Open | null => {
 export default function App() {
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
+  const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const { readOnlyBadge } = useSettings();
   const first = useRef(true);
@@ -30,7 +31,17 @@ export default function App() {
     const id = a === "last" ? ls.get("kv.lastCluster") : a;
     if (id) api.connect(id, r, c).then(connect, () => {});
   }, []);
-  if (!connected) return <Connect onConnected={connect} />;
+  const disconnect = () => {
+    api.disconnect().catch(() => {});
+    setConnected(null);
+    setOpen(null);
+    setSnap(null);
+  };
+  const switchProps = {
+    onSwitched: (info: ClusterInfo) => (setSnap(null), setOpen(null), setConnected(info)),
+    onAddCluster: () => (setAdding(true), disconnect()),
+  };
+  if (!connected) return <Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} />;
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
@@ -38,12 +49,9 @@ export default function App() {
       <div hidden={!!open}>
         <Flow
           info={connected}
-          onDisconnect={() => {
-            api.disconnect().catch(() => {});
-            setConnected(null);
-            setOpen(null);
-            setSnap(null);
-          }}
+          key={connected.cluster}
+          {...switchProps}
+          onDisconnect={() => (setAdding(false), disconnect())}
           onSnapshot={setSnap}
           onOpenPartition={(topic, partition) => go({ topic, partition })}
         />
@@ -57,6 +65,7 @@ export default function App() {
           snap={snap}
           onBack={() => go(null)}
           onPartition={(partition) => go({ ...open, partition })}
+          {...switchProps}
         />
       )}
     </>

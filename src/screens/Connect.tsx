@@ -138,9 +138,9 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
   );
 }
 
-export default function Connect({ onConnected }: { onConnected: (info: ClusterInfo) => void }) {
+export default function Connect({ onConnected, startAdding = false }: { onConnected: (info: ClusterInfo) => void; startAdding?: boolean }) {
   const [clusters, setClusters] = useState<SavedCluster[]>([]);
-  const [form, setForm] = useState<Draft | null>(null);
+  const [form, setForm] = useState<Draft | null>(startAdding ? blank : null);
   const [connecting, setConnecting] = useState<string | null>(null); // cluster id, or "demo"
   const [confirming, setConfirming] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; text: string } | null>(null);
