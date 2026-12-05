@@ -1,5 +1,8 @@
 /* Tokens from the "clean minimal" mockup theme. Fonts are bundled via @fontsource (see main.tsx). */
 :root {
+  /* text sizes */
+  --fs-3xs: 10px; --fs-2xs: 11px; --fs-title: 15px; --fs-display: 26px; --fs-xs: 12px; --fs-sm: 12.5px; --fs-base: 13px; --fs-md: 13.5px;
+  --fs-lg: 14px; --fs-xl: 17px; --fs-2xl: 18px; --fs-3xl: 20px; --fs-4xl: 22px; --fs-5xl: 28px;
   --bg: #f7f7f5;
   --panel: #fff;
   --text: #1a1a19;
@@ -19,11 +22,11 @@
   --card-border: 1px solid #e6e4df;
   --card-hover: #cfcdc6;
   --shadow: 0 1px 2px rgba(20, 20, 10, 0.05);
-  --h3-font: 600 15px/1.2 var(--ui);
+  --h3-font: 600 var(--fs-title)/1.2 var(--ui);
   --h3-track: -0.01em;
-  --brand-font: 600 15px var(--ui);
+  --brand-font: 600 var(--fs-title) var(--ui);
   --brand-track: -0.01em;
-  --label-font: 500 12px var(--ui);
+  --label-font: 500 var(--fs-xs) var(--ui);
   --track: #eeece7;
   --chip: #e7f4ed;
   --chip-text: #1b8f5a;
@@ -68,7 +71,7 @@
 body {
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.4 var(--ui);
+  font: var(--fs-lg)/1.4 var(--ui);
   -webkit-font-smoothing: antialiased;
 }
 ::selection {
@@ -76,7 +79,7 @@ body {
   color: var(--seltext);
 }
 h1 {
-  font: 600 26px/1.15 var(--ui);
+  font: 600 var(--fs-display)/1.15 var(--ui);
   letter-spacing: -0.02em;
 }
 h3 {
@@ -86,7 +89,7 @@ h3 {
 small {
   display: block;
   margin-top: 5px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--muted);
 }
 
@@ -112,6 +115,8 @@ small {
 .warn { --c: var(--warn); }
 /* colour stays unlayered so `.bad` text beats utility colours (see Flow legend); --c feeds [background:var(--c)] */
 .bad { color: var(--bad); --c: var(--bad); }
+.dd-pop { animation: dd-in 140ms ease-out; transform-origin: top; }
+@keyframes dd-in { from { opacity: 0; transform: translateY(-4px) scale(0.98); } }
 @keyframes sk { to { background-position: -200% 0; } }
 /* ---------- settings: animations off ---------- */
 html[data-anim="off"] *,
@@ -125,13 +130,13 @@ html[data-anim="off"] *::after {
 .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .s-modal { margin: auto; }
 .s-main { margin: 8px 8px 8px 0; }
-.s-nav small { font-size: 11px; }
+.s-nav small { font-size: var(--fs-2xs); }
 .s-pane h3 { margin-top: 12px; }
 .s-blurb, .s-hint { margin-top: 2px; }
 .s-card b { margin-top: 8px; }
 .s-editor { margin-top: 16px; }
 .s-save { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.ro-badge { position: fixed; left: 12px; bottom: 12px; z-index: 50; font-size: 11px; }
+.ro-badge { position: fixed; left: 12px; bottom: 12px; z-index: 50; font-size: var(--fs-2xs); }
 
 /* thin themed scrollbars, app-wide */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
@@ -139,3 +144,8 @@ html[data-anim="off"] *::after {
 *::-webkit-scrollbar-track { background: transparent; }
 *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: content-box; }
+
+.cb { appearance: none; width: 16px; height: 16px; margin: 0; border-radius: 5px; background: var(--track); box-shadow: inset 0 0 0 1.5px var(--muted); cursor: pointer; transition: background-color 150ms, box-shadow 150ms; }
+.cb:checked { background: var(--accent); box-shadow: none; }
+.cb:checked::after { content: ""; display: block; width: 100%; height: 100%; background: var(--on-accent); -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.cb:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

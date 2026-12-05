@@ -23,14 +23,14 @@ const HIGHLIGHT_MAX = 50_000;
 
 // Whole class strings per state (never fragments) so Tailwind sees every utility. Each row/dot/tab state is one literal.
 const TAB_CLASS = {
-  on: "tab px-[14px] py-[6px] [border:1px_solid_var(--accent)] rounded-pill bg-accent text-on-accent font-ui font-semibold text-[13px] leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
-  off: "tab px-[14px] py-[6px] [border:var(--pill-border)] rounded-pill bg-panel text-muted font-ui font-semibold text-[13px] leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+  on: "tab px-[14px] py-[6px] [border:1px_solid_var(--accent)] rounded-pill bg-accent text-on-accent font-ui font-semibold text-base leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+  off: "tab px-[14px] py-[6px] [border:var(--pill-border)] rounded-pill bg-panel text-muted font-ui font-semibold text-base leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
 };
 // hover stays 7% accent; a selected row keeps 15% on hover too (old `.msg.on` came after `.msg:hover`)
-const MSG_OFF = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-[13px] cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
-const MSG_ON = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-[13px] cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] [background:color-mix(in_srgb,var(--accent)_15%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
-const DOT_TODO = "w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_10px_var(--ui)] [border:1.5px_solid_var(--warn)] text-warn";
-const DOT_DONE = "done w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_10px_var(--ui)] [border:1.5px_solid_var(--ok)] bg-ok text-bg";
+const MSG_OFF = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const MSG_ON = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-base cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] [background:color-mix(in_srgb,var(--accent)_15%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const DOT_TODO = "w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_var(--fs-3xs)_var(--ui)] [border:1.5px_solid_var(--warn)] text-warn";
+const DOT_DONE = "done w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_var(--fs-3xs)_var(--ui)] [border:1.5px_solid_var(--ok)] bg-ok text-bg";
 
 function download(rows: Row[], format: S["exportFormat"], name: string) {
   const type = format === "json" ? "application/json" : "text/csv";
@@ -151,14 +151,14 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           Kafka Visualizer
         </div>
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
-        <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px] !ml-auto">
+        <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
           <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
           Live · every {st.pollSec || "–"}s
         </span>
         <SettingsButton />
       </header>
-      <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-[13px]" aria-label="Breadcrumb">
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
+      <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-base" aria-label="Breadcrumb">
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
           ← Back
         </button>
         <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
@@ -172,7 +172,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         <b className="text-text font-semibold">P{partition}</b>
       </nav>
       <div className="ptitle flex flex-wrap items-end justify-between gap-[20px] pt-[12px] px-[28px]">
-        <h1 className="!font-ui !font-semibold !leading-[1.2] !text-[28px] ![letter-spacing:var(--h3-track)]">
+        <h1 className="!font-ui !font-semibold !leading-[1.2] !text-5xl ![letter-spacing:var(--h3-track)]">
           {topic} <span className="text-muted font-medium">/ partition {partition}</span>
         </h1>
         <div className="tabs flex gap-[6px]" role="tablist">
@@ -183,7 +183,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           ))}
         </div>
       </div>
-      <div className="facts flex flex-wrap gap-[28px] pt-[12px] px-[28px] text-[13px] text-muted" aria-label="Partition facts">
+      <div className="facts flex flex-wrap gap-[28px] pt-[12px] px-[28px] text-base text-muted" aria-label="Partition facts">
         {part ? (
           <>
             <span>
@@ -215,17 +215,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
             <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
-            <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
+            <button type="button" className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
               Export {st.exportFormat.toUpperCase()}
             </button>
-            <label className="tail inline-flex items-center gap-[8px] text-[13px] text-text whitespace-nowrap cursor-pointer">
+            <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
               <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
               <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
               Live tail
             </label>
           </form>
           {error && (
-            <p className="error pad px-[16px] py-[12px] text-bad text-[13px] [overflow-wrap:anywhere]" role="alert">
+            <p className="error pad px-[16px] py-[12px] text-bad text-base [overflow-wrap:anywhere]" role="alert">
               {error}
             </p>
           )}
@@ -244,11 +244,11 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             <ul className="list-none p-0">
               {items.map((it) =>
                 it.kind === "divider" ? (
-                  <li key={`d-${it.group}`} className="mark flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-semibold text-[11.5px] leading-[normal] text-ok [background:color-mix(in_srgb,var(--ok)_9%,transparent)] after:content-[''] after:h-[1px] after:flex-1 after:bg-ok after:opacity-50">
+                  <li key={`d-${it.group}`} className="mark flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-semibold text-xs leading-[normal] text-ok [background:color-mix(in_srgb,var(--ok)_9%,transparent)] after:content-[''] after:h-[1px] after:flex-1 after:bg-ok after:opacity-50">
                     {it.group} is here{it.committed !== null && ` · committed ${fmt(it.committed)}`}
                   </li>
                 ) : it.row.type === "gap" ? (
-                  <li key={`g-${it.row.from}`} className="gap flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-normal text-[11.5px] leading-[normal] text-muted [border-bottom:1px_dashed_color-mix(in_srgb,var(--muted)_30%,transparent)]">
+                  <li key={`g-${it.row.from}`} className="gap flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-normal text-xs leading-[normal] text-muted [border-bottom:1px_dashed_color-mix(in_srgb,var(--muted)_30%,transparent)]">
                     {gapText(it.row)}
                   </li>
                 ) : (
@@ -270,7 +270,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               </div>
             )}
           </div>
-          <div className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-[12px] leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-[13px] ![border-top:var(--bar-border)]">
+          <div className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-xs leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-base ![border-top:var(--bar-border)]">
             <span>
               Showing {fmt(shown.filter((r) => r.type === "message").length)} of {fmt(part ? part.high - part.low : rows.length)}
               {filter.trim() ? " (filtered)" : ""}
@@ -308,7 +308,7 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
       <span className="o font-mono tabular-nums">{fmt(m.offset)}</span>
       <span className="ts font-mono tabular-nums text-muted">{fmtTime(m.timestampMs, false, time)}</span>
       <span className="k font-mono tabular-nums overflow-hidden text-ellipsis whitespace-nowrap">{keyText(m.key, view)}</span>
-      <span className="v text-muted whitespace-nowrap overflow-hidden text-ellipsis font-mono text-[12.5px]">{preview.slice(0, PREVIEW)}</span>
+      <span className="v text-muted whitespace-nowrap overflow-hidden text-ellipsis font-mono text-sm">{preview.slice(0, PREVIEW)}</span>
       <span className="sz font-mono tabular-nums text-muted text-right">{fmtSize(m.size)}</span>
       <span className="dots flex gap-[5px]" role="img" aria-label="consumer group status">
         {groups.map((g) => {
@@ -329,8 +329,8 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
   const label = view === "hex" ? "Value (hex)" : m.kind === "json" ? "Value" : m.kind === "text" ? "Value (text)" : `Value (bytes, ${binaryAs === "utf8" ? "utf-8" : "base64"})`;
   return (
     <>
-      <h2 className="font-ui font-semibold text-[17px] leading-[1.2]">Offset {fmt(m.offset)}</h2>
-      <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-[13px]">
+      <h2 className="font-ui font-semibold text-xl leading-[1.2]">Offset {fmt(m.offset)}</h2>
+      <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-base">
         <dt className="text-muted">Key</dt>
         <dd className="font-mono [overflow-wrap:anywhere]">{m.key === null ? "(none)" : keyText(m.key, view)}</dd>
         <dt className="text-muted">Time</dt>
@@ -343,7 +343,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
       <div>
         <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Headers</h4>
         {m.headers.length ? (
-          <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-[13px]">
+          <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-base">
             {m.headers.map((h, i) => (
               <Fragment key={i}>
                 <dt className="text-muted">{h.key}</dt>
@@ -357,12 +357,12 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
       </div>
       <div>
         <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">{label}</h4>
-        <pre className="font-mono text-[13px] leading-[1.6] px-[14px] py-[12px] [border-radius:calc(var(--radius)_-_4px)] [background:color-mix(in_srgb,var(--muted)_10%,var(--panel))] overflow-auto max-h-[240px]">{json && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
+        <pre className="font-mono text-base leading-[1.6] px-[14px] py-[12px] [border-radius:calc(var(--radius)_-_4px)] [background:color-mix(in_srgb,var(--muted)_10%,var(--panel))] overflow-auto max-h-[240px]">{json && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
       </div>
       {groups.length > 0 && (
         <div>
           <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Consumer groups</h4>
-          <ul className="gstat list-none p-0 grid gap-[7px] text-[13px]">
+          <ul className="gstat list-none p-0 grid gap-[7px] text-base">
             {groups.map((g) => {
               const n = toGo(m.offset, g.committed, low);
               return (
@@ -375,7 +375,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
           </ul>
         </div>
       )}
-      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-[13px] leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
+      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
         Copy value
       </button>
     </>

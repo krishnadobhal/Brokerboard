@@ -153,27 +153,27 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <label className="toggle inline-flex items-center gap-[6px] text-muted text-[13px]">
-          <input type="checkbox" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
+        <label className="toggle inline-flex items-center gap-[6px] text-muted text-base">
+          <input type="checkbox" className="cb" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
           Hide internal topics
         </label>
         {pollSec ? (
-          <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-[13px] !ml-auto">
+          <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
             <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
             Live · every {pollSec}s
           </span>
         ) : (
-          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setTick((n) => n + 1)}>
+          <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={() => setTick((n) => n + 1)}>
             Refresh
           </button>
         )}
         <SettingsButton />
-        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-[13px] leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onDisconnect}>
+        <button className="btn px-[14px] py-[6px] rounded-pill font-ui font-medium text-base leading-[normal] cursor-pointer hover:enabled:[border-color:var(--card-hover)] disabled:opacity-[0.5] disabled:cursor-default focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 [border:var(--pill-border)] bg-panel text-text" onClick={onDisconnect}>
           Disconnect
         </button>
       </header>
       {error && (
-        <div className="banner py-[8px] px-[28px] text-[13px] [overflow-wrap:anywhere] text-bad [background:color-mix(in_srgb,var(--bad)_10%,var(--bg))] [border-bottom:1px_solid_color-mix(in_srgb,var(--bad)_30%,transparent)]" role="alert">
+        <div className="banner py-[8px] px-[28px] text-base [overflow-wrap:anywhere] text-bad [background:color-mix(in_srgb,var(--bad)_10%,var(--bg))] [border-bottom:1px_solid_color-mix(in_srgb,var(--bad)_30%,transparent)]" role="alert">
           {isConnectionLost(error) ? `Connection lost, retrying… (${error})` : error}
         </div>
       )}
@@ -190,7 +190,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
             const open = expanded.has(t.name);
             const mounted = open || closing.has(t.name);
             const row = (p: (typeof t.partitions)[number]) => (
-              <li key={p.id} className="grid grid-cols-[26px_1fr_66px] items-center gap-[10px] text-[12px] cursor-pointer group/row" onClick={() => onOpenPartition(t.name, p.id)}>
+              <li key={p.id} className="grid grid-cols-[26px_1fr_66px] items-center gap-[10px] text-xs cursor-pointer group/row" onClick={() => onOpenPartition(t.name, p.id)}>
                 <span className="pid font-mono tabular-nums text-muted group-hover/row:text-text">P{p.id}</span>
                 <span className="bar block h-[4px] bg-track rounded-[99px] overflow-hidden">
                   <i className="block h-full bg-text rounded-[99px]" style={{ width: `${barPct(p.high, max)}%` }} />
@@ -202,8 +202,8 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
               <article key={t.name} className={cardClass("topic", t.name)} {...hoverProps("topic", t.name)}>
                 <header className="flex items-baseline justify-between gap-[10px]">
                   <h3>{t.name}</h3>
-                  <span className="rate font-mono tabular-nums text-muted text-[12px]">
-                    <b className="text-text text-[14px] font-normal">{fmtRate(t.rate)}</b> msg/s
+                  <span className="rate font-mono tabular-nums text-muted text-xs">
+                    <b className="text-text text-lg font-normal">{fmtRate(t.rate)}</b> msg/s
                   </span>
                 </header>
                 <ul className="parts list-none p-0 grid gap-[7px] !mt-[10px]">
@@ -215,7 +215,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
                   </div>
                 )}
                 {t.partitions.length > PREVIEW && (
-                  <button className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-[12px] leading-[normal] cursor-pointer [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-[-2px]" onClick={() => toggle(t.name)}>
+                  <button className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-xs leading-[normal] cursor-pointer [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-[-2px]" onClick={() => toggle(t.name)}>
                     {open ? "Show fewer" : `Show all ${t.partitions.length} partitions`}
                   </button>
                 )}
@@ -237,12 +237,12 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
               <article key={g.id} className={cardClass("group", g.id)} {...hoverProps("group", g.id)}>
                 <header className="flex items-baseline justify-between gap-[10px]">
                   <h3>{g.id}</h3>
-                  <span className={`state ${g.state} text-[11px] px-[9px] py-[2px] rounded-[99px] font-semibold whitespace-nowrap ${g.state === "Empty" ? "bg-chip-off text-muted" : "bg-chip text-chip-text"}`}>{g.state}</span>
+                  <span className={`state ${g.state} text-2xs px-[9px] py-[2px] rounded-[99px] font-semibold whitespace-nowrap ${g.state === "Empty" ? "bg-chip-off text-muted" : "bg-chip text-chip-text"}`}>{g.state}</span>
                 </header>
-                <p className="meta text-muted text-[12.5px] !mt-[3px]">
+                <p className="meta text-muted text-sm !mt-[3px]">
                   {g.members} member{g.members === 1 ? "" : "s"} · <b className={`${totalLevel} ${LEVEL_TEXT[totalLevel]} font-mono tabular-nums`}>{fmt(total)}</b> behind
                 </p>
-                <ul className="lags list-none p-0 grid gap-[5px] text-[13px] !mt-[10px]">
+                <ul className="lags list-none p-0 grid gap-[5px] text-base !mt-[10px]">
                   {Object.entries(g.lag).map(([topic, lag]) => (
                     <li key={topic} className={`${level(lag, lagT)} grid grid-cols-[10px_1fr_auto] gap-[9px] items-center`}>
                       <span className="dot w-[8px] h-[8px] rounded-[50%] [background:var(--c)]" />
@@ -261,7 +261,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
         <p className="empty loading px-[28px] text-muted">No topics or groups match</p>
       )}
-      <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-[12.5px]">
+      <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-sm">
         <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />caught up</span>
         <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />behind</span>
         <span className="bad inline-flex items-center gap-[8px] !text-muted"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />backed up</span>
