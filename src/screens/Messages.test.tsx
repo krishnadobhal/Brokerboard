@@ -4,7 +4,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import type { MessageRow, MessagePage, Row, Snapshot } from "../api";
 import Messages from "./Messages";
-import css from "../styles/messages.css?raw";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -91,10 +90,13 @@ it("the tools form has a submit button so Enter in the offset box works", async 
   expect(screen.getByLabelText("Go to offset").closest("form")!.querySelector("button[type=submit]")).not.toBeNull();
 });
 
-// jsdom has no layout, so assert the CSS rule: without a shrinkable column, a long unbroken value stretches .insp and the whole pane scrolls sideways instead of the <pre>.
-it("the detail pane gives its single column minmax(0, 1fr) so only the value <pre> scrolls sideways", () => {
-  expect(/\.insp \{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(css)).toBe(true);
-  expect(/\.insp pre \{[^}]*overflow:\s*auto/.test(css)).toBe(true);
+// jsdom has no layout, so assert the classes: without a shrinkable column, a long unbroken value stretches .insp and the whole pane scrolls sideways instead of the <pre>.
+it("the detail pane gives its single column minmax(0, 1fr) so only the value <pre> scrolls sideways", async () => {
+  await setup();
+  fireEvent.click(screen.getByText("order-999"));
+  const pane = screen.getByLabelText("Message detail");
+  expect(pane.className).toContain("grid-cols-[minmax(0,1fr)]");
+  expect(pane.querySelector("pre")!.className).toContain("overflow-auto");
 });
 
 it("renders one dot per group that has an entry (filled = consumed) and a divider per group", async () => {

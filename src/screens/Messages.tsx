@@ -7,7 +7,6 @@ import { useSettings, type Settings as S } from "../settings";
 import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
 import { Mark } from "./Flow";
-import "../styles/messages.css";
 
 interface Props {
   info: ClusterInfo;
@@ -21,6 +20,17 @@ interface Props {
 
 const PREVIEW = 200;
 const HIGHLIGHT_MAX = 50_000;
+
+// Whole class strings per state (never fragments) so Tailwind sees every utility. Each row/dot/tab state is one literal.
+const TAB_CLASS = {
+  on: "tab px-[14px] py-[6px] [border:1px_solid_var(--accent)] rounded-pill bg-accent text-on-accent font-ui font-semibold text-[13px] leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+  off: "tab px-[14px] py-[6px] [border:var(--pill-border)] rounded-pill bg-panel text-muted font-ui font-semibold text-[13px] leading-[normal] cursor-pointer focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2",
+};
+// hover stays 7% accent; a selected row keeps 15% on hover too (old `.msg.on` came after `.msg:hover`)
+const MSG_OFF = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-[13px] cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_7%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const MSG_ON = "msg grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] h-[40px] text-[13px] cursor-pointer [border-bottom:1px_solid_color-mix(in_srgb,var(--muted)_14%,transparent)] [background:color-mix(in_srgb,var(--accent)_15%,transparent)] hover:[background:color-mix(in_srgb,var(--accent)_15%,transparent)] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:-outline-offset-2";
+const DOT_TODO = "w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_10px_var(--ui)] [border:1.5px_solid_var(--warn)] text-warn";
+const DOT_DONE = "done w-[18px] h-[18px] rounded-[50%] grid place-items-center [font:700_10px_var(--ui)] [border:1.5px_solid_var(--ok)] bg-ok text-bg";
 
 function download(rows: Row[], format: S["exportFormat"], name: string) {
   const type = format === "json" ? "application/json" : "text/csv";
@@ -147,83 +157,83 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         </span>
         <SettingsButton />
       </header>
-      <nav className="crumbs" aria-label="Breadcrumb">
-        <button className="btn" onClick={onBack}>
+      <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-[13px]" aria-label="Breadcrumb">
+        <button className="btn !mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
           ← Back
         </button>
-        <button className="crumb" onClick={onBack}>
+        <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
           {info.cluster}
         </button>
         <span>/</span>
-        <button className="crumb" onClick={onBack}>
+        <button className="crumb p-0 border-0 [background:none] [font:inherit] text-muted cursor-pointer hover:text-text hover:underline focus-visible:text-text focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={onBack}>
           {topic}
         </button>
         <span>/</span>
-        <b>P{partition}</b>
+        <b className="text-text font-semibold">P{partition}</b>
       </nav>
-      <div className="ptitle">
-        <h1>
-          {topic} <span>/ partition {partition}</span>
+      <div className="ptitle flex flex-wrap items-end justify-between gap-[20px] pt-[12px] px-[28px]">
+        <h1 className="!font-ui !font-semibold !leading-[1.2] !text-[28px] ![letter-spacing:var(--h3-track)]">
+          {topic} <span className="text-muted font-medium">/ partition {partition}</span>
         </h1>
-        <div className="tabs" role="tablist">
+        <div className="tabs flex gap-[6px]" role="tablist">
           {ids.map((id) => (
-            <button key={id} className={`tab${id === partition ? " on" : ""}`} role="tab" aria-selected={id === partition} onClick={() => onPartition(id)}>
+            <button key={id} className={TAB_CLASS[id === partition ? "on" : "off"]} role="tab" aria-selected={id === partition} onClick={() => onPartition(id)}>
               P{id}
             </button>
           ))}
         </div>
       </div>
-      <div className="facts" aria-label="Partition facts">
+      <div className="facts flex flex-wrap gap-[28px] pt-[12px] px-[28px] text-[13px] text-muted" aria-label="Partition facts">
         {part ? (
           <>
             <span>
-              Offsets<b>{fmt(part.low)} to {fmt(part.high)}</b>
+              Offsets<b className="text-text font-mono font-medium !ml-[6px]">{fmt(part.low)} to {fmt(part.high)}</b>
             </span>
             <span>
-              Retained<b>{fmt(part.high - part.low)} msgs</b>
+              Retained<b className="text-text font-mono font-medium !ml-[6px]">{fmt(part.high - part.low)} msgs</b>
             </span>
             <span>
-              Leader<b>broker {part.leader}</b>
+              Leader<b className="text-text font-mono font-medium !ml-[6px]">broker {part.leader}</b>
             </span>
             <span>
-              Write rate<b>{fmtRate(part.rate)} msg/s</b>
+              Write rate<b className="text-text font-mono font-medium !ml-[6px]">{fmtRate(part.rate)} msg/s</b>
             </span>
           </>
         ) : (
           <span>Waiting for the first snapshot…</span>
         )}
       </div>
-      <main className="pbody">
+      <main className="pbody grid grid-cols-[minmax(0,1fr)_430px] [@media(max-width:1000px)]:grid-cols-[1fr] gap-[20px] pt-[18px] px-[28px] pb-[28px] items-start">
         <section
-          className="tablebox"
+          className="tablebox bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] overflow-hidden"
           aria-label="Messages"
           style={{ "--gw": `${Math.max(92, 23 * groups.length - 5)}px` } as React.CSSProperties}
           onMouseEnter={() => (hover.current = true)}
           onMouseLeave={() => (hover.current = false)}
         >
-          <form className="tools" onSubmit={submitGoto}>
-            <input className="search" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <input className="search off-in" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+          <form className="tools flex items-center gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
+            <input className="search flex-1 !w-auto min-w-0" placeholder="Filter by key or text" aria-label="Filter" value={filter} onChange={(e) => setFilter(e.target.value)} />
+            <input className="search flex-none !w-[140px] !font-mono" placeholder="Go to offset" aria-label="Go to offset" inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
             <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
             <button type="button" className="btn" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
               Export {st.exportFormat.toUpperCase()}
             </button>
-            <label className="tail">
-              <input type="checkbox" className="sr" checked={tail} onChange={(e) => setTail(e.target.checked)} />
-              <span className="sw" />
+            <label className="tail inline-flex items-center gap-[8px] text-[13px] text-text whitespace-nowrap cursor-pointer">
+              <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
+              <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
               Live tail
             </label>
           </form>
           {error && (
-            <p className="error pad" role="alert">
+            <p className="error pad px-[16px] py-[12px]" role="alert">
               {error}
             </p>
           )}
-          <div className="rows" ref={box} onScroll={(e) => {
+          <div className="rows max-h-[calc(100vh_-_380px)] min-h-[280px] overflow-auto" ref={box} onScroll={(e) => {
             const el = e.currentTarget;
             stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60;
           }}>
-            <div className="th">
+            <div className="th grid grid-cols-[84px_112px_104px_minmax(0,1fr)_54px_var(--gw,92px)] items-center gap-[12px] px-[16px] sticky top-0 z-[1] h-[34px] bg-panel [font:var(--label-font)] text-muted [border-bottom:var(--bar-border)]">
               <span>Offset</span>
               <span>Time</span>
               <span>Key</span>
@@ -231,14 +241,14 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               <span>Size</span>
               <span>Groups</span>
             </div>
-            <ul>
+            <ul className="list-none p-0">
               {items.map((it) =>
                 it.kind === "divider" ? (
-                  <li key={`d-${it.group}`} className="mark">
+                  <li key={`d-${it.group}`} className="mark flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-semibold text-[11.5px] leading-[normal] text-ok [background:color-mix(in_srgb,var(--ok)_9%,transparent)] after:content-[''] after:h-[1px] after:flex-1 after:bg-ok after:opacity-50">
                     {it.group} is here{it.committed !== null && ` · committed ${fmt(it.committed)}`}
                   </li>
                 ) : it.row.type === "gap" ? (
-                  <li key={`g-${it.row.from}`} className="gap">
+                  <li key={`g-${it.row.from}`} className="gap flex items-center gap-[12px] h-[30px] px-[16px] font-mono font-normal text-[11.5px] leading-[normal] text-muted [border-bottom:1px_dashed_color-mix(in_srgb,var(--muted)_30%,transparent)]">
                     {gapText(it.row)}
                   </li>
                 ) : (
@@ -248,19 +258,19 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 ),
               )}
             </ul>
-            {rows.length === 0 && !error && known && <p className="empty pad">No messages at or after this offset.</p>}
+            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px]">No messages at or after this offset.</p>}
             {rows.length === 0 && !error && !known && (
               <div aria-busy="true">
                 <p className="sr-only" role="status">Loading…</p>
                 {Array.from({ length: 12 }, (_, i) => (
-                  <div key={i} className="msg" style={{ cursor: "default" }}>
+                  <div key={i} className={MSG_OFF} style={{ cursor: "default" }}>
                     {[0, 1, 2, 3, 4, 5].map((c) => <span key={c} className="sk" style={{ height: 14, width: c === 3 ? `${50 + ((i * 37) % 45)}%` : "70%" }} />)}
                   </div>
                 ))}
               </div>
             )}
           </div>
-          <div className="more">
+          <div className="more !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-[13px] ![border-top:var(--bar-border)]">
             <span>
               Showing {fmt(shown.filter((r) => r.type === "message").length)} of {fmt(part ? part.high - part.low : rows.length)}
               {filter.trim() ? " (filtered)" : ""}
@@ -271,7 +281,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             </span>
           </div>
         </section>
-        <aside className="insp" aria-label="Message detail" aria-live="polite">
+        <aside className="insp sticky top-[16px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label="Message detail" aria-live="polite">
           {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty">Select a message to inspect it.</p>}
         </aside>
       </main>
@@ -285,7 +295,7 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
   const preview = m.kind === "bytes" && view !== "hex" && binaryAs === "base64" ? `bytes ${v}` : v;
   return (
     <li
-      className={`msg${on ? " on" : ""}`}
+      className={on ? MSG_ON : MSG_OFF}
       tabIndex={0}
       onClick={go}
       onKeyDown={(e) => {
@@ -295,16 +305,16 @@ function MessageLine({ m, groups, on, onSelect, view, binaryAs, time }: { view: 
         }
       }}
     >
-      <span className="o">{fmt(m.offset)}</span>
-      <span className="ts">{fmtTime(m.timestampMs, false, time)}</span>
-      <span className="k">{keyText(m.key, view)}</span>
-      <span className="v">{preview.slice(0, PREVIEW)}</span>
-      <span className="sz">{fmtSize(m.size)}</span>
-      <span className="dots" role="img" aria-label="consumer group status">
+      <span className="o font-mono tabular-nums">{fmt(m.offset)}</span>
+      <span className="ts font-mono tabular-nums text-muted">{fmtTime(m.timestampMs, false, time)}</span>
+      <span className="k font-mono tabular-nums overflow-hidden text-ellipsis whitespace-nowrap">{keyText(m.key, view)}</span>
+      <span className="v text-muted whitespace-nowrap overflow-hidden text-ellipsis font-mono text-[12.5px]">{preview.slice(0, PREVIEW)}</span>
+      <span className="sz font-mono tabular-nums text-muted text-right">{fmtSize(m.size)}</span>
+      <span className="dots flex gap-[5px]" role="img" aria-label="consumer group status">
         {groups.map((g) => {
           const done = !isPending(m.offset, g.committed);
           return (
-            <i key={g.group} className={done ? "done" : ""} title={`${g.group}: ${done ? "consumed" : "pending"}`}>
+            <i key={g.group} className={done ? DOT_DONE : DOT_TODO} title={`${g.group}: ${done ? "consumed" : "pending"}`}>
               {g.group[0]}
             </i>
           );
@@ -319,25 +329,25 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
   const label = view === "hex" ? "Value (hex)" : m.kind === "json" ? "Value" : m.kind === "text" ? "Value (text)" : `Value (bytes, ${binaryAs === "utf8" ? "utf-8" : "base64"})`;
   return (
     <>
-      <h2>Offset {fmt(m.offset)}</h2>
-      <dl>
-        <dt>Key</dt>
-        <dd>{m.key === null ? "(none)" : keyText(m.key, view)}</dd>
-        <dt>Time</dt>
-        <dd>{fmtTime(m.timestampMs, true, time === "relative" ? "local" : time)}</dd>
-        <dt>Size</dt>
-        <dd>{fmtSize(m.size)}</dd>
-        <dt>Partition</dt>
-        <dd>P{partition}</dd>
+      <h2 className="font-ui font-semibold text-[17px] leading-[1.2]">Offset {fmt(m.offset)}</h2>
+      <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-[13px]">
+        <dt className="text-muted">Key</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">{m.key === null ? "(none)" : keyText(m.key, view)}</dd>
+        <dt className="text-muted">Time</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">{fmtTime(m.timestampMs, true, time === "relative" ? "local" : time)}</dd>
+        <dt className="text-muted">Size</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">{fmtSize(m.size)}</dd>
+        <dt className="text-muted">Partition</dt>
+        <dd className="font-mono [overflow-wrap:anywhere]">P{partition}</dd>
       </dl>
       <div>
-        <h4>Headers</h4>
+        <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Headers</h4>
         {m.headers.length ? (
-          <dl>
+          <dl className="grid grid-cols-[78px_1fr] gap-[6px_12px] text-[13px]">
             {m.headers.map((h, i) => (
               <Fragment key={i}>
-                <dt>{h.key}</dt>
-                <dd>{h.value}</dd>
+                <dt className="text-muted">{h.key}</dt>
+                <dd className="font-mono [overflow-wrap:anywhere]">{h.value}</dd>
               </Fragment>
             ))}
           </dl>
@@ -346,26 +356,26 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
         )}
       </div>
       <div>
-        <h4>{label}</h4>
-        <pre>{json && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
+        <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">{label}</h4>
+        <pre className="font-mono text-[13px] leading-[1.6] px-[14px] py-[12px] [border-radius:calc(var(--radius)_-_4px)] [background:color-mix(in_srgb,var(--muted)_10%,var(--panel))] overflow-auto max-h-[240px]">{json && text.length <= HIGHLIGHT_MAX ? <Json text={text} /> : text}</pre>
       </div>
       {groups.length > 0 && (
         <div>
-          <h4>Consumer groups</h4>
-          <ul className="gstat">
+          <h4 className="[font:var(--label-font)] text-muted !mb-[6px]">Consumer groups</h4>
+          <ul className="gstat list-none p-0 grid gap-[7px] text-[13px]">
             {groups.map((g) => {
               const n = toGo(m.offset, g.committed, low);
               return (
-                <li key={g.group} className={n === 0 ? "ok" : "warn"}>
+                <li key={g.group} className={n === 0 ? "ok grid grid-cols-[1fr_auto] gap-[8px]" : "warn grid grid-cols-[1fr_auto] gap-[8px]"}>
                   <span>{g.group}</span>
-                  <b>{n === 0 ? "consumed" : `${fmt(n)} to go`}</b>
+                  <b className="font-mono font-medium [color:var(--c)]">{n === 0 ? "consumed" : `${fmt(n)} to go`}</b>
                 </li>
               );
             })}
           </ul>
         </div>
       )}
-      <button className="copy" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
+      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-[13px] leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
         Copy value
       </button>
     </>
@@ -380,7 +390,7 @@ function Json({ text }: { text: string }) {
   for (const m of text.matchAll(TOKEN)) {
     if (m.index > at) out.push(text.slice(at, m.index));
     out.push(
-      <span key={m.index} className={m[1] ? (m[2] ? "jk" : "js") : "jn"}>
+      <span key={m.index} className={m[1] ? (m[2] ? "jk text-accent" : "js text-ok") : "jn text-warn"}>
         {m[1] ?? m[3] ?? m[4]}
       </span>,
     );
