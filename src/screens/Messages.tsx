@@ -6,7 +6,6 @@ import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, l
 import { useSettings, type Settings as S } from "../settings";
 import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../ClusterSwitch";
-import { Mark } from "./Flow";
 
 interface Props {
   info: ClusterInfo;
@@ -146,10 +145,6 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   return (
     <>
       <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
-        <div className="brand flex items-center gap-[10px] [font:var(--brand-font)] [letter-spacing:var(--brand-track)] [&_svg]:w-[22px] [&_svg]:h-[22px]">
-          <Mark />
-          Kafka Visualizer
-        </div>
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
           <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
@@ -281,7 +276,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             </span>
           </div>
         </section>
-        <aside className="insp sticky top-[16px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label="Message detail" aria-live="polite">
+        <aside className="insp sticky top-[52px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label="Message detail" aria-live="polite">
           {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">Select a message to inspect it.</p>}
         </aside>
       </main>

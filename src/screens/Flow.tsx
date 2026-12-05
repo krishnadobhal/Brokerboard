@@ -139,10 +139,6 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
   return (
     <>
       <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
-        <div className="brand flex items-center gap-[10px] [font:var(--brand-font)] [letter-spacing:var(--brand-track)] [&_svg]:w-[22px] [&_svg]:h-[22px]">
-          <Mark />
-          Kafka Visualizer
-        </div>
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <input
           className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2"
