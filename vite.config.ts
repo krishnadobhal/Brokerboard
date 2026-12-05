@@ -6,5 +6,5 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   clearScreen: false,
   server: { port: 1420, strictPort: true },
-  test: { css: true, environment: "jsdom", setupFiles: ["./src/test-setup.ts"] },
+  test: { css: true, environment: "jsdom", setupFiles: ["./src/test-setup.ts"], exclude: ["**/node_modules/**", ".claude/**"] },
 });
