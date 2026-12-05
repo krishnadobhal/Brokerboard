@@ -1,0 +1,22 @@
+# Backend guidelines
+
+Rust, Tauri 2 commands, `rdkafka`. Code in `src-tauri/src`, tests in `src-tauri/tests`.
+
+## Reuse first
+- Search before writing: `grep` for the fn, type, trait or const. Reuse or extend it, never duplicate.
+- Kafka access goes through the `ClusterReader` trait (`reader.rs`). A new call needs a trait method, a fake-cluster implementation, a real `RdkafkaReader` implementation (`kafka.rs`) and a test.
+- Reuse existing helpers and timeouts (`RdkafkaReader::with_timeouts`). No magic numbers.
+- Secrets only through the `Secrets` trait in `store.rs` (OS keychain, `MemSecrets` in tests). Never in settings, files or logs.
+- Commands in `lib.rs` stay thin: parse args, call a module function, map the error. Logic lives in the module so it can be tested without Tauri.
+- Reuse the existing error type and conversions. Return `Result`, no `unwrap` or `expect` on command paths.
+- No new crate if std or an installed crate does it.
+
+## Rules
+- Read-only towards Kafka: no produce, commit, offset reset or topic changes. A test greps `src-tauri/src` for write APIs.
+- Do not add fields to `ConnConfig`: tests construct it literally. Pass extra options as command arguments or builder methods.
+- Cap anything the UI can request (see `MAX_PAGE` in `lib.rs`).
+- New command: add it to `generate_handler!` and a typed wrapper in `src/api.ts`.
+
+## Tests
+- Test first. Integration tests in `src-tauri/tests` (`app.rs`, `data_layer.rs`), load tests are `#[ignore]` (`load.rs`, `scale.rs`).
+- Run `cargo test` in `src-tauri`. Add `%USERPROFILE%\.cargo\bin` to PATH and redirect output to a file: linker warnings flood the console.
