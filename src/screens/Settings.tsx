@@ -10,9 +10,11 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import * as api from "../lib/api";
 import licenses from "../licenses.json";
 import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
+import { fuzzyMatch } from "../utils/fuzzy";
+import { alerts,lastSnapshot, type Rule } from "../utils/alerts";
 import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../utils/themes";
 
-const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Keybindings", "Advanced", "About"] as const;
+const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Advanced", "About"] as const;
 type Group = (typeof GROUPS)[number];
 const GROUP_KEY: Record<Group, LocaleKey> = {
   Appearance: "settings.group.appearance",
@@ -20,6 +22,7 @@ const GROUP_KEY: Record<Group, LocaleKey> = {
   Messages: "settings.group.messages",
   "Data display": "settings.group.dataDisplay",
   Connection: "settings.group.connection",
+  Alerts: "settings.group.alerts",
   Keybindings: "settings.group.keys",
   Advanced: "settings.group.advanced",
   About: "settings.group.about",
@@ -30,6 +33,7 @@ const BLURB: Record<Group, LocaleKey> = {
   Messages: "settings.blurb.messages",
   "Data display": "settings.blurb.dataDisplay",
   Connection: "settings.blurb.connection",
+  Alerts: "settings.blurb.alerts",
   Keybindings: "settings.blurb.keys",
   Advanced: "settings.blurb.advanced",
   About: "settings.blurb.about",
@@ -75,7 +79,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
   return (
     <Modal label={t("settings.title")} onClose={onClose} className="w-[min(1100px,calc(92vw/var(--zoom,1)))] h-[min(860px,calc(90vh/var(--zoom,1)))] open:flex">
       <nav className="s-nav w-[220px] flex-none p-[16px_10px] flex flex-col gap-[2px] overflow-auto [@media(max-width:720px)]:w-[150px]" aria-label={t("settings.groupsAria")}>
-        <div className="m-[4px_0_20px]">
+        <div className="m-[4px_0_32px]">
           <Search ref={search} onChange={setQuery} placeholder={t("settings.search")} hint="/" debounce duration={150} />
         </div>
         {GROUPS.map((g) =>
@@ -108,6 +112,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 {g === "Messages" && <MessagesGroup d={draft} set={set} />}
                 {g === "Data display" && <DisplayGroup d={draft} set={set} />}
                 {g === "Connection" && <ConnectionGroup d={draft} set={set} />}
+                {g === "Alerts" && <AlertsGroup />}
                 {g === "Keybindings" && <KeysGroup />}
                 {g === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), onClose())} />}
                 {g === "About" && <About d={draft} />}
@@ -134,7 +139,7 @@ type P = { d: Settings; set: Set };
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
   const q = useContext(Query);
-  if (q && !`${label} ${hint ?? ""}`.toLowerCase().includes(q)) return null;
+  if (q && !fuzzyMatch(q, `${label} ${hint ?? ""}`)) return null;
   return (
     <div className="s-row grid grid-cols-[260px_1fr] gap-[24px] p-[20px_0] [border-bottom:var(--bar-border)] items-start last:[border-bottom:0] [@media(max-width:720px)]:grid-cols-[1fr] [@media(max-width:720px)]:gap-[10px]">
       <div>
@@ -200,11 +205,27 @@ function Seg<T extends string | number>({ label, value, opts, onChange }: { labe
   );
 }
 
-const Num = ({ label, value, onChange, unit }: { label: string; value: number; onChange: (v: number) => void; unit?: string }) => (
-  <span>
-    <Input type="number" aria-label={label} className="w-[96px]" value={value} onChange={(e) => onChange(Number(e.target.value))} /> {unit}
-  </span>
-);
+const Num = ({ label, value, onChange, unit, min = 0 }: { label: string; value: number; onChange: (v: number) => void; unit?: string; min?: number }) => {
+  const [text, setText] = useState<string | null>(null); // draft while typing, so the box can be emptied; null = show the saved value
+  return (
+    <span>
+      <Input
+        type="number"
+        aria-label={label}
+        min={min}
+        className="w-[96px]"
+        value={text ?? value}
+        onChange={(e) => {
+          setText(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value !== "" && n >= min) onChange(n);
+        }}
+        onBlur={() => setText(null)}
+      />{" "}
+      {unit}
+    </span>
+  );
+};
 
 function Preview({ p }: { p: Palette }) {
   return (
@@ -389,6 +410,48 @@ const KEYS: [string, LocaleKey][] = [
   ["Esc", "settings.keys.dropdownClose"],
 ];
 // ponytail: read-only list; the app has no remappable shortcuts yet, add editing when it does.
+/** Rule CRUD; saves instantly (own store, not the Save/Cancel draft). Group/topic pickers use the latest Flow snapshot, free text before one exists. */
+function AlertsGroup() {
+  useLocale();
+  const rules = alerts.use();
+  const snap = lastSnapshot();
+  const field = (label: string, value: string, names: string[] | undefined, onChange: (v: string) => void) =>
+    names?.length ? (
+      <Dropdown label={label} value={value} options={names.map((n) => ({ value: n, label: n }))} onChange={onChange} />
+    ) : (
+      <Input aria-label={label} placeholder={label} value={value} onChange={(e) => onChange(e.target.value)} />
+    );
+  const lab = (label: string, el: React.ReactNode) => <div className="flex flex-col gap-[2px]"><span className="text-[11px] text-muted">{label}</span>{el}</div>; // visible captions: aria-label alone left the number boxes unlabeled
+  const row = (r: Rule) => (
+    <div key={r.id} role="group" aria-label={t(r.kind === "lag" ? "alerts.kindLag" : "alerts.kindIdle")} className="s-row flex flex-wrap items-end gap-[10px] py-[10px]">
+      <Switch label={t("alerts.enabled")} on={r.enabled} onChange={(v) => alerts.update(r.id, { enabled: v })} />
+      {lab(t("alerts.name"), <Input aria-label={t("alerts.name")} placeholder={t("alerts.name")} value={r.name} onChange={(e) => alerts.update(r.id, { name: e.target.value })} />)}
+      {r.kind === "lag" ? (
+        <>
+          {lab(t("alerts.group"), field(t("alerts.group"), r.group, snap?.groups.map((g) => g.id), (v) => alerts.update(r.id, { group: v })))}
+          {lab(t("alerts.over"), <Num min={1} label={t("alerts.over")} value={r.over} onChange={(v) => alerts.update(r.id, { over: v })} />)}
+        </>
+      ) : (
+        <>
+          {lab(t("alerts.topic"), field(t("alerts.topic"), r.topic, snap?.topics.map((x) => x.name), (v) => alerts.update(r.id, { topic: v })))}
+          {lab(t("alerts.minutes"), <Num min={1} label={t("alerts.minutes")} value={r.minutes} onChange={(v) => alerts.update(r.id, { minutes: v })} />)}
+        </>
+      )}
+      {lab(t("alerts.cooldown"), <Num min={1} label={t("alerts.cooldown")} value={r.cooldownMin} onChange={(v) => alerts.update(r.id, { cooldownMin: v })} />)}
+      <Button onClick={() => alerts.remove(r.id)}>{t("alerts.delete")}</Button>
+    </div>
+  );
+  return (
+    <>
+      {rules.length ? rules.map(row) : <p className="text-muted">{t("alerts.none")}</p>}
+      <div className="flex gap-[10px] pt-[8px]">
+        <Button onClick={() => alerts.add({ enabled: true, name: "", cooldownMin: 15, kind: "lag", group: snap?.groups[0]?.id ?? "", over: 1000 })}>{t("alerts.addLag")}</Button>
+        <Button onClick={() => alerts.add({ enabled: true, name: "", cooldownMin: 15, kind: "idle", topic: snap?.topics[0]?.name ?? "", minutes: 10 })}>{t("alerts.addIdle")}</Button>
+      </div>
+    </>
+  );
+}
+
 const KeysGroup = () => (
   <>
     {KEYS.map(([keys, label]) => (
