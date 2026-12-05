@@ -37,19 +37,19 @@ export default function ClusterSwitch({ info, onSwitched, onAddCluster }: Switch
   return (
     <span className="pill switch">
       cluster
-      <select aria-label="Cluster" value={current} disabled={busy} onChange={(e) => pick(e.target.value)}>
-        {!current && <option value="">{info.cluster}</option>}
+      <select className="[font-family:inherit] [font-size:inherit] [font-style:inherit] [line-height:inherit] [font-weight:600] text-text bg-transparent [border:0] rounded-[4px] p-[0_2px] cursor-pointer hover:bg-track focus-visible:bg-track" aria-label="Cluster" value={current} disabled={busy} onChange={(e) => pick(e.target.value)}>
+        {!current && <option className="bg-panel text-text" value="">{info.cluster}</option>}
         {list.map((c) => (
-          <option key={c.id} value={c.id}>
+          <option className="bg-panel text-text" key={c.id} value={c.id}>
             {c.name}
           </option>
         ))}
-        <option value="demo">demo</option>
-        <option value="+add">Add cluster…</option>
+        <option className="bg-panel text-text" value="demo">demo</option>
+        <option className="bg-panel text-text" value="+add">Add cluster…</option>
       </select>
       · {info.brokers} {info.brokers === 1 ? "broker" : "brokers"}
       {error && (
-        <b className="bad" role="alert" title={error}>
+        <b className="bad max-w-[240px] overflow-hidden text-ellipsis whitespace-nowrap" role="alert" title={error}>
           {error}
         </b>
       )}

@@ -56,18 +56,18 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
   }
 
   return (
-    <form className="card form" onSubmit={save}>
+    <form className="card form grid gap-[14px]" onSubmit={save}>
       <h3>{editing ? "Edit cluster" : "Add cluster"}</h3>
-      <label>
+      <label className="block [font:var(--label-font)] text-muted">
         Name
-        <input className="field" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="prod-eu-1" autoFocus />
+        <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.name} onChange={(e) => set("name", e.target.value)} placeholder="prod-eu-1" autoFocus />
       </label>
       <div className="f" role="group" aria-labelledby="brokers-label">
-        <span id="brokers-label" className="brokers-label">Bootstrap servers</span>
+        <span id="brokers-label" className="brokers-label block [font:var(--label-font)] text-muted">Bootstrap servers</span>
         {d.brokers.map((b, i) => (
-          <div className="row broker" key={i}>
+          <div className="row broker flex items-center gap-[8px]" key={i}>
             <input
-              className="field mono"
+              className="field mono block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1"
               aria-label={`Broker ${i + 1}`}
               value={b}
               onChange={(e) => setBroker(i, e.target.value)}
@@ -86,9 +86,9 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
           + Add broker
         </button>
       </div>
-      <label>
+      <label className="block [font:var(--label-font)] text-muted">
         Security
-        <select className="field" value={d.security} onChange={(e) => set("security", e.target.value as Security)}>
+        <select className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.security} onChange={(e) => set("security", e.target.value as Security)}>
           {Object.entries(SECURITY_LABEL).map(([v, l]) => (
             <option key={v} value={v}>
               {l}
@@ -98,9 +98,9 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
       </label>
       {sasl && (
         <>
-          <label>
+          <label className="block [font:var(--label-font)] text-muted">
             Mechanism
-            <select className="field" value={d.mechanism} onChange={(e) => set("mechanism", e.target.value as Mechanism)}>
+            <select className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.mechanism} onChange={(e) => set("mechanism", e.target.value as Mechanism)}>
               {Object.entries(MECHANISM_LABEL).map(([v, l]) => (
                 <option key={v} value={v}>
                   {l}
@@ -108,14 +108,14 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
               ))}
             </select>
           </label>
-          <label>
+          <label className="block [font:var(--label-font)] text-muted">
             Username
-            <input className="field" value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
+            <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" value={d.username} onChange={(e) => set("username", e.target.value)} autoComplete="off" />
           </label>
           <div className="f">
-            <label>
+            <label className="block [font:var(--label-font)] text-muted">
               Password
-              <input className="field" type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
+              <input className="field block w-full p-[7px_12px] rounded-pill [border:var(--pill-border)] bg-panel text-text placeholder:text-muted placeholder:opacity-[0.7] focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2" type="password" value={d.password} onChange={(e) => set("password", e.target.value)} autoComplete="new-password" placeholder={editing ? "••••••••" : ""} />
             </label>
             <small>{editing ? "Leave blank to keep the saved password." : "Stored in the OS keychain, never in a file."}</small>
           </div>
@@ -126,7 +126,7 @@ function ClusterForm({ draft: initial, onSaved, onCancel }: { draft: Draft; onSa
           {error}
         </p>
       )}
-      <div className="row">
+      <div className="row flex items-center gap-[8px]">
         <button className="btn primary" type="submit" disabled={!valid || saving}>
           Save
         </button>
@@ -171,28 +171,28 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
   }
 
   const busy = connecting !== null;
-  const errorFor = (id: string) => error?.id === id && <p className="error" role="alert">{error.text}</p>;
+  const errorFor = (id: string) => error?.id === id && <p className="error col-span-full" role="alert">{error.text}</p>;
 
   return (
-    <main className="connect">
+    <main className="connect grid gap-[18px] w-[min(640px,100%)] p-[56px_28px_40px]">
       <header className="hero">
         <div className="hero-top">
           <h1>Connect to a cluster</h1>
           <SettingsButton />
         </div>
-        <p>Read-only: this app never produces, commits offsets or changes topics.</p>
+        <p className="text-muted">Read-only: this app never produces, commits offsets or changes topics.</p>
       </header>
 
-      <section className="clusters" aria-label="Saved clusters">
+      <section className="clusters grid gap-[10px]" aria-label="Saved clusters">
         {clusters.length === 0 && <p className="empty">No saved clusters yet.</p>}
         {clusters.map((c) => (
-          <div className="card cluster" key={c.id}>
-            <div className="info">
+          <div className="card cluster grid grid-cols-[1fr_auto] items-center gap-[10px_12px]" key={c.id}>
+            <div className="info grid gap-[3px] min-w-0">
               <h3>{c.name}</h3>
-              <span className="mono servers">{c.bootstrapServers}</span>
+              <span className="mono servers font-mono tabular-nums text-muted text-[12.5px] overflow-hidden text-ellipsis whitespace-nowrap">{c.bootstrapServers}</span>
             </div>
             <span className="state">{SECURITY_LABEL[c.security]}</span>
-            <div className="row">
+            <div className="row flex items-center gap-[8px] col-span-full">
               <button className="btn primary" aria-label={`Connect ${c.name}`} disabled={busy} onClick={() => open(c.id, () => api.connect(c.id, getSettings().requestTimeoutSec, getSettings().connectTimeoutSec))}>
                 {connecting === c.id ? "Connecting…" : "Connect"}
               </button>
@@ -225,16 +225,16 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
           }}
         />
       ) : (
-        <div className="row">
+        <div className="row flex items-center gap-[8px]">
           <button className="btn" onClick={() => setForm(blank)}>
             Add cluster
           </button>
         </div>
       )}
 
-      <footer className="demo">
+      <footer className="demo grid grid-cols-[1fr_auto] items-center gap-[8px_16px] pt-[18px] [border-top:var(--bar-border)] text-muted">
         <div>
-          <b>No cluster at hand?</b>
+          <b className="text-text font-semibold">No cluster at hand?</b>
           <span> Explore the app with generated data.</span>
         </div>
         <button className="btn" disabled={busy} onClick={() => open("demo", api.connectDemo)}>
