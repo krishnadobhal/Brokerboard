@@ -221,7 +221,7 @@ it("Alerts: add, edit, toggle and delete rules; pickers come from the last snaps
   expect(alerts.get()[0].enabled).toBe(false);
 
   // with a snapshot: topic picker is a dropdown
-  runAlerts({ cluster: "c", brokers: 1, groups: [], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] }, { fired: {}, hw: {} });
+  runAlerts({ cluster: "c", brokers: 1, brokerList: [], groups: [], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] }, { fired: {}, hw: {} });
   fireEvent.click(within(d).getByRole("button", { name: "Add no-messages rule" }));
   const idle = within(d).getByRole("group", { name: "No messages" });
   pick("Topic", "orders", idle);

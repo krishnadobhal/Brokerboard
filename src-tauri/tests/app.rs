@@ -1,7 +1,7 @@
 //! Phase 2: saved-cluster store, connection mapping, and the command layer (no Tauri runtime).
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
-use kafka_visualizer::{conn_config, connect_demo, disconnect, produce, read, snapshot, Shared};
+use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, disconnect, produce, read, snapshot, Shared, TopicFilter};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -172,7 +172,7 @@ fn conn_config_maps_every_security_kind() {
 fn not_connected_errors() {
     let s = Shared::default();
     assert_eq!(snapshot(&s, false).unwrap_err(), "not connected");
-    assert_eq!(read(&s, "orders", 0, 0, 10).unwrap_err(), "not connected");
+    assert_eq!(read(&s, "orders", 0, 0, 10, "").unwrap_err(), "not connected");
 }
 
 #[test]
@@ -206,11 +206,11 @@ fn demo_connect_snapshot_rates_and_disconnect() {
 fn read_messages_through_command_layer() {
     let s = Shared::default();
     connect_demo(&s).unwrap();
-    let page = read(&s, "orders", 0, 1100, 5).unwrap();
+    let page = read(&s, "orders", 0, 1100, 5, "").unwrap();
     assert_eq!(page.rows.len(), 5);
     // limit is clamped, not trusted
-    assert!(read(&s, "orders", 0, 1000, 1_000_000).unwrap().rows.len() <= 500);
-    assert!(read(&s, "nope", 0, 0, 5).is_err());
+    assert!(read(&s, "orders", 0, 1000, 1_000_000, "").unwrap().rows.len() <= 500);
+    assert!(read(&s, "nope", 0, 0, 5, "").is_err());
 }
 
 fn offsets(page: &kafka_visualizer::model::MessagePage) -> Vec<i64> {
@@ -222,7 +222,7 @@ fn offsets(page: &kafka_visualizer::model::MessagePage) -> Vec<i64> {
 fn read_from_a_mid_offset_starts_there() {
     let s = Shared::default();
     connect_demo(&s).unwrap();
-    let page = read(&s, "orders", 0, 5000, 3).unwrap();
+    let page = read(&s, "orders", 0, 5000, 3, "").unwrap();
     assert_eq!(offsets(&page), vec![5000, 5001, 5002]);
 }
 
@@ -230,7 +230,7 @@ fn read_from_a_mid_offset_starts_there() {
 fn read_past_the_high_watermark_is_empty() {
     let s = Shared::default();
     connect_demo(&s).unwrap();
-    assert!(read(&s, "orders", 0, 100_000_000, 10).unwrap().rows.is_empty());
+    assert!(read(&s, "orders", 0, 100_000_000, 10, "").unwrap().rows.is_empty());
 }
 
 #[test]
@@ -239,12 +239,12 @@ fn read_inside_a_compacted_gap_reports_it() {
     let s = Shared::default();
     connect_demo(&s).unwrap();
     // inventory/0: offsets 45..=49 of every 50 are gone
-    let page = read(&s, "inventory", 0, 43, 4).unwrap();
+    let page = read(&s, "inventory", 0, 43, 4, "").unwrap();
     assert_eq!(page.rows[..3].iter().map(|r| matches!(r, Row::Gap { .. })).collect::<Vec<_>>(), vec![false, false, true]);
     assert_eq!(page.rows[2], Row::Gap { from: 45, to: 49 });
     assert_eq!(offsets(&page), vec![43, 44, 45, 50, 51]);
     // starting inside the gap: leading gap from the requested offset
-    let page = read(&s, "inventory", 0, 47, 2).unwrap();
+    let page = read(&s, "inventory", 0, 47, 2, "").unwrap();
     assert_eq!(page.rows[0], Row::Gap { from: 47, to: 49 });
     assert_eq!(offsets(&page), vec![47, 50, 51]);
 }
@@ -284,4 +284,55 @@ fn produce_needs_a_connection_and_caps_payload() {
     assert_eq!(p.partition, 0);
     assert!(produce(&s, "orders", Some(0), None, &[], &"x".repeat(1_000_001)).is_err());
     assert!(produce(&s, "nope", None, None, &[], "x").is_err());
+}
+
+#[test]
+fn cluster_topics_filters_in_the_backend() {
+    let s = Shared::default();
+    let f = TopicFilter::default();
+    assert_eq!(cluster_topics(&s, &f).unwrap_err(), "not connected");
+    connect_demo(&s).unwrap();
+    let all = cluster_topics(&s, &f).unwrap();
+    assert!(all.len() > 1);
+    let by_name = cluster_topics(&s, &TopicFilter { query: "ORDERS".into(), ..f.clone() }).unwrap();
+    assert!(!by_name.is_empty() && by_name.iter().all(|t| t.name.contains("orders")));
+    let urp = cluster_topics(&s, &TopicFilter { only_urp: true, ..f.clone() }).unwrap();
+    assert!(!urp.is_empty() && urp.iter().all(|t| t.partitions.iter().all(|p| p.under_replicated)));
+    let b1 = cluster_topics(&s, &TopicFilter { broker: Some(1), ..f.clone() }).unwrap();
+    assert!(b1.iter().all(|t| t.partitions.iter().all(|p| p.leader == 1)));
+    let n = |v: &[kafka_visualizer::Topic]| v.iter().map(|t| t.partitions.len()).sum::<usize>();
+    assert!(n(&b1) > 0 && n(&b1) < n(&all)); // a broker filter must actually narrow the table
+    let none = cluster_topics(&s, &TopicFilter { broker: Some(999), ..f }).unwrap();
+    assert!(none.is_empty());
+}
+
+#[test]
+fn read_filters_messages_by_key_or_value_in_the_backend() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    let all = read(&s, "orders", 0, 1000, 50, "").unwrap();
+    assert!(all.rows.len() > 1);
+    let first = match &all.rows[0] { kafka_visualizer::Row::Message(m) => m.clone(), _ => panic!("expected a message") };
+    let q = first.value.chars().take(6).collect::<String>().to_uppercase();
+    let hit = read(&s, "orders", 0, 1000, 50, &format!("  {q} ")).unwrap();
+    assert!(!hit.rows.is_empty() && hit.rows.len() <= all.rows.len());
+    assert!(hit.rows.iter().all(|r| matches!(r, kafka_visualizer::Row::Message(m)
+        if m.value.to_uppercase().contains(&q) || m.key.as_deref().unwrap_or("").to_uppercase().contains(&q))));
+    assert!(read(&s, "orders", 0, 1000, 50, "zzz-no-such-text").unwrap().rows.is_empty());
+}
+
+#[test]
+fn search_snapshot_filters_topics_and_groups_in_the_backend() {
+    let s = Shared::default();
+    assert_eq!(search_snapshot(&s, "x", false).unwrap_err(), "not connected");
+    connect_demo(&s).unwrap();
+    let all = search_snapshot(&s, "  ", false).unwrap();
+    let by_topic = search_snapshot(&s, "ORDERS", false).unwrap();
+    assert!(by_topic.topics.iter().any(|t| t.name == "orders") && by_topic.topics.len() < all.topics.len());
+    assert!(by_topic.groups.iter().all(|g| g.lag.contains_key("orders")));
+    let by_group = search_snapshot(&s, "billing", false).unwrap();
+    assert!(by_group.groups.iter().any(|g| g.id == "billing"));
+    assert!(by_group.topics.iter().all(|t| by_group.groups.iter().any(|g| g.id == "billing" && g.lag.contains_key(&t.name))));
+    assert!(search_snapshot(&s, "zzz", false).unwrap().topics.is_empty());
+    assert!(search_snapshot(&s, "", true).unwrap().topics.iter().all(|t| !t.internal));
 }

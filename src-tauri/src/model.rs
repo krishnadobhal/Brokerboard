@@ -18,9 +18,17 @@ pub struct Produced {
 pub struct RawSnapshot {
     pub cluster: String,
     pub brokers: usize,
+    pub broker_list: Vec<Broker>,
     pub taken_at_ms: i64,
     pub topics: Vec<RawTopic>,
     pub groups: Vec<RawGroup>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Broker {
+    pub id: i32,
+    pub host: String,
+    pub port: i32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -37,6 +45,8 @@ pub struct RawPartition {
     pub low: i64,
     pub high: i64,
     pub leader: i32,
+    pub replicas: Vec<i32>,
+    pub isr: Vec<i32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -74,6 +84,7 @@ pub struct RawMessage {
 pub struct Snapshot {
     pub cluster: String,
     pub brokers: usize,
+    pub broker_list: Vec<Broker>,
     pub topics: Vec<Topic>,
     pub groups: Vec<Group>,
 }
@@ -95,6 +106,10 @@ pub struct Partition {
     pub low: i64,
     pub high: i64,
     pub leader: i32,
+    pub replicas: Vec<i32>,
+    pub isr: Vec<i32>,
+    /// fewer in-sync replicas than assigned replicas
+    pub under_replicated: bool,
     pub rate: f64,
 }
 
@@ -189,7 +204,16 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
             let partitions: Vec<Partition> = t
                 .partitions
                 .iter()
-                .map(|p| Partition { id: p.id, low: p.low, high: p.high, leader: p.leader, rate: partition_rate(prev, cur, &t.name, p) })
+                .map(|p| Partition {
+                    id: p.id,
+                    low: p.low,
+                    high: p.high,
+                    leader: p.leader,
+                    replicas: p.replicas.clone(),
+                    isr: p.isr.clone(),
+                    under_replicated: p.isr.len() < p.replicas.len(),
+                    rate: partition_rate(prev, cur, &t.name, p),
+                })
                 .collect();
             Topic { name: t.name.clone(), internal: t.name.starts_with("__"), rate: partitions.iter().map(|p| p.rate).sum(), partitions }
         })
@@ -213,7 +237,56 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
         })
         .collect();
 
-    Snapshot { cluster: cur.cluster.clone(), brokers: cur.brokers, topics, groups }
+    Snapshot { cluster: cur.cluster.clone(), brokers: cur.brokers, broker_list: cur.broker_list.clone(), topics, groups }
+}
+
+/// Cluster-screen filters, applied in the backend.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TopicFilter {
+    /// case-insensitive topic-name substring
+    pub query: String,
+    /// keep partitions this broker leads
+    pub broker: Option<i32>,
+    pub only_urp: bool,
+}
+
+/// Drops non-matching partitions, then topics left with none.
+pub fn filter_topics(mut topics: Vec<Topic>, f: &TopicFilter) -> Vec<Topic> {
+    let q = f.query.trim().to_lowercase();
+    topics.retain(|t| t.name.to_lowercase().contains(&q));
+    for t in &mut topics {
+        t.partitions
+            .retain(|p| (!f.only_urp || p.under_replicated) && f.broker.is_none_or(|b| p.leader == b));
+    }
+    topics.retain(|t| !t.partitions.is_empty());
+    topics
+}
+
+/// Flow search: topics match by name, groups by id; a hit keeps what it is connected to.
+pub fn filter_snapshot(mut s: Snapshot, query: &str) -> Snapshot {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return s;
+    }
+    let has = |x: &str| x.to_lowercase().contains(&q);
+    let topic_hit: Vec<String> = s.topics.iter().filter(|t| has(&t.name)).map(|t| t.name.clone()).collect();
+    let group_hit: Vec<String> = s.groups.iter().filter(|g| has(&g.id)).map(|g| g.id.clone()).collect();
+    s.groups.retain(|g| group_hit.contains(&g.id) || g.lag.keys().any(|t| topic_hit.contains(t)));
+    let shown: Vec<String> = s.groups.iter().filter(|g| group_hit.contains(&g.id)).flat_map(|g| g.lag.keys().cloned()).collect();
+    s.topics.retain(|t| topic_hit.contains(&t.name) || shown.contains(&t.name));
+    s
+}
+
+/// Message filter: case-insensitive substring of key or value. Gaps are dropped while a filter is set.
+pub fn filter_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
+    let q = query.trim().to_lowercase();
+    if q.is_empty() {
+        return rows;
+    }
+    rows.into_iter()
+        .filter(|r| matches!(r, Row::Message(m) if m.value.to_lowercase().contains(&q) || m.key.as_deref().is_some_and(|k| k.to_lowercase().contains(&q))))
+        .collect()
 }
 
 pub fn hide_internal(mut s: Snapshot) -> Snapshot {

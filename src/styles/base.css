@@ -137,7 +137,7 @@ html[data-anim="off"] *::after {
 .s-card b { margin-top: 8px; }
 .s-editor { margin-top: 16px; }
 .s-save { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.ro-badge { position: fixed; left: 12px; bottom: 12px; z-index: 50; font-size: var(--fs-2xs); }
+.ro-badge { position: fixed; left: 60px; bottom: 12px; z-index: 50; font-size: var(--fs-2xs); }
 
 /* thin themed scrollbars, app-wide */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }

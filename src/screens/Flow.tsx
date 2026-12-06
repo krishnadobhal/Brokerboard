@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Skeleton } from "../components/Skeleton";
 import { Button } from "../components/Button";
 import * as api from "../lib/api";
+import { Search } from "../components/Search";
 import type { ClusterInfo, Snapshot } from "../lib/api";
 import { getSettings, setSettings, useSettings } from "../lib/settings";
 import { SettingsButton } from "./Settings";
 import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
-import { barPct, curvePath, edges as buildEdges, filterSnapshot, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
+import { barPct, curvePath, edges as buildEdges, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
 import { t, useLocale } from "../lib/i18n";
 import { runAlerts, type AlertState } from "../utils/alerts";
 import LagPanel from "../components/LagPanel";
@@ -57,7 +58,14 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
     };
   }, [hideInternal, pollSec, tick]);
 
-  const view = snap && filterSnapshot(snap, query);
+  const [found, setFound] = useState<Snapshot | null>(null);
+  useEffect(() => {
+    if (!query.trim()) return;
+    let live = true; // drop stale answers when the query changes mid-flight
+    api.searchSnapshot(query, hideInternal).then((r) => live && setFound(r), () => {});
+    return () => { live = false; };
+  }, [snap, query, hideInternal]);
+  const view = (query.trim() ? found : null) ?? snap; // unfiltered until the backend answers
   const edges = view ? buildEdges(view, lagT) : [];
   const key = (topic: string, group: string) => `${topic}\n${group}`;
 
@@ -147,15 +155,7 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
     <>
       <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
-        <input
-          className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2"
-          type="search"
-          spellCheck={false}
-          placeholder={t("flow.searchPlaceholder")}
-          aria-label={t("flow.searchPlaceholder")}
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
+        <div className="w-[220px]"><Search onChange={setQuery} placeholder={t("flow.searchPlaceholder")} debounce duration={250} /></div>
         <label className="toggle inline-flex items-center gap-[6px] text-muted text-base">
           <input type="checkbox" className="cb" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
           {t("flow.hideInternal")}

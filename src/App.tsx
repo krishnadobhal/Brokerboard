@@ -4,6 +4,8 @@ import type { ClusterInfo, Snapshot } from "./lib/api";
 import TitleBar from "./components/TitleBar";
 import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
+import Cluster from "./screens/Cluster";
+import Sidebar, { type View } from "./components/Sidebar";
 import Messages from "./screens/Messages";
 import { getSettings, useSettings } from "./lib/settings";
 import { t, useLocale } from "./lib/i18n";
@@ -21,6 +23,7 @@ export default function App() {
   useLocale();
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
   const [open, setOpen] = useState<Open | null>(null);
+  const [view, setView] = useState<View>("flow");
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const { readOnlyBadge } = useSettings();
@@ -50,7 +53,9 @@ export default function App() {
     <>
       <TitleBar />
       {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title={t("app.readOnlyBadgeTitle")}>{t("app.readOnlyBadge")}</span>}
-      <div hidden={!!open}>
+      <Sidebar view={view} onView={(v) => (setOpen(null), setView(v))} />
+      <div className="pl-[48px]">
+      <div hidden={!!open || view !== "flow"}>
         <Flow
           info={connected}
           key={connected.cluster}
@@ -60,6 +65,7 @@ export default function App() {
           onOpenPartition={(topic, partition) => go({ topic, partition })}
         />
       </div>
+      {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={(topic, partition) => go({ topic, partition })} />}
       {open && (
         <Messages
           key={open.topic}
@@ -74,6 +80,7 @@ export default function App() {
           {...switchProps}
         />
       )}
+      </div>
     </>
   );
 }

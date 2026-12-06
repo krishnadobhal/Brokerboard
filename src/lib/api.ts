@@ -18,11 +18,20 @@ export interface ClusterInfo {
   brokers: number;
 }
 
+export interface Broker {
+  id: number;
+  host: string;
+  port: number;
+}
+
 export interface Partition {
   id: number;
   low: number;
   high: number;
   leader: number;
+  replicas: number[];
+  isr: number[];
+  underReplicated: boolean;
   rate: number;
 }
 export interface Topic {
@@ -47,6 +56,7 @@ export interface Group {
 export interface Snapshot {
   cluster: string;
   brokers: number;
+  brokerList: Broker[];
   topics: Topic[];
   groups: Group[];
 }
@@ -77,8 +87,14 @@ export const clearPasswords = () => invoke<number>("clear_passwords");
 export const connectDemo = () => invoke<ClusterInfo>("connect_demo");
 export const disconnect = () => invoke<void>("disconnect");
 export const snapshot = (hideInternal: boolean) => invoke<Snapshot>("snapshot", { hideInternal });
-export const readMessages = (topic: string, partition: number, from: number, limit: number) =>
-  invoke<MessagePage>("read_messages", { topic, partition, from, limit });
+export type TopicFilter = { query: string; broker: number | null; onlyUrp: boolean };
+/** Cluster-screen filtering happens in the backend, on the last polled snapshot. */
+export const clusterTopics = (filter: TopicFilter) => invoke<Topic[]>("cluster_topics", { filter });
+/** `query` filters the page's messages by key/value in the backend. */
+export const readMessages = (topic: string, partition: number, from: number, limit: number, query = "") =>
+  invoke<MessagePage>("read_messages", query.trim() ? { topic, partition, from, limit, query } : { topic, partition, from, limit });
+/** Flow search, in the backend, over the last polled snapshot. */
+export const searchSnapshot = (query: string, hideInternal: boolean) => invoke<Snapshot>("search_snapshot", { query, hideInternal });
 /** The one write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
   invoke<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });

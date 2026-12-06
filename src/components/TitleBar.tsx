@@ -9,7 +9,7 @@ const ico = { width: 12, height: 12, viewBox: "0 0 12 12", fill: "none", stroke:
 export default function TitleBar() {
   const w = () => getCurrentWindow();
   return (
-    <div data-tauri-drag-region className="titlebar fixed top-0 inset-x-0 h-[36px] z-[3000] flex items-center justify-between pl-[28px] bg-bg select-none">
+    <div data-tauri-drag-region className="titlebar fixed top-0 inset-x-0 h-[36px] z-[3000] flex items-center justify-between pl-[14px] bg-bg select-none">
       <span className="pointer-events-none flex items-center gap-[8px] whitespace-nowrap text-sm text-muted [&_svg]:w-[16px] [&_svg]:h-[16px]"><Mark />Brokerboard</span>
       <div className="flex h-full">
         <button className={btn} aria-label={t("titlebar.minimize")} onClick={() => w().minimize()}><svg {...ico}><path d="M2 6h8" /></svg></button>

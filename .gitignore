@@ -6,3 +6,4 @@ docs/PHASES.md
 .shots/
 loadtest/data/
 cargo-test.log
+tsconfig.tsbuildinfo

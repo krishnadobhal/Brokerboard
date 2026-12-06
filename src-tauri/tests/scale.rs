@@ -41,7 +41,7 @@ impl ClusterReader for ScaleReader {
             .map(|n| RawTopic {
                 name: format!("topic-{n:03}"),
                 partitions: (0..per as i32)
-                    .map(|id| RawPartition { id, low: 0, high: 1_000_000 + 100 * t, leader: id % 9 + 1 })
+                    .map(|id| RawPartition { id, low: 0, high: 1_000_000 + 100 * t, leader: id % 9 + 1, replicas: vec![id % 9 + 1], isr: vec![id % 9 + 1] })
                     .collect(),
             })
             .collect();
@@ -59,7 +59,7 @@ impl ClusterReader for ScaleReader {
                     .collect(),
             })
             .collect();
-        Ok(RawSnapshot { cluster: "scale".into(), brokers: 9, taken_at_ms: 2_000 * t, topics, groups })
+        Ok(RawSnapshot { cluster: "scale".into(), brokers: 9, broker_list: vec![], taken_at_ms: 2_000 * t, topics, groups })
     }
 
     fn read_messages(&self, _: &str, _: i32, _: i64, _: usize) -> Result<Vec<RawMessage>> {

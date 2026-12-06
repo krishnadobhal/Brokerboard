@@ -5,6 +5,7 @@ import { MAX_WIDTH, curvePath, edges, filterSnapshot, isConnectionLost, level, s
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   cluster: "c",
   brokers: 1,
+  brokerList: [],
   topics: [
     { name: "orders", internal: false, rate: 90, partitions: [] },
     { name: "payments", internal: false, rate: 0, partitions: [] },

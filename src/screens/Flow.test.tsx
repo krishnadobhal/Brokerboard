@@ -10,14 +10,15 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
 
 const snap: Snapshot = {
+  brokerList: [],
   cluster: "demo",
   brokers: 3,
   topics: [
     { name: "orders", internal: false, rate: 124, partitions: [
-      { id: 0, low: 0, high: 1000, leader: 1, rate: 60 },
-      { id: 1, low: 0, high: 500, leader: 2, rate: 64 },
+      { id: 0, low: 0, high: 1000, leader: 1, rate: 60, replicas: [1], isr: [1], underReplicated: false },
+      { id: 1, low: 0, high: 500, leader: 2, rate: 64, replicas: [1], isr: [1], underReplicated: false },
     ] },
-    { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46 }] },
+    { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46, replicas: [1], isr: [1], underReplicated: false }] },
   ],
   groups: [
     { id: "billing", state: "Stable", members: 2, lag: { orders: 600 }, partitions: [] },
@@ -126,14 +127,25 @@ it("clicking a partition row calls onOpenPartition(topic, id)", async () => {
   expect(onOpen).toHaveBeenCalledWith("orders", 1);
 });
 
-it("typing in the search box reduces the cards and paths", async () => {
+it("typing in the search box asks the backend and shows its (reduced) snapshot", async () => {
   const { container } = setup();
   await tick(0);
+  const by = (q: string): Snapshot => {
+    const topics = snap.topics.filter((t) => t.name.toLowerCase().includes(q.toLowerCase()));
+    const groups = snap.groups.filter((g) => Object.keys(g.lag).some((n) => topics.some((t) => t.name === n)));
+    return { ...snap, topics, groups };
+  };
+  mock.mockImplementation(async (cmd, a) => (cmd === "search_snapshot" ? by((a as { query: string }).query) : snap));
   fireEvent.change(screen.getByRole("searchbox", { name: /search/i }), { target: { value: "PAYM" } });
+  await tick(100);
+  expect(mock).not.toHaveBeenCalledWith("search_snapshot", expect.anything()); // still debouncing
+  await tick(200);
+  expect(mock).toHaveBeenCalledWith("search_snapshot", { query: "PAYM", hideInternal: true });
   expect(container.querySelectorAll(".topic")).toHaveLength(1);
   expect(container.querySelectorAll(".group")).toHaveLength(1); // analytics
   expect(paths(container)).toHaveLength(1);
   fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzz" } });
+  await tick(300);
   expect(container.querySelectorAll(".card")).toHaveLength(0);
   expect(screen.getByText("No topics or groups match")).toBeInTheDocument();
 });
@@ -168,7 +180,7 @@ it("labels broker-down errors as Connection lost", async () => {
 
 const wide: Snapshot = {
   ...snap,
-  topics: [{ name: "clicks", internal: false, rate: 1, partitions: Array.from({ length: 8 }, (_, id) => ({ id, low: 0, high: 100 + id, leader: 1, rate: 0 })) }, snap.topics[1]],
+  topics: [{ name: "clicks", internal: false, rate: 1, partitions: Array.from({ length: 8 }, (_, id) => ({ id, low: 0, high: 100 + id, leader: 1, rate: 0, replicas: [1], isr: [1], underReplicated: false })) }, snap.topics[1]],
 };
 const rows = (c: HTMLElement, topic: string) => c.querySelectorAll(`.topic[data-id="${topic}"] .parts li`).length;
 

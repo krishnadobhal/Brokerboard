@@ -16,7 +16,7 @@ const groups = [
   g("idle", 0, [["orders", 0, 9]], "Empty"),
   g("none", 0, [], "Empty"),
 ];
-const snap = (gs: Group[]): Snapshot => ({ cluster: "c", brokers: 1, topics: [], groups: gs });
+const snap = (gs: Group[]): Snapshot => ({ cluster: "c", brokers: 1, brokerList: [], topics: [], groups: gs });
 
 it("lagRows sorts by total lag descending and flags groups without members", () => {
   const rows = lagRows(groups);

@@ -55,7 +55,7 @@ fn real_broker_with_millions_of_messages() {
         let p = &parts[i % parts.len()];
         let from = [p.low, (p.low + p.high) / 2, p.high - PAGE as i64][i / parts.len() % 3];
         let t = Instant::now();
-        let page = read(&state, &topic, p.id, from, PAGE).unwrap();
+        let page = read(&state, &topic, p.id, from, PAGE, "").unwrap();
         pages.push(t.elapsed());
         assert_eq!(page.rows.len(), PAGE, "partition {} from {from}: short page (read budget hit?)", p.id);
     };

@@ -12,10 +12,22 @@ pub trait ClusterReader: Send + Sync {
 // ---- demo cluster (seeded from the UI mockup) ----
 
 /// (topic, total msg/s, [(low, high at start)] per partition)
+const fn clickstream() -> [(i64, i64); 94] {
+    let mut a = [(0, 0); 94];
+    let mut i = 0;
+    while i < 94 {
+        a[i] = (0, 20_000 + (i as i64 * 7919) % 30_000);
+        i += 1;
+    }
+    a
+}
+const CLICKSTREAM: [(i64, i64); 94] = clickstream();
+
 const TOPICS: &[(&str, f64, &[(i64, i64)])] = &[
     ("orders", 124.0, &[(1000, 482_911), (0, 479_302), (0, 501_876)]),
     ("payments", 46.0, &[(0, 191_440), (0, 90_113)]),
     ("inventory", 7.0, &[(0, 12_004), (0, 11_950)]),
+    ("clickstream", 30.0, &CLICKSTREAM),
     ("__consumer_offsets", 12.0, &[(0, 50_000), (0, 48_000), (0, 51_000)]),
 ];
 
@@ -123,7 +135,16 @@ impl ClusterReader for FakeReader {
             let mut partitions = Vec::new();
             for i in 0..parts.len() as i32 {
                 let (low, high) = high_of(name, i)?;
-                partitions.push(RawPartition { id: i, low, high, leader: i % 3 + 1 });
+                let leader = i % 3 + 1;
+                let mut replicas = vec![leader, leader % 3 + 1, (leader + 1) % 3 + 1];
+                // demo: orders/0 is replicated 100x so the table has a wide replica list
+                if *name == "orders" && i == 0 {
+                    replicas = (1..=100).collect();
+                }
+                // demo: orders/2 has lost a follower, so the under-replicated flag has something to show
+                // demo: every 17th clickstream partition has lost a follower too
+                let isr = if (*name == "orders" && i == 2) || (*name == "clickstream" && i % 17 == 5) { replicas[..2].to_vec() } else { replicas.clone() };
+                partitions.push(RawPartition { id: i, low, high, leader, replicas, isr });
             }
             topics.push(RawTopic { name: name.to_string(), partitions });
         }
@@ -141,7 +162,7 @@ impl ClusterReader for FakeReader {
             }
             groups.push(RawGroup { id: id.to_string(), state: state.to_string(), members: *members, committed });
         }
-        Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, taken_at_ms: now_ms(), topics, groups })
+        Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, broker_list: (1..=3).map(|id| Broker { id, host: format!("broker-{id}.demo"), port: 9092 }).collect(), taken_at_ms: now_ms(), topics, groups })
     }
 
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {

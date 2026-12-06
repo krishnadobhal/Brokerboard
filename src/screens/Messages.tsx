@@ -3,7 +3,7 @@ import { Button } from "../components/Button";
 import * as api from "../lib/api";
 import type { ClusterInfo, MessageRow, Row, Snapshot } from "../lib/api";
 import { fmt, fmtRate } from "../utils/flow";
-import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, matches, mergeTail, startFrom, toGo, valueText } from "../utils/messages";
+import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, mergeTail, startFrom, toGo, valueText } from "../utils/messages";
 import { useSettings, type Settings as S } from "../lib/settings";
 import { t, useLocale } from "../lib/i18n";
 import { SettingsButton } from "./Settings";
@@ -73,6 +73,8 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const part = topicInfo?.partitions.find((p) => p.id === partition);
   const partRef = useRef(part);
   partRef.current = part;
+  const filterRef = useRef(filter);
+  filterRef.current = filter;
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const hover = useRef(false);
@@ -86,7 +88,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     const mine = ++seq.current;
     nextFrom.current = from;
     stick.current = toBottom;
-    api.readMessages(topic, partition, from, stRef.current.pageSize).then(
+    api.readMessages(topic, partition, from, stRef.current.pageSize, filterRef.current).then(
       (p) => {
         if (mine !== seq.current) return;
         setRows(p.rows);
@@ -111,6 +113,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic, partition, known]);
 
+  // Re-query the backend when the filter changes (debounced); reloads the page around the first loaded row.
+  const firstFilter = useRef(true);
+  useEffect(() => {
+    if (firstFilter.current) return void (firstFilter.current = false);
+    const p = partRef.current;
+    if (!p) return;
+    const timer = setTimeout(() => load(Math.max(p.low, startFrom(p, st.startAt, st.startN, st.pageSize)), true), 250);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter]);
+
   // Live tail: every second read what follows the last loaded offset. Shows at most TAIL_CAP new rows per tick.
   useEffect(() => {
     if (!tail) return;
@@ -127,7 +140,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
       const mine = seq.current;
       busy.current = true;
       api
-        .readMessages(topic, partition, next, stRef.current.tailRows)
+        .readMessages(topic, partition, next, stRef.current.tailRows, filterRef.current)
         .then(
           (p) => {
             if (mine !== seq.current) return;
@@ -160,7 +173,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   };
 
   const groups = groupsFor(snap, topic, partition);
-  const shown = rows.filter((r) => matches(r, filter));
+  const shown = rows; // already filtered by the backend
   const items = layout(shown, groups);
   const sel = rows.find((r): r is MessageRow => r.type === "message" && r.offset === selected) ?? null;
   const toReplay = checked.size ? rows.filter((r): r is MessageRow => r.type === "message" && checked.has(r.offset)) : sel ? [sel] : [];

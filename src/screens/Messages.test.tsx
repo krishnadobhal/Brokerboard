@@ -13,13 +13,14 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
 
 const snap: Snapshot = {
+  brokerList: [],
   cluster: "demo",
   brokers: 3,
   topics: [
     { name: "orders", internal: false, rate: 90, partitions: [
-      { id: 0, low: 0, high: 1000, leader: 1, rate: 30 },
-      { id: 1, low: 0, high: 500, leader: 2, rate: 30 },
-      { id: 2, low: 0, high: 400, leader: 3, rate: 30 },
+      { id: 0, low: 0, high: 1000, leader: 1, rate: 30, replicas: [1], isr: [1], underReplicated: false },
+      { id: 1, low: 0, high: 500, leader: 2, rate: 30, replicas: [1], isr: [1], underReplicated: false },
+      { id: 2, low: 0, high: 400, leader: 3, rate: 30, replicas: [1], isr: [1], underReplicated: false },
     ] },
   ],
   groups: [
@@ -122,9 +123,12 @@ it("renders gap rows as deleted", async () => {
   expect(screen.getByText("offset 997 deleted")).toBeInTheDocument();
 });
 
-it("filters loaded rows by key or value text", async () => {
+it("sends the filter text to the backend and shows what it returns", async () => {
   await setup();
+  mock.mockImplementation(async () => page(msg(996)));
   fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "ORDER-996" } });
+  await tick(300);
+  expect(mock.mock.calls.filter((c) => c[0] === "read_messages").at(-1)![1]).toMatchObject({ query: "ORDER-996" });
   expect(screen.getByText("order-996")).toBeInTheDocument();
   expect(screen.queryByText("order-995")).not.toBeInTheDocument();
 });

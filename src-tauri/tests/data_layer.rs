@@ -7,6 +7,7 @@ fn snap(ts: i64, topics: &[(&str, &[(i64, i64)])], groups: Vec<RawGroup>) -> Raw
     RawSnapshot {
         cluster: "t".into(),
         brokers: 1,
+        broker_list: vec![],
         taken_at_ms: ts,
         topics: topics
             .iter()
@@ -15,7 +16,7 @@ fn snap(ts: i64, topics: &[(&str, &[(i64, i64)])], groups: Vec<RawGroup>) -> Raw
                 partitions: parts
                     .iter()
                     .enumerate()
-                    .map(|(i, (low, high))| RawPartition { id: i as i32, low: *low, high: *high, leader: 1 })
+                    .map(|(i, (low, high))| RawPartition { id: i as i32, low: *low, high: *high, leader: 1, replicas: vec![1, 2], isr: vec![1, 2] })
                     .collect(),
             })
             .collect(),
@@ -62,7 +63,7 @@ fn fake_snapshot_shape() {
     assert_eq!(parts("payments"), 2);
     assert_eq!(parts("inventory"), 2);
     assert!((1..=3).contains(&parts("__consumer_offsets")));
-    assert_eq!(s.topics.len(), 4);
+    assert_eq!(s.topics.len(), 5);
 
     for t in &s.topics {
         for p in &t.partitions {
@@ -405,4 +406,27 @@ fn client_config_sasl_modes() {
     let c = conf(Security::SaslPlaintext { mechanism, username, password });
     assert_eq!(c.get("security.protocol"), Some("sasl_plaintext"));
     assert_eq!(c.get("sasl.mechanisms"), Some("PLAIN"));
+}
+
+// ---- broker list + replica health ----
+
+#[test]
+fn under_replicated_when_isr_shorter_than_replicas() {
+    let mut raw = snap(1000, &[("t", &[(0, 10), (0, 10)])], vec![]);
+    raw.topics[0].partitions[1].isr = vec![1];
+    let s = build_snapshot(None, &raw);
+    let p = &s.topics[0].partitions;
+    assert!(!p[0].under_replicated);
+    assert!(p[1].under_replicated);
+    assert_eq!((p[1].replicas.clone(), p[1].isr.clone()), (vec![1, 2], vec![1]));
+}
+
+#[test]
+fn fake_snapshot_lists_brokers_and_flags_under_replicated_partitions() {
+    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
+    assert_eq!(s.broker_list.iter().map(|b| b.id).collect::<Vec<_>>(), vec![1, 2, 3]);
+    let urp: Vec<_> = s.topics.iter().flat_map(|t| t.partitions.iter().map(move |p| (t.name.as_str(), p.id, p.under_replicated))).filter(|x| x.2).collect();
+    assert_eq!(urp.len(), 7);
+    assert_eq!(urp[0], ("orders", 2, true));
+    assert!(urp[1..].iter().all(|x| x.0 == "clickstream" && x.1 % 17 == 5));
 }

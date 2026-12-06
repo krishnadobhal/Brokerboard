@@ -20,6 +20,8 @@ pub struct Conn {
     reader: Arc<dyn ClusterReader>,
     /// previous raw snapshot, for write rates
     prev: Option<RawSnapshot>,
+    /// last built snapshot (with rates), what backend searches filter
+    last: Option<Snapshot>,
 }
 
 /// One cluster at a time; `None` = on the connect screen.
@@ -91,6 +93,7 @@ pub fn open(
     *state.lock().unwrap() = Some(Conn {
         name: info.cluster.clone(),
         reader,
+        last: Some(Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) }),
         prev: Some(raw),
     });
     Ok(info)
@@ -117,8 +120,25 @@ pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
     // ponytail: overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
     if let Some(c) = state.lock().unwrap().as_mut() {
         c.prev = Some(raw);
+        c.last = Some(s.clone());
     }
     Ok(if hide { hide_internal(s) } else { s })
+}
+
+fn last_snapshot(state: &Shared) -> Result<Snapshot, String> {
+    let g = state.lock().unwrap();
+    g.as_ref().ok_or(NOT_CONNECTED)?.last.clone().ok_or_else(|| "no snapshot yet".into())
+}
+
+/// Filtered topics from the last polled snapshot (no broker call).
+pub fn cluster_topics(state: &Shared, f: &TopicFilter) -> Result<Vec<Topic>, String> {
+    Ok(filter_topics(last_snapshot(state)?.topics, f))
+}
+
+/// Flow search over the last polled snapshot (no broker call).
+pub fn search_snapshot(state: &Shared, query: &str, hide: bool) -> Result<Snapshot, String> {
+    let s = last_snapshot(state)?;
+    Ok(filter_snapshot(if hide { hide_internal(s) } else { s }, query))
 }
 
 pub fn read(
@@ -127,6 +147,7 @@ pub fn read(
     partition: i32,
     from: i64,
     limit: usize,
+    query: &str,
 ) -> Result<MessagePage, String> {
     let reader = state
         .lock()
@@ -138,7 +159,9 @@ pub fn read(
     let raw = reader
         .read_messages(topic, partition, from, limit.min(MAX_PAGE))
         .map_err(err)?;
-    Ok(to_page(raw, from))
+    // ponytail: filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
+    let page = to_page(raw, from);
+    Ok(MessagePage { rows: filter_rows(page.rows, query) })
 }
 
 pub fn produce(
@@ -245,15 +268,26 @@ mod commands {
     }
 
     #[tauri::command]
+    pub fn cluster_topics(state: tauri::State<'_, Shared>, filter: TopicFilter) -> Result<Vec<Topic>, String> {
+        super::cluster_topics(&state, &filter)
+    }
+
+    #[tauri::command]
+    pub fn search_snapshot(state: tauri::State<'_, Shared>, query: String, hide_internal: bool) -> Result<Snapshot, String> {
+        super::search_snapshot(&state, &query, hide_internal)
+    }
+
+    #[tauri::command]
     pub async fn read_messages(
         state: tauri::State<'_, Shared>,
         topic: String,
         partition: i32,
         from: i64,
         limit: usize,
+        query: Option<String>,
     ) -> Result<MessagePage, String> {
         let state = state.inner().clone();
-        spawn_blocking(move || super::read(&state, &topic, partition, from, limit))
+        spawn_blocking(move || super::read(&state, &topic, partition, from, limit, query.as_deref().unwrap_or("")))
             .await
             .map_err(err)?
     }
@@ -288,6 +322,8 @@ pub fn run() {
             commands::connect_demo,
             commands::disconnect,
             commands::snapshot,
+            commands::cluster_topics,
+            commands::search_snapshot,
             commands::read_messages,
             commands::produce
         ])

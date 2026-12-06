@@ -175,7 +175,7 @@ impl ClusterReader for RdkafkaReader {
             let mut partitions = Vec::new();
             for p in t.partitions() {
                 let (low, high) = c.fetch_watermarks(t.name(), p.id(), self.timeout)?;
-                partitions.push(RawPartition { id: p.id(), low, high, leader: p.leader() });
+                partitions.push(RawPartition { id: p.id(), low, high, leader: p.leader(), replicas: p.replicas().to_vec(), isr: p.isr().to_vec() });
             }
             partitions.sort_by_key(|p| p.id);
             topics.push(RawTopic { name: t.name().to_string(), partitions });
@@ -194,7 +194,13 @@ impl ClusterReader for RdkafkaReader {
 
         let name = self.cfg.bootstrap_servers.split(',').next().unwrap_or("").trim().to_string();
         let taken_at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
-        Ok(RawSnapshot { cluster: name, brokers: md.brokers().len(), taken_at_ms, topics, groups })
+        Ok(RawSnapshot { cluster: name, brokers: md.brokers().len(),
+            broker_list: {
+                let mut b: Vec<Broker> = md.brokers().iter().map(|b| Broker { id: b.id(), host: b.host().to_string(), port: b.port() }).collect();
+                b.sort_by_key(|b| b.id);
+                b
+            },
+            taken_at_ms, topics, groups })
     }
 
     /// Group-less consumer, manual `assign` at `from`, polled until `limit`, the high watermark,
