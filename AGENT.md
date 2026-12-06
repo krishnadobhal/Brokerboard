@@ -22,6 +22,7 @@ Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite fronten
 
 ## i18n
 - `src/locales/en.json` is the source of truth. Every user-visible string goes through `t("area.key")` (`src/lib/i18n.ts`); never hard-code UI text. Call `useLocale()` in components that render `t()`.
+- Keep every locale file sorted by key (a test enforces it).
 - Adding a string: add the key to `en.json`, then `pnpm i18n:gen <code> "<Language>"` for every pack. The parity test fails until all packs have it. `pnpm i18n:check` reports stale or missing keys.
 - Adding a language: create `src/locales/<code>.json`, register it in `packLoaders`, `localePacks` and `localeChoices` (`src/locales/index.ts`), then generate it.
 - Do not translate: Kafka terms (topic, partition, offset, consumer group, broker), payloads, JSON/hex/CSV, cluster names. Backend (Rust) errors stay English; map them to keys on the frontend.

@@ -16,6 +16,10 @@ describe.each(packFiles)("%s", (file) => {
   const pack = files[`./${file}`]!;
   const packKeys = Object.keys(pack);
 
+  it("keeps its keys sorted", () => {
+    expect(packKeys).toEqual([...packKeys].sort());
+  });
+
   it("has every English key", () => {
     const missing = englishKeys.filter((key) => !Object.hasOwn(pack, key));
     expect(missing, `${file} missing: ${missing.join(", ")}`).toEqual([]);
@@ -38,6 +42,10 @@ describe.each(packFiles)("%s", (file) => {
       .map((key) => `${key} (en {${placeholders(english[key]!)}}, pack {${placeholders(pack[key]!)}})`);
     expect(mismatched, `${file} placeholder mismatch: ${mismatched.join("; ")}`).toEqual([]);
   });
+});
+
+it("en.json keeps its keys sorted", () => {
+  expect(englishKeys).toEqual([...englishKeys].sort());
 });
 
 describe("pack registration", () => {

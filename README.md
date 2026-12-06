@@ -36,7 +36,8 @@ To build from source instead, see [Getting started](#getting-started).
 - **Saved clusters** with passwords kept in the OS keychain, never on disk or in localStorage.
 - **Themes**: light, dark and custom palettes, plus an animations switch.
 - **Demo cluster** built in, so you can try it without a broker.
-- Fully offline: no telemetry, no updater, fonts are bundled.
+- **Update check** in Settings > About, on demand only: one request to GitHub for the latest version number.
+- No telemetry, no background network calls, fonts are bundled.
 
 | Messages | Light theme |
 |---|---|
@@ -159,4 +160,4 @@ Add a language: create `src/locales/<code>.json`, register it in `packLoaders`, 
 
 ## Privacy
 
-Personal-use software. It makes no network calls except to the Kafka brokers you configure, collects no telemetry, and stores passwords only in the OS keychain. Third-party licenses are listed in Settings, About.
+Personal-use software. It makes no network calls except to the Kafka brokers you configure and, only when you press Check for updates, one request to GitHub for the latest version number. It collects no telemetry, and stores passwords only in the OS keychain. Third-party licenses are listed in Settings, About.

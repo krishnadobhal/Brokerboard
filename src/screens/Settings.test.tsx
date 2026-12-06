@@ -9,6 +9,7 @@ import { SettingsButton } from "./Settings";
 import { alerts, runAlerts } from "../utils/alerts";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("1.2.3") }));
 const mock = vi.mocked(invoke);
 
@@ -129,6 +130,20 @@ it("About shows the app version and copies diagnostics", async () => {
   await waitFor(() => expect(writeText).toHaveBeenCalled());
   expect(writeText.mock.calls[0][0]).toContain("1.2.3");
   expect(writeText.mock.calls[0][0]).not.toMatch(/password/i);
+});
+
+it("About checks for updates only when asked", async () => {
+  const f = vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ tag_name: "v9.0.0", html_url: "https://example.test/r" }) });
+  vi.stubGlobal("fetch", f);
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "About" }));
+  await within(d).findByText("1.2.3");
+  expect(f).not.toHaveBeenCalled();
+  fireEvent.click(within(d).getByRole("button", { name: "Check for updates" }));
+  expect(await within(d).findByText("Version 9.0.0 is available.")).toBeTruthy();
+  fireEvent.click(within(d).getByRole("button", { name: "Open download page" }));
+  expect((await import("@tauri-apps/plugin-opener")).openUrl).toHaveBeenCalledWith("https://example.test/r");
+  vi.unstubAllGlobals();
 });
 
 it("language dropdown saves the choice live, no restart", () => {

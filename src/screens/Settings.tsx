@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import * as api from "../lib/api";
 import licenses from "../licenses.json";
 import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
+import { checkForUpdate } from "../utils/update";
 import { fuzzyMatch } from "../utils/fuzzy";
 import { alerts,lastSnapshot, type Rule } from "../utils/alerts";
 import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../utils/themes";
@@ -613,6 +614,11 @@ function About({ d }: { d: Settings }) {
   const [dir, setDir] = useState("");
   const [copied, setCopied] = useState(false);
   const [panel, setPanel] = useState<"policy" | "licenses" | null>(null);
+  const [update, setUpdate] = useState<"idle" | "checking" | "current" | "failed" | { version: string; url: string }>("idle");
+  const check = () => {
+    setUpdate("checking");
+    checkForUpdate(version).then((u) => setUpdate(u ?? "current"), () => setUpdate("failed"));
+  };
   useEffect(() => {
     import("@tauri-apps/api/app").then((m) => m.getVersion()).then(setVersion, () => setVersion(t("settings.devVersion")));
     import("@tauri-apps/api/path").then((m) => m.appDataDir()).then((p) => setDir(String(p ?? "")), () => { });
@@ -637,6 +643,17 @@ function About({ d }: { d: Settings }) {
           {t("settings.about.copyDiagnostics")}
         </Button>
         {copied && <p className="s-hint text-muted text-sm" role="status">{t("settings.about.copied")}</p>}
+      </Row>
+      <Row label={t("settings.about.updates")} hint={t("settings.about.updatesHint")}>
+        <Button onClick={check} disabled={update === "checking"}>{t(update === "checking" ? "settings.about.checking" : "settings.about.checkUpdates")}</Button>
+        {update === "current" && <p className="s-hint text-muted text-sm" role="status">{t("settings.about.upToDate")}</p>}
+        {update === "failed" && <p className="s-hint text-muted text-sm" role="status">{t("settings.about.updateFailed")}</p>}
+        {typeof update === "object" && (
+          <>
+            <p className="s-hint text-muted text-sm" role="status">{t("settings.about.updateAvailable", { version: update.version })}</p>
+            <Button onClick={() => import("@tauri-apps/plugin-opener").then((m) => m.openUrl(update.url))}>{t("settings.about.downloadUpdate")}</Button>
+          </>
+        )}
       </Row>
       <Row label={t("settings.about.privacyPolicy")} hint={t("settings.about.privacyPolicyHint")}>
         <Button className="border-0" onClick={() => setPanel("policy")}>{t("settings.about.viewPrivacyPolicy")}</Button>
