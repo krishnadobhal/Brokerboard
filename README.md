@@ -1,8 +1,32 @@
+<div align="center">
+
 # Brokerboard
 
-A **read-only** desktop viewer for Apache Kafka (Windows). Connect to a cluster and see, at a glance, which topics are being written to, which consumer groups are keeping up, and what the messages actually look like. It never writes to Kafka.
+**A read-only Kafka viewer for your desktop. Nothing it does can write to your cluster.**
 
-![Flow view, dark theme](docs/img/flow-dark.png)
+Connect to a cluster and see which topics are being written to, which consumer groups are keeping up,
+and what the messages actually look like. Flow view, message inspector, live tail and a built-in demo cluster.
+
+[Install](#install) · [Getting started](#getting-started) · [How it works](#how-it-works) ·
+[Build guide](docs/BUILD.md) · [Frontend](docs/FRONTEND.md) · [Backend](docs/BACKEND.md)
+
+[![Latest release](https://img.shields.io/github/v/release/krishnadobhal/Brokerboard)](https://github.com/krishnadobhal/Brokerboard/releases/latest)
+![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
+![React 19](https://img.shields.io/badge/React-19-61DAFB)
+![Read-only](https://img.shields.io/badge/Kafka-read--only-brightgreen)
+![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
+![100% local](https://img.shields.io/badge/100%25-local-8A63D2)
+
+<img src="docs/img/flow-dark.png" alt="The Flow view: topics on the left, consumer groups on the right, joined by curves whose thickness is the write rate and whose colour is the group's lag" width="900">
+
+</div>
+
+## Install
+
+Download the Windows installer (`Brokerboard_x.y.z_x64-setup.exe`) from the [latest release](https://github.com/krishnadobhal/Brokerboard/releases/latest) and run it. No broker handy? Click **Open demo cluster** on the first screen.
+
+To build from source instead, see [Getting started](#getting-started).
 
 ## What it does
 
