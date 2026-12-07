@@ -291,16 +291,17 @@ pub fn filter_snapshot(mut s: Snapshot, query: &str) -> Snapshot {
     s
 }
 
-/// Message filter: case-insensitive substring of key or value. Gaps are dropped while a filter is set.
+/// Message filter: case-insensitive substring of key, value, or a header's name, value or `name=value`. Gaps are dropped while a filter is set.
 pub fn filter_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
     // Step 1: empty query keeps all rows
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return rows;
     }
-    // Step 2: keep messages matching key/value
+    // Step 2: keep messages matching key/value/headers
+    let has = |x: &str| x.to_lowercase().contains(&q);
     rows.into_iter()
-        .filter(|r| matches!(r, Row::Message(m) if m.value.to_lowercase().contains(&q) || m.key.as_deref().is_some_and(|k| k.to_lowercase().contains(&q))))
+        .filter(|r| matches!(r, Row::Message(m) if has(&m.value) || m.key.as_deref().is_some_and(has) || m.headers.iter().any(|h| has(&h.key) || has(&h.value) || has(&format!("{}={}", h.key, h.value)))))
         .collect()
 }
 
@@ -329,7 +330,33 @@ fn text_or_b64(b: &[u8]) -> String {
     }
 }
 
-fn to_row(m: RawMessage) -> MessageRow {
+/// How to show a message key. Anything that does not fit the type falls back to text, or base64 if not UTF-8.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum KeyAs {
+    #[default]
+    Text,
+    Int32,
+    Int64,
+    Uuid,
+}
+
+fn decode_key(b: &[u8], key_as: KeyAs) -> String {
+    // Step 1: big-endian number or UUID when the length fits
+    let typed = match (key_as, b.len()) {
+        (KeyAs::Int32, 4) => Some(i32::from_be_bytes(b.try_into().unwrap()).to_string()),
+        (KeyAs::Int64, 8) => Some(i64::from_be_bytes(b.try_into().unwrap()).to_string()),
+        (KeyAs::Uuid, 16) => {
+            let h: String = b.iter().map(|x| format!("{x:02x}")).collect();
+            Some(format!("{}-{}-{}-{}-{}", &h[..8], &h[8..12], &h[12..16], &h[16..20], &h[20..]))
+        }
+        _ => None,
+    };
+    // Step 2: otherwise the plain text / base64 rule
+    typed.unwrap_or_else(|| text_or_b64(b))
+}
+
+fn to_row(m: RawMessage, key_as: KeyAs) -> MessageRow {
     // Step 1: take value bytes (empty if none)
     let bytes = m.value.unwrap_or_default();
     // Step 2: detect json, text, or bytes
@@ -342,7 +369,7 @@ fn to_row(m: RawMessage) -> MessageRow {
     MessageRow {
         offset: m.offset,
         timestamp_ms: m.timestamp_ms,
-        key: m.key.as_deref().map(text_or_b64),
+        key: m.key.as_deref().map(|k| decode_key(k, key_as)),
         value,
         kind,
         size: bytes.len(),
@@ -353,6 +380,11 @@ fn to_row(m: RawMessage) -> MessageRow {
 /// `from` is where the read started; a hole before the first message is reported as a gap too.
 /// Offsets are assumed ascending. A hole after the last message is unknowable here.
 pub fn to_page(raw: Vec<RawMessage>, from: i64) -> MessagePage {
+    to_page_with(raw, from, KeyAs::Text)
+}
+
+/// `to_page` with keys decoded as `key_as`.
+pub fn to_page_with(raw: Vec<RawMessage>, from: i64, key_as: KeyAs) -> MessagePage {
     // Step 1: track next expected offset
     let mut rows = Vec::with_capacity(raw.len());
     let mut next = from;
@@ -363,7 +395,7 @@ pub fn to_page(raw: Vec<RawMessage>, from: i64) -> MessagePage {
         }
         // Step 3: convert message, advance expected offset
         next = m.offset + 1;
-        rows.push(Row::Message(to_row(m)));
+        rows.push(Row::Message(to_row(m, key_as)));
     }
     MessagePage { rows }
 }

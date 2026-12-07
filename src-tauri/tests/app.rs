@@ -1,7 +1,7 @@
 //! Phase 2: saved-cluster store, connection mapping, and the command layer (no Tauri runtime).
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
-use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, disconnect, produce, read, snapshot, Shared, TopicFilter};
+use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -335,4 +335,20 @@ fn search_snapshot_filters_topics_and_groups_in_the_backend() {
     assert!(by_group.topics.iter().all(|t| by_group.groups.iter().any(|g| g.id == "billing" && g.lag.contains_key(&t.name))));
     assert!(search_snapshot(&s, "zzz", false).unwrap().topics.is_empty());
     assert!(search_snapshot(&s, "", true).unwrap().topics.iter().all(|t| !t.internal));
+}
+
+#[test]
+fn read_with_key_as_threads_the_type_through_and_defaults_to_text() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    let keys = |p: kafka_visualizer::MessagePage| -> Vec<Option<String>> {
+        p.rows.into_iter().filter_map(|r| if let kafka_visualizer::Row::Message(m) = r { Some(m.key) } else { None }).collect()
+    };
+    let plain = keys(read(&s, "orders", 0, 1000, 20, "").unwrap());
+    assert!(!plain.is_empty());
+    assert_eq!(keys(read_with(&s, "orders", 0, 1000, 20, "", KeyAs::Text).unwrap()), plain);
+    // demo keys are 11-12 byte text, which fit no fixed-size type: every type falls back to the text key
+    for k in [KeyAs::Int32, KeyAs::Int64, KeyAs::Uuid] {
+        assert_eq!(keys(read_with(&s, "orders", 0, 1000, 20, "", k).unwrap()), plain);
+    }
 }

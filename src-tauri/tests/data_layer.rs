@@ -430,3 +430,90 @@ fn fake_snapshot_lists_brokers_and_flags_under_replicated_partitions() {
     assert_eq!(urp[0], ("orders", 2, true));
     assert!(urp[1..].iter().all(|x| x.0 == "clickstream" && x.1 % 17 == 5));
 }
+
+// ---- 8. typed key decode and header filter ----
+
+fn raw_key(key: &[u8]) -> RawMessage {
+    RawMessage { offset: 0, timestamp_ms: None, key: Some(key.to_vec()), value: Some(b"v".to_vec()), headers: vec![] }
+}
+
+fn key_of(key: &[u8], key_as: KeyAs) -> Option<String> {
+    to_page_with(vec![raw_key(key)], 0, key_as).rows.iter().find_map(|r| if let Row::Message(m) = r { m.key.clone() } else { None })
+}
+
+#[test]
+fn key_as_decodes_big_endian_ints_and_uuid() {
+    assert_eq!(key_of(&[0, 0, 0, 42], KeyAs::Int32).as_deref(), Some("42"));
+    assert_eq!(key_of(&(-7i32).to_be_bytes(), KeyAs::Int32).as_deref(), Some("-7"));
+    assert_eq!(key_of(&9_000_000_000i64.to_be_bytes(), KeyAs::Int64).as_deref(), Some("9000000000"));
+    let uuid = [0x12, 0x34, 0x56, 0x78, 0x9a, 0xbc, 0xde, 0xf0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88];
+    assert_eq!(key_of(&uuid, KeyAs::Uuid).as_deref(), Some("12345678-9abc-def0-1122-334455667788"));
+}
+
+#[test]
+fn key_as_text_is_the_default_and_unchanged() {
+    assert_eq!(key_of(b"order-7", KeyAs::Text).as_deref(), Some("order-7"));
+    assert_eq!(key_of(&[0xff, 0xfe], KeyAs::Text).as_deref(), Some("//4="));
+    assert_eq!(KeyAs::default(), KeyAs::Text);
+    // to_page keeps working and means Text
+    assert_eq!(to_page(vec![raw_key(&[0, 0, 0, 42])], 0).rows, to_page_with(vec![raw_key(&[0, 0, 0, 42])], 0, KeyAs::Text).rows);
+}
+
+#[test]
+fn key_as_wrong_length_falls_back_to_text_or_base64() {
+    // 5 bytes is no i32: readable UTF-8 stays text, anything else becomes base64
+    assert_eq!(key_of(b"hello", KeyAs::Int32).as_deref(), Some("hello"));
+    assert_eq!(key_of(&[0xff, 0, 0, 0, 1], KeyAs::Int32).as_deref(), Some("/wAAAAE="));
+    // 4 bytes is no i64, 8 bytes is no uuid, 15 bytes is no uuid
+    assert_eq!(key_of(&[0xff, 0, 0, 1], KeyAs::Int64).as_deref(), Some("/wAAAQ=="));
+    assert_eq!(key_of(b"order-12", KeyAs::Uuid).as_deref(), Some("order-12"));
+    assert_eq!(key_of(&[0xff; 15], KeyAs::Uuid).as_deref(), Some("////////////////////"));
+    // empty key is no int either
+    assert_eq!(key_of(b"", KeyAs::Int32).as_deref(), Some(""));
+}
+
+#[test]
+fn key_as_leaves_a_missing_key_missing() {
+    let mut m = raw_key(b"x");
+    m.key = None;
+    let page = to_page_with(vec![m], 0, KeyAs::Int32);
+    assert_eq!(rows_of(&page)[0].key, None);
+}
+
+#[test]
+fn key_as_parses_from_lowercase_wire_names() {
+    for (s, k) in [("text", KeyAs::Text), ("int32", KeyAs::Int32), ("int64", KeyAs::Int64), ("uuid", KeyAs::Uuid)] {
+        assert_eq!(serde_json::from_str::<KeyAs>(&format!("\"{s}\"")).unwrap(), k);
+    }
+}
+
+#[test]
+fn filter_matches_the_decoded_key() {
+    let page = to_page_with(vec![raw_key(&[0, 0, 0, 42]), raw_key(&[0, 0, 0, 7])], 0, KeyAs::Int32);
+    let hit = filter_rows(page.rows, "42");
+    assert_eq!(hit.len(), 1);
+    assert!(matches!(&hit[0], Row::Message(m) if m.key.as_deref() == Some("42")));
+}
+
+fn with_headers(offset: i64, headers: &[(&str, &str)]) -> Row {
+    let mut m = msg(offset, Some("k"), Some(b"value"));
+    m.headers = headers.iter().map(|(k, v)| (k.to_string(), Some(v.as_bytes().to_vec()))).collect();
+    to_page(vec![m], offset).rows.remove(0)
+}
+
+#[test]
+fn filter_matches_header_name_value_and_name_equals_value() {
+    let rows = vec![
+        with_headers(0, &[("trace-id", "ABC123"), ("client", "mobile")]),
+        with_headers(1, &[("trace-id", "zzz")]),
+        with_headers(2, &[]),
+    ];
+    let offsets = |q: &str| filter_rows(rows.clone(), q).iter().map(|r| if let Row::Message(m) = r { m.offset } else { -1 }).collect::<Vec<_>>();
+    assert_eq!(offsets("abc123"), vec![0]); // value, case-insensitive
+    assert_eq!(offsets("mobile"), vec![0]); // value
+    assert_eq!(offsets("client"), vec![0]); // name
+    assert_eq!(offsets("trace-id=abc123"), vec![0]); // name=value
+    assert_eq!(offsets("trace-id"), vec![0, 1]);
+    assert_eq!(offsets("trace-id=nope"), Vec::<i64>::new());
+    assert_eq!(offsets("client=abc123"), Vec::<i64>::new()); // name and value must belong to the same header
+}

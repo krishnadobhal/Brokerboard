@@ -88,7 +88,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     const mine = ++seq.current;
     nextFrom.current = from;
     stick.current = toBottom;
-    api.readMessages(topic, partition, from, stRef.current.pageSize, filterRef.current).then(
+    api.readMessages(topic, partition, from, stRef.current.pageSize, filterRef.current, stRef.current.keyAs).then(
       (p) => {
         if (mine !== seq.current) return;
         setRows(p.rows);
@@ -113,7 +113,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topic, partition, known]);
 
-  // Re-query the backend when the filter changes (debounced); reloads the page around the first loaded row.
+  // Re-query the backend when the filter or key decoding changes (debounced); reloads the page around the first loaded row.
   const firstFilter = useRef(true);
   useEffect(() => {
     if (firstFilter.current) return void (firstFilter.current = false);
@@ -122,7 +122,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     const timer = setTimeout(() => load(Math.max(p.low, startFrom(p, st.startAt, st.startN, st.pageSize)), true), 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [filter, st.keyAs]);
 
   // Live tail: every second read what follows the last loaded offset. Shows at most TAIL_CAP new rows per tick.
   useEffect(() => {
@@ -140,7 +140,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
       const mine = seq.current;
       busy.current = true;
       api
-        .readMessages(topic, partition, next, stRef.current.tailRows, filterRef.current)
+        .readMessages(topic, partition, next, stRef.current.tailRows, filterRef.current, stRef.current.keyAs)
         .then(
           (p) => {
             if (mine !== seq.current) return;

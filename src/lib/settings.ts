@@ -31,6 +31,7 @@ export interface Settings {
   timeFormat: "local" | "utc" | "relative";
   valueView: "auto" | "json" | "hex" | "raw";
   binaryAs: "base64" | "utf8";
+  keyAs: "text" | "int32" | "int64" | "uuid";
   // Connection
   requestTimeoutSec: number;
   connectTimeoutSec: number;
@@ -64,6 +65,7 @@ export const DEFAULTS: Settings = {
   timeFormat: "local",
   valueView: "auto",
   binaryAs: "base64",
+  keyAs: "text",
   requestTimeoutSec: 10,
   connectTimeoutSec: 30,
   autoConnect: "",
@@ -80,6 +82,7 @@ const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   timeFormat: ["local", "utc", "relative"],
   valueView: ["auto", "json", "hex", "raw"],
   binaryAs: ["base64", "utf8"],
+  keyAs: ["text", "int32", "int64", "uuid"],
 };
 const RANGE: Partial<Record<keyof Settings, [number, number]>> = {
   fontSize: [10, 24],

@@ -24,6 +24,11 @@ describe("sanitize", () => {
     expect(s.timeFormat).toBe("utc");
     expect("bogus" in s).toBe(false);
   });
+  it("keyAs defaults to text and accepts only text, int32, int64, uuid", () => {
+    expect(DEFAULTS.keyAs).toBe("text");
+    for (const k of ["text", "int32", "int64", "uuid"]) expect(sanitize({ keyAs: k }).keyAs).toBe(k);
+    expect(sanitize({ keyAs: "float" }).keyAs).toBe("text");
+  });
   it("keeps warn below bad", () => {
     const s = sanitize({ lagWarn: 5000, lagBad: 10 });
     expect(s.lagWarn).toBeLessThan(s.lagBad);

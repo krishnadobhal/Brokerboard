@@ -8,6 +8,7 @@ import { locales } from "../locales";
 import Messages from "./Messages";
 import { pick } from "../utils/test-utils";
 import { bookmarks } from "../utils/saved";
+import { resetSettings, setSettings } from "../lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -57,6 +58,7 @@ beforeEach(() => {
   mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
 });
 afterEach(() => {
+  resetSettings();
   vi.useRealTimers();
   delete locales.de;
 });
@@ -131,6 +133,27 @@ it("sends the filter text to the backend and shows what it returns", async () =>
   expect(mock.mock.calls.filter((c) => c[0] === "read_messages").at(-1)![1]).toMatchObject({ query: "ORDER-996" });
   expect(screen.getByText("order-996")).toBeInTheDocument();
   expect(screen.queryByText("order-995")).not.toBeInTheDocument();
+});
+
+it("sends no keyAs for text, sends the chosen type otherwise", async () => {
+  await setup();
+  expect(reads()[0]).not.toHaveProperty("keyAs");
+  mock.mockClear();
+  setSettings({ keyAs: "int32" });
+  await tick(300);
+  expect(mock.mock.calls.filter((c) => c[0] === "read_messages").at(-1)![1]).toMatchObject({ keyAs: "int32" });
+});
+
+it("reloads the page when decode key as changes and shows the decoded key", async () => {
+  await setup();
+  expect(screen.getByText("order-999")).toBeInTheDocument();
+  const before = reads().length;
+  mock.mockImplementation(async () => page(msg(999, { key: "42" })));
+  setSettings({ keyAs: "int64" });
+  await tick(300);
+  expect(reads().length).toBe(before + 1);
+  expect(screen.getByText("42")).toBeInTheDocument();
+  expect(screen.queryByText("order-999")).not.toBeInTheDocument();
 });
 
 it("clicking a row shows headers, pretty JSON and per-group status in the detail pane", async () => {

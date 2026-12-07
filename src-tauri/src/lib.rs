@@ -154,13 +154,19 @@ pub fn search_snapshot(state: &Shared, query: &str, hide: bool) -> Result<Snapsh
     Ok(filter_snapshot(if hide { hide_internal(s) } else { s }, query))
 }
 
-pub fn read(
+pub fn read(state: &Shared, topic: &str, partition: i32, from: i64, limit: usize, query: &str) -> Result<MessagePage, String> {
+    read_with(state, topic, partition, from, limit, query, KeyAs::Text)
+}
+
+/// `read` with keys decoded as `key_as`.
+pub fn read_with(
     state: &Shared,
     topic: &str,
     partition: i32,
     from: i64,
     limit: usize,
     query: &str,
+    key_as: KeyAs,
 ) -> Result<MessagePage, String> {
     // Step 1: clone reader, release lock
     let reader = state
@@ -176,7 +182,7 @@ pub fn read(
         .map_err(err)?;
     // ponytail: filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
     // Step 3: decode messages, mark offset gaps
-    let page = to_page(raw, from);
+    let page = to_page_with(raw, from, key_as);
     // Step 4: filter rows by search text
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
 }
@@ -310,9 +316,10 @@ mod commands {
         from: i64,
         limit: usize,
         query: Option<String>,
+        key_as: Option<KeyAs>,
     ) -> Result<MessagePage, String> {
         let state = state.inner().clone();
-        spawn_blocking(move || super::read(&state, &topic, partition, from, limit, query.as_deref().unwrap_or("")))
+        spawn_blocking(move || super::read_with(&state, &topic, partition, from, limit, query.as_deref().unwrap_or(""), key_as.unwrap_or_default()))
             .await
             .map_err(err)?
     }

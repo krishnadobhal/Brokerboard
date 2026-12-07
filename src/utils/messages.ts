@@ -47,12 +47,16 @@ export const layout = (rows: Row[], groups: GroupPos[]): Item[] => {
   return items;
 };
 
-/** Case-insensitive substring match on key or value; gaps only show when there is no filter. */
+/** Case-insensitive substring match on key, value, header name, header value or "name=value"; gaps only show when there is no filter. */
 export const matches = (row: Row, query: string) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   if (row.type === "gap") return false;
-  return (row.key ?? "").toLowerCase().includes(q) || row.value.toLowerCase().includes(q);
+  return (
+    (row.key ?? "").toLowerCase().includes(q) ||
+    row.value.toLowerCase().includes(q) ||
+    row.headers.some((h) => `${h.key}=${h.value}`.toLowerCase().includes(q))
+  );
 };
 
 export const TAIL_CAP = 50;

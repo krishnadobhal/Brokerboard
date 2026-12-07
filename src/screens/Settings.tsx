@@ -508,6 +508,9 @@ const MessagesGroup = ({ d, set }: P) => {
     <Row label={t("settings.rowsPerTick")} hint={t("settings.rowsPerTickHint")}>
       <Num label={t("settings.rowsPerTick")} value={d.tailRows} unit="rows" onChange={(v) => set("tailRows", v)} />
     </Row>
+    <Row label={t("settings.keyAs")} hint={t("settings.keyAsHint")}>
+      <Dropdown label={t("settings.keyAs")} value={d.keyAs} options={[{ value: "text", label: t("settings.keyAs.text") }, { value: "int32", label: "Int32" }, { value: "int64", label: "Int64" }, { value: "uuid", label: "UUID" }]} onChange={(v) => set("keyAs", v as typeof d.keyAs)} />
+    </Row>
     <Row label={t("settings.exportFormat")} hint={t("settings.exportFormatHint")}>
       <Seg label={t("settings.exportFormat")} value={d.exportFormat} opts={[["json", "JSON"], ["csv", "CSV"]]} onChange={(v) => set("exportFormat", v)} />
     </Row>

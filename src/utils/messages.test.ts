@@ -80,6 +80,12 @@ describe("matches", () => {
     expect(matches({ type: "gap", from: 1, to: 2 }, "x")).toBe(false);
     expect(matches({ type: "gap", from: 1, to: 2 }, "")).toBe(true);
   });
+  it("matches header names, values and name=value, case-insensitively", () => {
+    const h = msg(3, { key: null, value: "x", headers: [{ key: "trace-id", value: "ABC123" }, { key: "client", value: "mobile" }] });
+    for (const q of ["abc123", "mobile", "client", "trace-id=abc123"]) expect(matches(h, q), q).toBe(true);
+    expect(matches(h, "client=abc123")).toBe(false); // name and value must be the same header
+    expect(matches(msg(4, { key: null, value: "x" }), "abc123")).toBe(false);
+  });
 });
 
 describe("mergeTail", () => {

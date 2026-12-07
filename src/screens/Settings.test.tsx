@@ -174,6 +174,14 @@ it("poll interval and live tail interval take a custom value", () => {
   expect(getSettings().tailMs).toBe(750);
 });
 
+it("decode key as is picked from a dropdown in Messages and saved", () => {
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Messages" }));
+  pick("Decode key as", "Int64", d);
+  fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
+  expect(getSettings().keyAs).toBe("int64");
+});
+
 it("is a native dialog that contains scroll via CSS, not a body lock", () => {
   const d = open();
   expect(d.tagName).toBe("DIALOG");

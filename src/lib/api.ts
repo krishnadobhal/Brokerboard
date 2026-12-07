@@ -90,9 +90,14 @@ export const snapshot = (hideInternal: boolean) => invoke<Snapshot>("snapshot", 
 export type TopicFilter = { query: string; broker: number | null; onlyUrp: boolean };
 /** Cluster-screen filtering happens in the backend, on the last polled snapshot. */
 export const clusterTopics = (filter: TopicFilter) => invoke<Topic[]>("cluster_topics", { filter });
-/** `query` filters the page's messages by key/value in the backend. */
-export const readMessages = (topic: string, partition: number, from: number, limit: number, query = "") =>
-  invoke<MessagePage>("read_messages", query.trim() ? { topic, partition, from, limit, query } : { topic, partition, from, limit });
+export type KeyAs = "text" | "int32" | "int64" | "uuid";
+/** `query` filters the page's messages by key/value/headers in the backend; `keyAs` decodes keys (omitted for the default text). */
+export const readMessages = (topic: string, partition: number, from: number, limit: number, query = "", keyAs: KeyAs = "text") =>
+  invoke<MessagePage>("read_messages", {
+    topic, partition, from, limit,
+    ...(query.trim() ? { query } : {}),
+    ...(keyAs !== "text" ? { keyAs } : {}),
+  });
 /** Flow search, in the backend, over the last polled snapshot. */
 export const searchSnapshot = (query: string, hideInternal: boolean) => invoke<Snapshot>("search_snapshot", { query, hideInternal });
 /** The one write. `key` null = keyless. */
