@@ -1,0 +1,18 @@
+{
+  "id": "interview",
+  "name": "Interview",
+  "version": "1.0.0",
+  "description": "A relentless interview to sharpen a plan or design: one question at a time, with options, pros and cons, and a recommendation.",
+  "defaultEnabled": true,
+  "triggerTerms": [
+    "interview me",
+    "grill me",
+    "sharpen this plan",
+    "sharpen the plan",
+    "stress-test this design",
+    "poke holes in this plan",
+    "review my plan",
+    "refine this design"
+  ],
+  "requiredCapabilities": []
+}

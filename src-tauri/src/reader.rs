@@ -83,16 +83,23 @@ impl FakeReader {
     }
 
     fn part(&self, topic: &str, partition: i32) -> Result<(i64, i64, f64)> {
+        // Step 1: find topic in demo table
         let (_, rate, parts) = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?;
+        // Step 2: find partition's low and base offset
         let (low, base) = *parts.get(usize::try_from(partition)?).ok_or_else(|| anyhow!("unknown partition {topic}/{partition}"))?;
+        // Step 3: split topic rate across partitions
         let per_part = rate / parts.len() as f64;
+        // Step 4: high offset grows with elapsed time
         Ok((low, base + (per_part * self.started.elapsed().as_secs_f64()) as i64, per_part))
     }
 
     fn message(&self, topic: &str, partition: i32, o: i64, high: i64, per_part: f64) -> RawMessage {
+        // Step 1: make deterministic hash from offset
         let h = mix(o as u64 ^ ((partition as u64) << 48) ^ (topic.len() as u64) << 56);
         let n = 48_211 + o;
+        // Step 2: older offsets get older timestamps
         let age_ms = ((high - o) as f64 * 1000.0 / per_part) as i64;
+        // Step 3: pick key/value by topic, offset
         let (key, value, ctype): (String, Vec<u8>, &str) = if topic.starts_with("__") {
             (String::new(), [&[0xff][..], &h.to_le_bytes()].concat(), "application/octet-stream")
         } else {
@@ -117,6 +124,7 @@ impl FakeReader {
                 }
             }
         };
+        // Step 4: wrap in message with headers
         RawMessage {
             offset: o,
             timestamp_ms: Some(now_ms() - age_ms),
@@ -129,7 +137,9 @@ impl FakeReader {
 
 impl ClusterReader for FakeReader {
     fn snapshot(&self) -> Result<RawSnapshot> {
+        // Step 1: helper returns partition low/high
         let high_of = |t: &str, p: i32| self.part(t, p).map(|x| (x.0, x.1));
+        // Step 2: build topics with leader, replicas, ISR
         let mut topics = Vec::new();
         for (name, _, parts) in TOPICS {
             let mut partitions = Vec::new();
@@ -149,7 +159,9 @@ impl ClusterReader for FakeReader {
             topics.push(RawTopic { name: name.to_string(), partitions });
         }
         // small wobble so the demo lag moves a little between polls
+        // Step 3: wobble makes demo lag move
         let wobble = (self.started.elapsed().as_secs() % 4) as i64 * 3;
+        // Step 4: committed offset = high minus lag
         let mut groups = Vec::new();
         for (id, state, members, subs) in GROUPS {
             let mut committed = Vec::new();
@@ -166,9 +178,12 @@ impl ClusterReader for FakeReader {
     }
 
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
+        // Step 1: get partition offsets and rate
         let (low, high, per_part) = self.part(topic, partition)?;
         let mut out = Vec::new();
+        // Step 2: start at from, not below low
         let mut o = from.max(low);
+        // Step 3: generate messages, skip compacted offsets
         while o < high && out.len() < limit {
             if !compacted(topic, partition, o) {
                 out.push(self.message(topic, partition, o, high, per_part));
@@ -180,12 +195,15 @@ impl ClusterReader for FakeReader {
 
     // ponytail: validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, _headers: &[(String, String)], _payload: &str) -> Result<Produced> {
+        // Step 1: check topic exists, count partitions
         let n = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?.2.len() as u64;
+        // Step 2: choose partition: given, key hash, or 0
         let partition = match (partition, key) {
             (Some(p), _) => p,
             (None, Some(k)) => (mix(k.bytes().fold(0u64, |h, b| h.wrapping_mul(31).wrapping_add(b as u64))) % n) as i32,
             (None, None) => 0,
         };
+        // Step 3: report next offset as position
         let (_, high, _) = self.part(topic, partition)?;
         Ok(Produced { partition, offset: high })
     }

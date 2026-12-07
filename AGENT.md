@@ -2,6 +2,9 @@
 
 Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It never writes to Kafka except an explicit user-initiated produce.
 
+## Ask before deciding (required)
+Before implementing anything, ask the user about every decision (design, architecture, naming, dependencies, data shape, UI behaviour, scope), one question each, with 2-4 options, the pros and cons of each, and a recommendation. Wait for the answers, then build. Never decide silently. Also in `RULE.md`.
+
 ## Commands
 - `pnpm tauri dev` run the app. `pnpm test` Vitest. `npx tsc --noEmit` typecheck. `pnpm build` then `pnpm check:dist`.
 - Rust: `cargo test` in `src-tauri`. On Windows `cargo` may not be on PATH: add `%USERPROFILE%\.cargo\bin`. Redirect output to a file, linker warnings flood the console.
@@ -42,10 +45,4 @@ Always search for an existing function, component, type or token before writing 
 - Never delete or weaken a test to make it pass. If a test is wrong, say why and fix it.
 
 ## Rules
-- Styling: Tailwind v4 utilities, **preflight is not imported**, so buttons and inputs keep browser borders: add `border-0` when you want none. `base.css` is unlayered and beats utilities.
-- Colours and font sizes are tokens in `src/styles/base.css` (`--bg`, `--accent`, `--fs-*` ...). Colours are rewritten at runtime by `applyAppearance`. No hard-coded colours or `text-[Npx]`: use `text-base`, `text-xs` etc.
-- Animations must respect the Animations setting (`html[data-anim="off"]` disables them in `base.css`).
-- Do not add fields to `ConnConfig`: tests build it literally. Timeouts go through `RdkafkaReader::with_timeouts`.
-- jsdom has no `matchMedia` or `showModal`: Settings is a `div role=dialog`, guard `matchMedia`. In tests choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
-- Passwords live in the OS keychain only, never in settings or localStorage.
-- Don't commit unless asked.
+Read `RULE.md` before changing code. It covers styling, tokens, animations, `ConnConfig`, test quirks, secrets, Rust file layout and commits.

@@ -5,15 +5,14 @@ import { t } from "../lib/i18n";
 import { Card } from "../components/Card";
 import { Search } from "../components/Search";
 import { Dropdown } from "../components/Dropdown";
+import { GroupRow, Table, Td, Th } from "../components/Table";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../components/Tooltip";
 
-const th = "first:rounded-tl-card last:rounded-tr-card h-[36px] sticky top-[36px] z-10 bg-chip text-left font-medium text-muted text-sm uppercase tracking-wide px-[12px] py-[8px]";
 const TONE = { accent: "bg-accent/15 text-accent", bad: "bg-bad/15 text-bad", "": "bg-chip text-text" };
 const Chip = ({ tone, children, host }: { tone: keyof typeof TONE; children: number; host?: string }) => {
   const chip = <span className={`inline-grid min-w-[26px] place-items-center rounded-[6px] px-[6px] py-[1px] text-sm ${TONE[tone]}`}>{children}</span>;
   return host ? <Tooltip><TooltipTrigger>{chip}</TooltipTrigger><TooltipContent>{host}</TooltipContent></Tooltip> : chip;
 };
-const td = "px-[12px] py-[8px] font-mono tabular-nums";
 
 export default function Cluster({ snap, onOpenPartition }: { snap: Snapshot; onOpenPartition: (topic: string, id: number) => void }) {
   const [only, setOnly] = useState(false);
@@ -58,39 +57,32 @@ export default function Cluster({ snap, onOpenPartition }: { snap: Snapshot; onO
           {t("cluster.onlyUrp")}
         </label>
       </div>
-      <div className="rounded-card cursor-default">
-        <table className="w-full text-base border-separate border-spacing-0">
-          <thead>
-            <tr>
-              <th className={`${th} w-[28px]`} />
-              <th className={th}>{t("cluster.topic")}</th>
-              <th className={th}>{t("msg.leader")}</th>
-              <th className={th}>{t("cluster.replicas")}</th>
-              <th className={th}>{t("cluster.isr")}</th>
-              <th className={`${th} w-[180px]`} />
+      <Table head={<>
+        <Th className="w-[28px]" />
+        <Th>{t("cluster.topic")}</Th>
+        <Th>{t("msg.leader")}</Th>
+        <Th>{t("cluster.replicas")}</Th>
+        <Th>{t("cluster.isr")}</Th>
+        <Th className="w-[180px]" />
+      </>}>
+        {topics.flatMap((tp) => [
+          <GroupRow key={tp.name} cols={6}>{tp.name}<span className="ml-[8px] text-muted text-sm font-normal">{tp.partitions.length}</span></GroupRow>,
+          ...tp.partitions.map((p) => (
+            <tr key={`${tp.name}:${p.id}`}>
+              <td className="pl-[16px]"><span aria-hidden className={`block size-[8px] rounded-full ${p.underReplicated ? "bg-bad" : "bg-ok"}`} /></td>
+              <Td className="text-muted">{t("flow.partitionShort", { id: p.id })}</Td>
+              <Td><Chip tone="accent" host={host[p.leader]}>{p.leader}</Chip></Td>
+              <Td><div className="flex flex-wrap gap-[4px]">{p.replicas.map((r) => <Chip key={r} tone={p.isr.includes(r) ? "" : "bad"} host={host[r]}>{r}</Chip>)}</div></Td>
+              <Td><div className="flex flex-wrap gap-[4px]">{p.isr.map((r) => <Chip key={r} tone="" host={host[r]}>{r}</Chip>)}</div></Td>
+              <Td className="text-right">
+                {p.underReplicated && (
+                  <button className="whitespace-nowrap rounded-full bg-bad/15 text-bad border-0 cursor-pointer px-[10px] py-[2px] text-sm font-sans hover:bg-bad/25" onClick={() => onOpenPartition(tp.name, p.id)}>{t("cluster.urp")}</button>
+                )}
+              </Td>
             </tr>
-          </thead>
-          <tbody>
-            {topics.flatMap((tp) => [
-              <tr key={tp.name}><td className={`${td} sticky top-[72px] z-[5] bg-[color-mix(in_srgb,var(--chip)_30%,var(--bg))] font-semibold`} colSpan={6}>{tp.name}<span className="ml-[8px] text-muted text-sm font-normal">{tp.partitions.length}</span></td></tr>,
-              ...tp.partitions.map((p) => (
-                <tr key={`${tp.name}:${p.id}`}>
-                  <td className="pl-[16px]"><span aria-hidden className={`block size-[8px] rounded-full ${p.underReplicated ? "bg-bad" : "bg-ok"}`} /></td>
-                  <td className={`${td} text-muted`}>{t("flow.partitionShort", { id: p.id })}</td>
-                  <td className={td}><Chip tone="accent" host={host[p.leader]}>{p.leader}</Chip></td>
-                  <td className={td}><div className="flex flex-wrap gap-[4px]">{p.replicas.map((r) => <Chip key={r} tone={p.isr.includes(r) ? "" : "bad"} host={host[r]}>{r}</Chip>)}</div></td>
-                  <td className={td}><div className="flex flex-wrap gap-[4px]">{p.isr.map((r) => <Chip key={r} tone="" host={host[r]}>{r}</Chip>)}</div></td>
-                  <td className={`${td} text-right`}>
-                    {p.underReplicated && (
-                      <button className="whitespace-nowrap rounded-full bg-bad/15 text-bad border-0 cursor-pointer px-[10px] py-[2px] text-sm font-sans hover:bg-bad/25" onClick={() => onOpenPartition(tp.name, p.id)}>{t("cluster.urp")}</button>
-                    )}
-                  </td>
-                </tr>
-              )),
-            ])}
-          </tbody>
-        </table>
-      </div>
+          )),
+        ])}
+      </Table>
     </div>
   );
 }

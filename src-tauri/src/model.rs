@@ -184,8 +184,11 @@ fn index(s: &RawSnapshot) -> Index<'_> {
 }
 
 fn partition_rate(prev: Option<(&RawSnapshot, &Index)>, cur: &RawSnapshot, topic: &str, p: &RawPartition) -> f64 {
+    // Step 1: no previous snapshot means zero
     let Some((prev, before)) = prev else { return 0.0 };
-    let secs = (cur.taken_at_ms - prev.taken_at_ms) as f64 / 1000.0;
+    // Step 2: seconds between the two snapshots
+    let secs =(cur.taken_at_ms - prev.taken_at_ms) as f64 / 1000.0;
+    // Step 3: new messages divided by seconds
     match before.get(&(topic, p.id)) {
         Some(b) if secs > 0.0 => (p.high - b.high).max(0) as f64 / secs,
         _ => 0.0,
@@ -194,9 +197,11 @@ fn partition_rate(prev: Option<(&RawSnapshot, &Index)>, cur: &RawSnapshot, topic
 
 pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot {
     // lookups by (topic, partition) must stay O(1): clusters can have thousands of partitions
+    // Step 1: index old and new partitions
     let prev_idx = prev.map(index);
     let prev = prev.zip(prev_idx.as_ref());
     let now = index(cur);
+    // Step 2: per partition add URP flag, rate
     let topics = cur
         .topics
         .iter()
@@ -219,6 +224,7 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
         })
         .collect();
 
+    // Step 3: per group compute lag per partition
     let groups = cur
         .groups
         .iter()
@@ -253,26 +259,33 @@ pub struct TopicFilter {
 
 /// Drops non-matching partitions, then topics left with none.
 pub fn filter_topics(mut topics: Vec<Topic>, f: &TopicFilter) -> Vec<Topic> {
+    // Step 1: keep topics matching name text
     let q = f.query.trim().to_lowercase();
     topics.retain(|t| t.name.to_lowercase().contains(&q));
+    // Step 2: drop partitions failing broker/URP filter
     for t in &mut topics {
         t.partitions
             .retain(|p| (!f.only_urp || p.under_replicated) && f.broker.is_none_or(|b| p.leader == b));
     }
+    // Step 3: remove topics left empty
     topics.retain(|t| !t.partitions.is_empty());
     topics
 }
 
 /// Flow search: topics match by name, groups by id; a hit keeps what it is connected to.
 pub fn filter_snapshot(mut s: Snapshot, query: &str) -> Snapshot {
+    // Step 1: empty query returns everything
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return s;
     }
+    // Step 2: find matching topics and groups
     let has = |x: &str| x.to_lowercase().contains(&q);
     let topic_hit: Vec<String> = s.topics.iter().filter(|t| has(&t.name)).map(|t| t.name.clone()).collect();
     let group_hit: Vec<String> = s.groups.iter().filter(|g| has(&g.id)).map(|g| g.id.clone()).collect();
+    // Step 3: keep groups linked to hits
     s.groups.retain(|g| group_hit.contains(&g.id) || g.lag.keys().any(|t| topic_hit.contains(t)));
+    // Step 4: keep topics linked to groups
     let shown: Vec<String> = s.groups.iter().filter(|g| group_hit.contains(&g.id)).flat_map(|g| g.lag.keys().cloned()).collect();
     s.topics.retain(|t| topic_hit.contains(&t.name) || shown.contains(&t.name));
     s
@@ -280,18 +293,23 @@ pub fn filter_snapshot(mut s: Snapshot, query: &str) -> Snapshot {
 
 /// Message filter: case-insensitive substring of key or value. Gaps are dropped while a filter is set.
 pub fn filter_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
+    // Step 1: empty query keeps all rows
     let q = query.trim().to_lowercase();
     if q.is_empty() {
         return rows;
     }
+    // Step 2: keep messages matching key/value
     rows.into_iter()
         .filter(|r| matches!(r, Row::Message(m) if m.value.to_lowercase().contains(&q) || m.key.as_deref().is_some_and(|k| k.to_lowercase().contains(&q))))
         .collect()
 }
 
 pub fn hide_internal(mut s: Snapshot) -> Snapshot {
+    // Step 1: collect internal topic names
     let hidden: Vec<String> = s.topics.iter().filter(|t| t.internal).map(|t| t.name.clone()).collect();
+    // Step 2: remove them from topics
     s.topics.retain(|t| !t.internal);
+    // Step 3: remove them from group lag
     for g in &mut s.groups {
         g.lag.retain(|t, _| !hidden.contains(t));
         g.partitions.retain(|p| !hidden.contains(&p.topic));
@@ -312,12 +330,15 @@ fn text_or_b64(b: &[u8]) -> String {
 }
 
 fn to_row(m: RawMessage) -> MessageRow {
+    // Step 1: take value bytes (empty if none)
     let bytes = m.value.unwrap_or_default();
+    // Step 2: detect json, text, or bytes
     let (kind, value) = match std::str::from_utf8(&bytes) {
         Ok(s) if matches!(serde_json::from_str::<serde_json::Value>(s), Ok(serde_json::Value::Object(_) | serde_json::Value::Array(_))) => (Kind::Json, s.to_string()),
         Ok(s) => (Kind::Text, s.to_string()),
         Err(_) => (Kind::Bytes, B64.encode(&bytes)),
     };
+    // Step 3: decode key, headers; build row
     MessageRow {
         offset: m.offset,
         timestamp_ms: m.timestamp_ms,
@@ -332,12 +353,15 @@ fn to_row(m: RawMessage) -> MessageRow {
 /// `from` is where the read started; a hole before the first message is reported as a gap too.
 /// Offsets are assumed ascending. A hole after the last message is unknowable here.
 pub fn to_page(raw: Vec<RawMessage>, from: i64) -> MessagePage {
+    // Step 1: track next expected offset
     let mut rows = Vec::with_capacity(raw.len());
     let mut next = from;
     for m in raw {
+        // Step 2: jump ahead means missing offsets, add Gap
         if m.offset > next {
             rows.push(Row::Gap { from: next, to: m.offset - 1 });
         }
+        // Step 3: convert message, advance expected offset
         next = m.offset + 1;
         rows.push(Row::Message(to_row(m)));
     }

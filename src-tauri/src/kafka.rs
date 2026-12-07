@@ -42,10 +42,12 @@ pub enum SaslMechanism {
 /// Connection settings for every client we create. `ssl.ca.location` is left unset on purpose:
 /// on Windows librdkafka then uses the system Root store.
 pub fn client_config(cfg: &ConnConfig) -> ClientConfig {
+    // Step 1: set brokers and client id
     let mut c = ClientConfig::new();
     c.set("bootstrap.servers", &cfg.bootstrap_servers);
     c.set("client.id", "kafka-visualizer");
-    let sasl = |c: &mut ClientConfig, m: &SaslMechanism, user: &str, pass: &str| {
+    // Step 2: helper to set SASL login
+    let sasl =|c: &mut ClientConfig, m: &SaslMechanism, user: &str, pass: &str| {
         let m = match m {
             SaslMechanism::Plain => "PLAIN",
             SaslMechanism::ScramSha256 => "SCRAM-SHA-256",
@@ -53,6 +55,7 @@ pub fn client_config(cfg: &ConnConfig) -> ClientConfig {
         };
         c.set("sasl.mechanisms", m).set("sasl.username", user).set("sasl.password", pass);
     };
+    // Step 3: pick protocol per security type
     match &cfg.security {
         Security::Plaintext => {
             c.set("security.protocol", "plaintext");
@@ -78,6 +81,8 @@ impl ClientContext for Delivery {}
 impl ProducerContext for Delivery {
     type DeliveryOpaque = Box<Sender<Result<Produced, String>>>;
     fn delivery(&self, result: &DeliveryResult<'_>, tx: Self::DeliveryOpaque) {
+        // Step 1: wrap result as offset or error
+        // Step 2: send it back to caller
         let _ = tx.send(match result {
             Ok(m) => Ok(Produced { partition: m.partition(), offset: m.offset() }),
             Err((e, _)) => Err(e.to_string()),
@@ -109,8 +114,11 @@ impl RdkafkaReader {
     /// group's committed offsets; nothing ever subscribes on a consumer, and only the group-less
     /// reader (placeholder group id) assigns.
     fn consumer(&self, group: Option<&str>) -> Result<BaseConsumer> {
+        // Step 1: start from base client config
         let mut c = client_config(&self.cfg);
+        // Step 2: set connection timeout
         c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        // Step 3: turn off all offset commits
         c.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false");
         // librdkafka refuses `assign` ("Unknown group") without a group.id; we only assign, so it never joins or commits.
         c.set("group.id", group.unwrap_or("kafka-visualizer-reader"));
@@ -119,13 +127,15 @@ impl RdkafkaReader {
 
     /// What `group` has committed, for every partition of the topics it has committed anything in.
     fn committed(&self, group: &str, topics: &[RawTopic]) -> Result<Vec<RawCommitted>> {
+        // Step 1: list every topic-partition to query
         let mut tpl = TopicPartitionList::new();
         for t in topics {
             for p in &t.partitions {
                 tpl.add_partition(&t.name, p.id);
             }
         }
-        let res = self.consumer(Some(group))?.committed_offsets(tpl, self.timeout)?;
+        // Step 2: ask broker for group's offsets
+        let res =self.consumer(Some(group))?.committed_offsets(tpl, self.timeout)?;
         let all: Vec<RawCommitted> = res
             .elements()
             .iter()
@@ -138,6 +148,7 @@ impl RdkafkaReader {
                 },
             })
             .collect();
+        // Step 3: keep only topics group consumed
         let consumed: BTreeSet<String> = all.iter().filter(|c| c.offset.is_some()).map(|c| c.topic.clone()).collect();
         Ok(all.into_iter().filter(|c| consumed.contains(&c.topic)).collect())
     }
@@ -146,11 +157,14 @@ impl RdkafkaReader {
 impl ClusterReader for RdkafkaReader {
     // ponytail: a producer per send (fine for hand-sent records); keep one around if bulk producing is ever added.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced> {
+        // Step 1: build config with timeouts
         let mut c = client_config(&self.cfg);
         c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
         c.set("message.timeout.ms", self.timeout.as_millis().to_string());
+        // Step 2: create producer plus reply channel
         let p: BaseProducer<Delivery> = c.create_with_context(Delivery)?;
         let (tx, rx) = channel();
+        // Step 3: build record with optional key, partition
         let mut rec = BaseRecord::with_opaque_to(topic, Box::new(tx)).payload(payload);
         if let Some(k) = key {
             rec = rec.key(k);
@@ -161,15 +175,20 @@ impl ClusterReader for RdkafkaReader {
         if !headers.is_empty() {
             rec = rec.headers(headers.iter().fold(OwnedHeaders::new(), |h, (k, v)| h.insert(Header { key: k, value: Some(v.as_str()) })));
         }
+        // Step 4: queue record for sending
         p.send(rec).map_err(|(e, _)| anyhow!(e))?;
+        // Step 5: wait until broker acknowledges
         p.flush(self.timeout)?;
+        // Step 6: read delivery report result
         rx.try_recv().map_err(|_| anyhow!("no delivery report within {}s", self.timeout.as_secs()))?.map_err(|e| anyhow!(e))
     }
 
     // ponytail: one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
     fn snapshot(&self) -> Result<RawSnapshot> {
+        // Step 1: create consumer, fetch cluster metadata
         let c = self.consumer(None)?;
         let md = c.fetch_metadata(None, self.timeout)?;
+        // Step 2: per topic, fetch partition watermarks
         let mut topics = Vec::new();
         for t in md.topics().iter().filter(|t| t.error().is_none()) {
             let mut partitions = Vec::new();
@@ -182,6 +201,7 @@ impl ClusterReader for RdkafkaReader {
         }
         topics.sort_by(|a, b| a.name.cmp(&b.name));
 
+        // Step 3: list consumer groups, fetch their offsets
         let mut groups = Vec::new();
         for g in c.fetch_group_list(None, self.timeout)?.groups() {
             if !matches!(g.protocol_type(), "" | "consumer") {
@@ -192,6 +212,7 @@ impl ClusterReader for RdkafkaReader {
             groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), members: g.members().len(), committed });
         }
 
+        // Step 4: add name, time, broker list
         let name = self.cfg.bootstrap_servers.split(',').next().unwrap_or("").trim().to_string();
         let taken_at_ms = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0);
         Ok(RawSnapshot { cluster: name, brokers: md.brokers().len(),
@@ -206,16 +227,20 @@ impl ClusterReader for RdkafkaReader {
     /// Group-less consumer, manual `assign` at `from`, polled until `limit`, the high watermark,
     /// or a short time budget.
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
+        // Step 1: get low/high offsets of partition
         let c = self.consumer(None)?;
         let (low, high) = c.fetch_watermarks(topic, partition, self.timeout)?;
+        // Step 2: clamp start, bail if empty
         let start = from.max(low);
         if limit == 0 || start >= high {
             return Ok(vec![]);
         }
+        // Step 3: assign consumer at start offset
         let mut tpl = TopicPartitionList::new();
         tpl.add_partition_offset(topic, partition, Offset::Offset(start))?;
         c.assign(&tpl)?;
 
+        // Step 4: poll until limit, end, or timeout
         let deadline = Instant::now() + READ_BUDGET;
         let mut out = Vec::new();
         while out.len() < limit && Instant::now() < deadline {

@@ -44,9 +44,13 @@ const SERVICE: &str = "kafka-visualizer";
 
 impl Secrets for Keychain {
     fn set(&self, id: &str, password: &str) -> Result<()> {
+        // Step 1: open keychain entry for id
+        // Step 2: store password in OS keychain
         Ok(keyring::Entry::new(SERVICE, id)?.set_password(password)?)
     }
     fn get(&self, id: &str) -> Result<Option<String>> {
+        // Step 1: open keychain entry, read password
+        // Step 2: missing entry becomes None
         match keyring::Entry::new(SERVICE, id)?.get_password() {
             Ok(p) => Ok(Some(p)),
             Err(keyring::Error::NoEntry) => Ok(None),
@@ -54,6 +58,8 @@ impl Secrets for Keychain {
         }
     }
     fn delete(&self, id: &str) -> Result<()> {
+        // Step 1: open keychain entry, delete it
+        // Step 2: already missing is fine
         match keyring::Entry::new(SERVICE, id)?.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.into()),
@@ -66,23 +72,33 @@ pub struct MemSecrets(Mutex<HashMap<String, String>>);
 
 impl Secrets for MemSecrets {
     fn set(&self, id: &str, password: &str) -> Result<()> {
+        // Step 1: lock the in-memory map
+        // Step 2: insert id and password
         self.0.lock().unwrap().insert(id.into(), password.into());
         Ok(())
     }
     fn get(&self, id: &str) -> Result<Option<String>> {
+        // Step 1: lock the in-memory map
+        // Step 2: return copy of password, if any
         Ok(self.0.lock().unwrap().get(id).cloned())
     }
     fn delete(&self, id: &str) -> Result<()> {
+        // Step 1: lock the in-memory map
+        // Step 2: remove id's password
         self.0.lock().unwrap().remove(id);
         Ok(())
     }
 }
 
 fn file(dir: &Path) -> std::path::PathBuf {
+    // Step 1: join dir with clusters.json
     dir.join("clusters.json")
 }
 
 pub fn list(dir: &Path) -> Result<Vec<SavedCluster>> {
+    // Step 1: read clusters.json as text
+    // Step 2: parse JSON into cluster list
+    // Step 3: missing file means empty list
     match std::fs::read_to_string(file(dir)) {
         Ok(t) => Ok(serde_json::from_str(&t)?),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(vec![]),
@@ -91,11 +107,18 @@ pub fn list(dir: &Path) -> Result<Vec<SavedCluster>> {
 }
 
 fn write(dir: &Path, all: &[SavedCluster]) -> Result<()> {
+    // Step 1: create folder if missing
     std::fs::create_dir_all(dir)?;
+    // Step 2: write list as pretty JSON
     Ok(std::fs::write(
         file(dir),
         serde_json::to_string_pretty(all)?,
     )?)
+}
+
+/// The saved cluster with this id, if any.
+fn find<'a>(all: &'a mut [SavedCluster], id: &str) -> Option<&'a mut SavedCluster> {
+    all.iter_mut().find(|c| c.id == id)
 }
 
 /// Insert, or update in place when `c.id` exists. An empty id gets a fresh one.
@@ -106,35 +129,46 @@ pub fn save(
     mut c: SavedCluster,
     password: Option<&str>,
 ) -> Result<SavedCluster> {
+    // Step 1: empty id gets time-based id
     if c.id.is_empty() {
         let ms = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)?
             .as_millis();
         c.id = format!("c{ms:x}");
     }
+    // Step 2: load list, update or append
     let mut all = list(dir)?;
-    match all.iter_mut().find(|x| x.id == c.id) {
+    match find(&mut all, &c.id) {
         Some(x) => *x = c.clone(),
         None => all.push(c.clone()),
     }
+    // Step 3: non-empty password goes to keychain
     if let Some(p) = password.filter(|p| !p.is_empty()) {
         keys.set(&c.id, p)?;
     }
+    // Step 4: write list, return saved cluster
     write(dir, &all)?;
     Ok(c)
 }
 
 pub fn delete(dir: &Path, keys: &dyn Secrets, id: &str) -> Result<()> {
+    // Step 1: load saved clusters
     let mut all = list(dir)?;
+    // Step 2: drop the cluster with this id
     all.retain(|c| c.id != id);
+    // Step 3: write list back to file
     write(dir, &all)?;
+    // Step 4: delete its keychain password
     keys.delete(id)
 }
 
 /// Delete every saved cluster's password from `keys`; clusters stay. Returns how many passwords existed.
 pub fn clear_passwords(dir: &Path, keys: &dyn Secrets) -> Result<usize> {
+    // Step 1: start a deleted-password counter
     let mut n = 0;
+    // Step 2: loop over every saved cluster
     for c in list(dir)? {
+        // Step 3: if password exists, delete, count
         if keys.get(&c.id)?.is_some() {
             keys.delete(&c.id)?;
             n += 1;

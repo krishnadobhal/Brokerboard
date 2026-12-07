@@ -85,11 +85,14 @@ pub fn open(
     reader: Arc<dyn ClusterReader>,
     name: Option<&str>,
 ) -> Result<ClusterInfo, String> {
+    // Step 1: take a test snapshot from broker
     let raw = reader.snapshot().map_err(err)?;
+    // Step 2: build info shown to UI
     let info = ClusterInfo {
         cluster: name.map_or_else(|| raw.cluster.clone(), str::to_string),
         brokers: raw.brokers,
     };
+    // Step 3: store connection as current one
     *state.lock().unwrap() = Some(Conn {
         name: info.cluster.clone(),
         reader,
@@ -109,35 +112,45 @@ pub fn disconnect(state: &Shared) {
 
 /// Blocking. The lock is not held across the broker call.
 pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
+    // Step 1: copy reader and previous snapshot
     let (reader, prev, name) = {
         let g = state.lock().unwrap();
         let c = g.as_ref().ok_or(NOT_CONNECTED)?;
         (c.reader.clone(), c.prev.clone(), c.name.clone())
     };
+    // Step 2: fetch fresh data from broker
     let raw = reader.snapshot().map_err(err)?;
+    // Step 3: compute lag and rates
     let mut s = build_snapshot(prev.as_ref(), &raw);
     s.cluster = name;
+    // Step 4: save as prev and last
     // ponytail: overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
     if let Some(c) = state.lock().unwrap().as_mut() {
         c.prev = Some(raw);
         c.last = Some(s.clone());
     }
+    // Step 5: optionally hide internal topics
     Ok(if hide { hide_internal(s) } else { s })
 }
 
 fn last_snapshot(state: &Shared) -> Result<Snapshot, String> {
+    // Step 1: lock state, clone cached snapshot
     let g = state.lock().unwrap();
     g.as_ref().ok_or(NOT_CONNECTED)?.last.clone().ok_or_else(|| "no snapshot yet".into())
 }
 
 /// Filtered topics from the last polled snapshot (no broker call).
 pub fn cluster_topics(state: &Shared, f: &TopicFilter) -> Result<Vec<Topic>, String> {
+    // Step 1: get cached snapshot topics
+    // Step 2: apply query, broker, URP filters
     Ok(filter_topics(last_snapshot(state)?.topics, f))
 }
 
 /// Flow search over the last polled snapshot (no broker call).
 pub fn search_snapshot(state: &Shared, query: &str, hide: bool) -> Result<Snapshot, String> {
+    // Step 1: get cached snapshot
     let s = last_snapshot(state)?;
+    // Step 2: hide internal, then search
     Ok(filter_snapshot(if hide { hide_internal(s) } else { s }, query))
 }
 
@@ -149,6 +162,7 @@ pub fn read(
     limit: usize,
     query: &str,
 ) -> Result<MessagePage, String> {
+    // Step 1: clone reader, release lock
     let reader = state
         .lock()
         .unwrap()
@@ -156,11 +170,14 @@ pub fn read(
         .ok_or(NOT_CONNECTED)?
         .reader
         .clone();
+    // Step 2: read messages, capped at 500
     let raw = reader
         .read_messages(topic, partition, from, limit.min(MAX_PAGE))
         .map_err(err)?;
     // ponytail: filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
+    // Step 3: decode messages, mark offset gaps
     let page = to_page(raw, from);
+    // Step 4: filter rows by search text
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
 }
 
@@ -172,10 +189,13 @@ pub fn produce(
     headers: &[(String, String)],
     payload: &str,
 ) -> Result<Produced, String> {
+    // Step 1: reject payloads over 1 MB
     if payload.len() > MAX_PAYLOAD {
         return Err(format!("payload too large (max {MAX_PAYLOAD} bytes)"));
     }
+    // Step 2: clone reader, release lock
     let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 3: send record, return position
     reader.produce(topic, partition, key, headers, payload).map_err(err)
 }
 
@@ -215,15 +235,20 @@ mod commands {
         request_timeout_secs: Option<u64>,
         connect_timeout_secs: Option<u64>,
     ) -> Result<ClusterInfo, String> {
+        // Step 1: find app data folder
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
+        // Step 2: move work off async thread
         spawn_blocking(move || {
+            // Step 3: look up saved cluster by id
             let saved = store::list(&dir)
                 .map_err(err)?
                 .into_iter()
                 .find(|c| c.id == id)
                 .ok_or("unknown cluster")?;
+            // Step 4: fetch password from OS keychain
             let password = Keychain.get(&id).map_err(err)?.unwrap_or_default();
+            // Step 5: build reader, open connection
             super::open(
                 &state,
                 Arc::new(
@@ -309,10 +334,14 @@ mod commands {
 }
 
 pub fn run() {
+    // Step 1: create the Tauri app builder
     tauri::Builder::default()
+        // Step 2: register notification and opener plugins
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        // Step 3: add empty shared connection state
         .manage(Shared::default())
+        // Step 4: expose commands to the frontend
         .invoke_handler(tauri::generate_handler![
             commands::list_clusters,
             commands::save_cluster,
@@ -327,6 +356,7 @@ pub fn run() {
             commands::read_messages,
             commands::produce
         ])
+        // Step 5: embed assets, start the window
         .run(tauri::generate_context!())
         .expect("error while running Brokerboard");
 }
