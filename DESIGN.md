@@ -217,7 +217,7 @@ Reuse what exists. If something is missing, add it once to
 | A switch | `Switch` |
 | A dialog | `Modal` (native `<dialog>`: inert page, focus trap, Esc, backdrop click) |
 | A floating panel | `Popover` |
-| A table | `Table` (sticky header via `head`), `Th`, `Td`, `GroupRow` in `src/components/Table.tsx`; never a raw `<table>` |
+| A table | `Table` (sticky header via `head`, offset below the 60px TopBar), `Th`, `Td`, `GroupRow` in `src/components/Table.tsx`; never a raw `<table>` |
 | The top bar | `TopBar` once in `src/App.tsx` (sticky, cluster switch, live pill, Settings); a screen adds controls with `TopBarSlot at="start"\|"end"`, never its own header |
 | A hover hint | `Tooltip`, `TooltipTrigger`, `TooltipContent` |
 | An empty message | `EmptyState` |

@@ -140,9 +140,10 @@ html[data-anim="off"] *::after {
 .ro-badge { position: fixed; left: 60px; bottom: 12px; z-index: 50; font-size: var(--fs-2xs); }
 
 /* thin themed scrollbars, app-wide */
-* { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+/* no standard scrollbar-width/-color: Chromium then ignores ::-webkit-scrollbar and draws arrow buttons */
 *::-webkit-scrollbar { width: 10px; height: 10px; }
 *::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 *::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 99px; border: 3px solid transparent; background-clip: content-box; }
 *::-webkit-scrollbar-thumb:hover { background: color-mix(in srgb, var(--muted) 70%, transparent); background-clip: content-box; }
 

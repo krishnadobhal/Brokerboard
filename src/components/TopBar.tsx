@@ -9,7 +9,7 @@ import ClusterSwitch, { type SwitchProps } from "./ClusterSwitch";
 type Slots = { start: HTMLElement | null; end: HTMLElement | null };
 const SlotCtx = createContext<Slots>({ start: null, end: null });
 
-/** Sticky bar shared by every connected screen: cluster switch, live pill, Settings. Screens add controls with TopBarSlot. */
+/** Sticky bar (60px tall: Table header and Messages detail pane stick below it, keep their offsets in sync) shared by every connected screen: cluster switch, live pill, Settings. Screens add controls with TopBarSlot. */
 export function TopBar({ info, onSwitched, onAddCluster, children }: SwitchProps & { info: ClusterInfo; children?: ReactNode }) {
   useLocale();
   const { pollSec } = useSettings();
@@ -17,7 +17,7 @@ export function TopBar({ info, onSwitched, onAddCluster, children }: SwitchProps
   const [end, setEnd] = useState<HTMLElement | null>(null);
   return (
     <SlotCtx.Provider value={{ start, end }}>
-      <header className="top sticky top-[36px] z-[50] bg-bg flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
+      <header className="top sticky top-[36px] z-[50] bg-bg flex items-center gap-[16px] h-[60px] px-[28px] [border-bottom:var(--bar-border)]">
         <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
         <div ref={setStart} className="contents" />
         <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
