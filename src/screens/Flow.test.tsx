@@ -5,6 +5,7 @@ import type { Snapshot } from "../lib/api";
 import Flow from "./Flow";
 import { loadLocale, setLocale } from "../lib/i18n";
 import { locales } from "../locales";
+import { TopBar } from "../components/TopBar";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -28,7 +29,7 @@ const snap: Snapshot = {
 };
 
 const info = { cluster: "demo", brokers: 3 };
-const setup = (onOpen = vi.fn()) => render(<Flow info={info} onDisconnect={() => {}} onOpenPartition={onOpen} />);
+const setup = (onOpen = vi.fn()) => render(<TopBar info={info}><Flow onDisconnect={() => {}} onOpenPartition={onOpen} /></TopBar>);
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const paths = (c: HTMLElement) => Array.from(c.querySelectorAll("svg.edges path"));
 const snapshotCalls = () => mock.mock.calls.filter((c) => c[0] === "snapshot");

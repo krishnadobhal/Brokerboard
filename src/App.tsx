@@ -6,9 +6,10 @@ import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
 import Cluster from "./screens/Cluster";
 import Sidebar, { type View } from "./components/Sidebar";
+import { TopBar } from "./components/TopBar";
 import Messages from "./screens/Messages";
-import { getSettings, useSettings } from "./lib/settings";
-import { t, useLocale } from "./lib/i18n";
+import { getSettings } from "./lib/settings";
+import { useLocale } from "./lib/i18n";
 
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
@@ -26,7 +27,6 @@ export default function App() {
   const [view, setView] = useState<View>("flow");
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
-  const { readOnlyBadge } = useSettings();
   const first = useRef(true);
   const go = (o: Open | null) => (setOpen(o), o && getSettings().rememberLast && ls.set("kv.last", JSON.stringify({ topic: o.topic, partition: o.partition })));
   const connect = (info: ClusterInfo) => (setConnected(info), setOpen(getSettings().rememberLast ? lastOpen() : null));
@@ -52,14 +52,13 @@ export default function App() {
   return (
     <>
       <TitleBar />
-      {readOnlyBadge && <span className="pill ro-badge inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base" title={t("app.readOnlyBadgeTitle")}>{t("app.readOnlyBadge")}</span>}
       <Sidebar view={view} onView={(v) => (setOpen(null), setView(v))} />
       <div className="pl-[48px]">
+      <TopBar info={connected} {...switchProps}>
       <div hidden={!!open || view !== "flow"}>
         <Flow
-          info={connected}
           key={connected.cluster}
-          {...switchProps}
+          active={!open && view === "flow"}
           onDisconnect={() => (setAdding(false), disconnect())}
           onSnapshot={setSnap}
           onOpenPartition={(topic, partition) => go({ topic, partition })}
@@ -77,9 +76,9 @@ export default function App() {
           onBack={() => go(null)}
           onPartition={(partition) => go({ topic: open.topic, partition })}
           onOpen={go}
-          {...switchProps}
         />
       )}
+      </TopBar>
       </div>
     </>
   );

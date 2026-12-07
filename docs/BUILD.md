@@ -36,7 +36,7 @@ Windows 11. Output is an NSIS installer (`currentUser`, no admin needed).
 Details and pass criteria: `loadtest/README.md`.
 
 ## Conventions when changing code
-- Write the failing test first, then the change, then rerun the suite.
+- Bug fix: write the failing test first, then the change, then rerun the suite. Other changes need no new test.
 - Follow `AGENT.md`, `docs/FRONTEND.md` and `docs/BACKEND.md`.
 - Kafka access stays read-only: no produce, commit, or topic/offset changes.
 

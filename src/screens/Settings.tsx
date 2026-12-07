@@ -559,9 +559,6 @@ function ConnectionGroup({ d, set }: P) {
       <Row label={t("settings.connectOnLaunch")}>
         <Pick label={t("settings.connectOnLaunch")} value={d.autoConnect} opts={[["", t("settings.connect.never")], ["last", t("settings.connect.lastUsed")], ...clusters.map((c): [string, string] => [c.id, c.name])]} onChange={(v) => set("autoConnect", v)} />
       </Row>
-      <Row label={t("settings.readOnlyBadge")} hint={t("settings.readOnlyBadgeHint")}>
-        <Switch label={t("settings.readOnlyBadge")} on={d.readOnlyBadge} onChange={(v) => set("readOnlyBadge", v)} />
-      </Row>
       <Row label={t("settings.savedPasswords")} hint={t("settings.savedPasswordsHint")}>
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">

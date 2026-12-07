@@ -135,6 +135,15 @@ it("sends the filter text to the backend and shows what it returns", async () =>
   expect(screen.queryByText("order-995")).not.toBeInTheDocument();
 });
 
+it("the filter hint names key, value and headers, and the filter has its own row above the actions", async () => {
+  await setup();
+  const filter = screen.getByPlaceholderText("Search key, value or headers");
+  expect(filter).toBe(screen.getByLabelText("Filter"));
+  const exportBtn = screen.getByRole("button", { name: /Export/ });
+  expect(filter.parentElement).not.toBe(exportBtn.parentElement);
+  expect(filter.parentElement!.compareDocumentPosition(exportBtn.parentElement!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
 it("sends no keyAs for text, sends the chosen type otherwise", async () => {
   await setup();
   expect(reads()[0]).not.toHaveProperty("keyAs");

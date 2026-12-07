@@ -36,7 +36,6 @@ export interface Settings {
   requestTimeoutSec: number;
   connectTimeoutSec: number;
   autoConnect: string; // "" = never, "last" = last used, otherwise a saved cluster id
-  readOnlyBadge: boolean;
   // Advanced
   fpsOverlay: boolean;
 }
@@ -69,7 +68,6 @@ export const DEFAULTS: Settings = {
   requestTimeoutSec: 10,
   connectTimeoutSec: 30,
   autoConnect: "",
-  readOnlyBadge: true,
   fpsOverlay: false,
 };
 

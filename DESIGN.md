@@ -218,6 +218,7 @@ Reuse what exists. If something is missing, add it once to
 | A dialog | `Modal` (native `<dialog>`: inert page, focus trap, Esc, backdrop click) |
 | A floating panel | `Popover` |
 | A table | `Table` (sticky header via `head`), `Th`, `Td`, `GroupRow` in `src/components/Table.tsx`; never a raw `<table>` |
+| The top bar | `TopBar` once in `src/App.tsx` (sticky, cluster switch, live pill, Settings); a screen adds controls with `TopBarSlot at="start"\|"end"`, never its own header |
 | A hover hint | `Tooltip`, `TooltipTrigger`, `TooltipContent` |
 | An empty message | `EmptyState` |
 | An inline error | `ErrorText` |
@@ -320,6 +321,7 @@ Before a UI change is done, it handles each of these:
 | `src/locales/usage.test.ts` | Every literal `t("key")` in code exists in `en.json` |
 | `pnpm i18n:check` | Stale or missing translations |
 | `src/components/Table.test.tsx` | Table renders headers, group rows and cells |
+| `src/components/TopBar.test.tsx` | TopBar shows switch, live pill and Settings; slot content appears only while active |
 | `src/components/Dropdown.test.tsx` | Dropdown behaviour and keyboard |
 | `src/lib/settings.test.ts` | Settings and custom themes validate on load and write |
 | `pnpm build` then `pnpm check:dist` | The production bundle is sound |

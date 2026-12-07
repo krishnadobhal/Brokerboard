@@ -3,18 +3,18 @@ import { Skeleton } from "../components/Skeleton";
 import { Button } from "../components/Button";
 import * as api from "../lib/api";
 import { Search } from "../components/Search";
-import type { ClusterInfo, Snapshot } from "../lib/api";
+import type { Snapshot } from "../lib/api";
 import { getSettings, setSettings, useSettings } from "../lib/settings";
-import { SettingsButton } from "./Settings";
-import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
+import { TopBarSlot } from "../components/TopBar";
 import { barPct, curvePath, edges as buildEdges, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
 import { t, useLocale } from "../lib/i18n";
 import { runAlerts, type AlertState } from "../utils/alerts";
 import LagPanel from "../components/LagPanel";
 
 interface Props {
-  info: ClusterInfo;
   onDisconnect: () => void;
+  /** false while the screen is kept mounted but hidden, so its controls leave the top bar */
+  active?: boolean;
   onOpenPartition: (topic: string, partition: number) => void;
   /** called with every polled snapshot, so other screens can reuse it instead of polling again */
   onSnapshot?: (s: Snapshot) => void;
@@ -27,7 +27,7 @@ const CARD = "[transition:opacity_0.2s,border-color_0.2s] px-[16px] py-[14px] bg
 const EDGE = "fill-none [stroke:var(--c)] [stroke-linecap:round] [transition:stroke-opacity_0.2s]";
 const LEVEL_TEXT = { ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 
-export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, onSwitched, onAddCluster }: Props & SwitchProps) {
+export default function Flow({ onDisconnect, onOpenPartition, onSnapshot, active = true }: Props) {
   useLocale();
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -153,28 +153,17 @@ export default function Flow({ info, onDisconnect, onOpenPartition, onSnapshot, 
 
   return (
     <>
-      <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
-        <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
+      <TopBarSlot at="start" active={active}>
         <div className="w-[220px]"><Search onChange={setQuery} placeholder={t("flow.searchPlaceholder")} debounce duration={250} /></div>
         <label className="toggle inline-flex items-center gap-[6px] text-muted text-base">
           <input type="checkbox" className="cb" checked={hideInternal} onChange={(e) => setSettings({ hideInternal: e.target.checked })} />
           {t("flow.hideInternal")}
         </label>
-        {pollSec ? (
-          <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
-            <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
-            {t("flow.liveEvery", { sec: pollSec })}
-          </span>
-        ) : (
-          <Button onClick={() => setTick((n) => n + 1)}>
-            {t("common.refresh")}
-          </Button>
-        )}
-        <SettingsButton />
-        <Button onClick={onDisconnect}>
-          {t("common.disconnect")}
-        </Button>
-      </header>
+      </TopBarSlot>
+      <TopBarSlot at="end" active={active}>
+        {!pollSec && <Button onClick={() => setTick((n) => n + 1)}>{t("common.refresh")}</Button>}
+        <Button onClick={onDisconnect}>{t("common.disconnect")}</Button>
+      </TopBarSlot>
       {error && (
         <div className="banner py-[8px] px-[28px] text-base [overflow-wrap:anywhere] text-bad [background:color-mix(in_srgb,var(--bad)_10%,var(--bg))] [border-bottom:1px_solid_color-mix(in_srgb,var(--bad)_30%,transparent)]" role="alert">
           {isConnectionLost(error) ? t("flow.connLost", { error }) : error}

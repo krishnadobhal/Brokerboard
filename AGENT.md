@@ -34,14 +34,12 @@ Before implementing anything, ask the user about every decision (design, archite
 ## Reuse first
 Always search for an existing function, component, type or token before writing a new one, and reuse it. Details: `docs/FRONTEND.md` and `docs/BACKEND.md`. Read the one for the side you are changing.
 
-## Test-driven development (required)
-1. Write the failing test first: bug fix = a test that reproduces it, feature = a test for the new behaviour.
-2. Run it and confirm it fails for the right reason. Show that output.
-3. Write the smallest change that makes it pass.
+## Tests (bugs only)
+1. Bug fix: write the failing test first, a test that reproduces it. Run it and confirm it fails for the right reason. Show that output.
+2. Write the smallest change that makes it pass.
+3. Features, refactors, UI and styling changes do not need new tests. Add one only when the logic is risky.
 4. Run the full suite (`pnpm test`, `npx tsc --noEmit`, `cargo test` if Rust changed). Everything must be green before you say done.
-5. Refactor only with the tests green.
 - Frontend tests sit next to the file (`X.test.tsx`), Rust tests in `src-tauri/tests`. Test behaviour through the UI or public function, not implementation details.
-- UI-only styling changes with no logic need no new test, but the suite must still pass.
 - Never delete or weaken a test to make it pass. If a test is wrong, say why and fix it.
 
 ## Rules

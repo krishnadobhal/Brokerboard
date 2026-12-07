@@ -6,12 +6,10 @@ import { fmt, fmtRate } from "../utils/flow";
 import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, mergeTail, startFrom, toGo, valueText } from "../utils/messages";
 import { useSettings, type Settings as S } from "../lib/settings";
 import { t, useLocale } from "../lib/i18n";
-import { SettingsButton } from "./Settings";
 import ReplayDialog from "../components/ReplayDialog";
 import ProduceDialog from "../components/ProduceDialog";
 import SavedBar, { BookmarkToggle } from "./SavedBar";
 import type { Bookmark } from "../utils/saved";
-import ClusterSwitch, { type SwitchProps } from "../components/ClusterSwitch";
 
 interface Props {
   info: ClusterInfo;
@@ -53,7 +51,7 @@ const lastEnd = (rows: Row[]) => {
   return r.type === "gap" ? r.to : r.offset;
 };
 
-export default function Messages({ info, topic, partition, snap, onBack, onPartition, at, onOpen, onSwitched, onAddCluster }: Props & SwitchProps) {
+export default function Messages({ info, topic, partition, snap, onBack, onPartition, at, onOpen }: Props) {
   useLocale();
   const st = useSettings();
   const stRef = useRef(st);
@@ -195,14 +193,6 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
 
   return (
     <>
-      <header className="top flex items-center gap-[16px] py-[14px] px-[28px] [border-bottom:var(--bar-border)]">
-        <ClusterSwitch info={info} onSwitched={onSwitched} onAddCluster={onAddCluster} />
-        <span className="pill live inline-flex items-center gap-[8px] px-[12px] py-[5px] rounded-pill [border:var(--pill-border)] bg-panel text-muted text-base !ml-auto">
-          <i className="inline-block w-[8px] h-[8px] rounded-[50%] bg-ok animate-[pulse_2s_ease-out_infinite] motion-reduce:animate-none" />
-          {t("msg.liveEvery", { sec: st.pollSec || t("msg.none") })}
-        </span>
-        <SettingsButton />
-      </header>
       <nav className="crumbs flex items-center gap-[8px] pt-[18px] px-[28px] text-muted text-base" aria-label={t("msg.breadcrumbAria")}>
         <Button className="!mr-[8px] !px-[10px] !py-[3px]" onClick={onBack}>
           {t("msg.back")}
@@ -257,25 +247,31 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           onMouseEnter={() => (hover.current = true)}
           onMouseLeave={() => (hover.current = false)}
         >
-          <form className="tools flex items-center gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
-            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")}value={filter} onChange={(e) => setFilter(e.target.value)} />
-            <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
-            <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")}inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
-            <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
-            <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
-              {t("msg.export", { format: st.exportFormat.toUpperCase() })}
-            </Button>
-            <Button type="button" onClick={() => setProducing(true)}>
-              {t("produce.button")}
-            </Button>
-            <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
-              {t("replay.button")}
-            </Button>
-            <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
-              <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
-              <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
-              {t("msg.liveTail")}
-            </label>
+          <form className="tools flex flex-col gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
+            <div className="flex items-center gap-[10px]">
+              <input className="search w-[220px] px-[16px] py-[10px] text-lg rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
+            </div>
+            <div className="flex items-center gap-[10px]">
+              <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")} inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+              <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
+              <div className="ml-auto flex items-center gap-[10px]">
+                <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
+                  {t("msg.export", { format: st.exportFormat.toUpperCase() })}
+                </Button>
+                <Button type="button" onClick={() => setProducing(true)}>
+                  {t("produce.button")}
+                </Button>
+                <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
+                  {t("replay.button")}
+                </Button>
+                <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
+                  <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
+                  <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
+                  {t("msg.liveTail")}
+                </label>
+              </div>
+            </div>
           </form>
           {producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
           {replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
@@ -326,7 +322,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               </div>
             )}
           </div>
-          <div className="more block w-[calc(100%+32px)] ![margin:12px_-16px_-14px] py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-xs leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-base ![border-top:var(--bar-border)]">
+          <div className="more block w-full py-[8px] px-0 [background:none] border-b-0 border-l-0 border-r-0 [border-top:var(--card-border)] rounded-[0_0_var(--radius)_var(--radius)] text-muted font-ui font-medium text-xs leading-[normal] [transition:background_0.15s,color_0.15s] hover:bg-track hover:text-text !flex !justify-between !items-center !gap-[16px] !px-[16px] !py-[12px] !text-base ![border-top:var(--bar-border)]">
             <span>
               {t("msg.showing", { count: fmt(shown.filter((r) => r.type === "message").length), total: fmt(part ? part.high - part.low : rows.length) })}
               {filter.trim() ? ` ${t("msg.filtered")}` : ""}
@@ -337,7 +333,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
             </span>
           </div>
         </section>
-        <aside className="insp sticky top-[52px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label={t("msg.detailAria")} aria-live="polite">
+        <aside className="insp sticky top-[112px] bg-panel [border:var(--card-border)] rounded-card [box-shadow:var(--shadow)] px-[18px] py-[16px] grid grid-cols-[minmax(0,1fr)] gap-[14px] max-h-[calc(100vh_-_250px)] overflow-auto [@media(max-width:1000px)]:static" aria-label={t("msg.detailAria")} aria-live="polite">
           {sel && <BookmarkToggle topic={topic} partition={partition} offset={sel.offset} />}
           {sel ? <Detail m={sel} view={st.valueView} binaryAs={st.binaryAs} time={st.timeFormat} partition={partition} low={part?.low ?? 0} groups={groups} /> : <p className="empty text-muted">{t("msg.selectHint")}</p>}
         </aside>
