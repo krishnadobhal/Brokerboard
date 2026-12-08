@@ -18,7 +18,7 @@ and what the messages actually look like. Flow view, message inspector, live tai
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 ![100% local](https://img.shields.io/badge/100%25-local-8A63D2)
 
-<img src="docs/img/flow-dark.png" alt="The Flow view: topics on the left, consumer groups on the right, joined by curves whose thickness is the write rate and whose colour is the group's lag" width="900">
+<img src="docs/img/demo.gif" alt="Brokerboard demo: the Flow view, a partition's messages with inspector and filter, and the broker table" width="900">
 
 </div>
 
