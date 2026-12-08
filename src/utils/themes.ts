@@ -31,12 +31,12 @@ export const validTheme = (t: unknown): t is Theme => {
 const p = (bg: string, panel: string, text: string, muted: string, accent: string, ok: string, warn: string, bad: string): Palette => ({ bg, panel, text, muted, accent, ok, warn, bad });
 
 export const PRESETS: Theme[] = [
-  { id: "classic", name: "Classic", light: p("#f7f7f5", "#ffffff", "#1a1a19", "#6a6862", "#3b4bd8", "#1b8f5a", "#b86e00", "#cf2f3a"), dark: p("#121211", "#1b1b1a", "#ececea", "#9a988f", "#8a96ff", "#3cc68a", "#e0962b", "#ff6b76") },
-  { id: "ocean", name: "Ocean", light: p("#f2f7fa", "#ffffff", "#12202b", "#5b6e7c", "#0a7ea4", "#138a5e", "#b36b00", "#c8323f"), dark: p("#0b1419", "#121f27", "#e3eef4", "#8aa0ae", "#4cc3e8", "#3cc68a", "#e0a03a", "#ff7a84") },
-  { id: "forest", name: "Forest", light: p("#f4f7f2", "#ffffff", "#172016", "#617060", "#2f7d46", "#2f7d46", "#a8690a", "#c43b3b"), dark: p("#0f1511", "#161e18", "#e6efe7", "#93a595", "#5fcf80", "#5fcf80", "#e0a03a", "#ff7a7a") },
-  { id: "sunset", name: "Sunset", light: p("#fbf5f0", "#ffffff", "#2a1a14", "#7b6659", "#d9581f", "#1f8a5a", "#b36b00", "#c8283a"), dark: p("#17100d", "#221813", "#f3e8e1", "#b09a8c", "#ff8a50", "#3cc68a", "#e8a43a", "#ff6b76") },
-  { id: "rose", name: "Rose", light: p("#faf4f6", "#ffffff", "#241419", "#7a6169", "#c22a68", "#1b8f5a", "#b36b00", "#c8283a"), dark: p("#160e11", "#20151a", "#f3e6eb", "#b39aa4", "#ff6fa3", "#3cc68a", "#e0962b", "#ff7a84") },
-  { id: "graphite", name: "Graphite", light: p("#f4f4f4", "#ffffff", "#111111", "#666666", "#222222", "#1b8f5a", "#b86e00", "#cf2f3a"), dark: p("#0e0e0e", "#171717", "#eeeeee", "#999999", "#e5e5e5", "#3cc68a", "#e0962b", "#ff6b76") },
+  { id: "classic", name: "Classic", light: p("#f7f7f5", "#ffffff", "#1a1a19", "#6a6862", "#3b4bd8", "#1b8f5a", "#b86e00", "#cf2f3a"), dark: p("#000000", "#0c0c0c", "#ececea", "#9a988f", "#8a96ff", "#3cc68a", "#e0962b", "#ff6b76") },
+  { id: "ocean", name: "Ocean", light: p("#f2f7fa", "#ffffff", "#12202b", "#5b6e7c", "#0a7ea4", "#138a5e", "#b36b00", "#c8323f"), dark: p("#000000", "#0c0c0c", "#e3eef4", "#8aa0ae", "#4cc3e8", "#3cc68a", "#e0a03a", "#ff7a84") },
+  { id: "forest", name: "Forest", light: p("#f4f7f2", "#ffffff", "#172016", "#617060", "#2f7d46", "#2f7d46", "#a8690a", "#c43b3b"), dark: p("#000000", "#0c0c0c", "#e6efe7", "#93a595", "#5fcf80", "#5fcf80", "#e0a03a", "#ff7a7a") },
+  { id: "sunset", name: "Sunset", light: p("#fbf5f0", "#ffffff", "#2a1a14", "#7b6659", "#d9581f", "#1f8a5a", "#b36b00", "#c8283a"), dark: p("#000000", "#0c0c0c", "#f3e8e1", "#b09a8c", "#ff8a50", "#3cc68a", "#e8a43a", "#ff6b76") },
+  { id: "rose", name: "Rose", light: p("#faf4f6", "#ffffff", "#241419", "#7a6169", "#c22a68", "#1b8f5a", "#b36b00", "#c8283a"), dark: p("#000000", "#0c0c0c", "#f3e6eb", "#b39aa4", "#ff6fa3", "#3cc68a", "#e0962b", "#ff7a84") },
+  { id: "graphite", name: "Graphite", light: p("#f4f4f4", "#ffffff", "#111111", "#666666", "#222222", "#1b8f5a", "#b86e00", "#cf2f3a"), dark: p("#000000", "#0c0c0c", "#eeeeee", "#999999", "#e5e5e5", "#3cc68a", "#e0962b", "#ff6b76") },
 ];
 /** Preset id -> translation key for its display name; render with t() at the call site. */
 export const PRESET_NAME_KEYS: Record<string, LocaleKey> = {

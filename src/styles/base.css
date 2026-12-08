@@ -39,8 +39,8 @@
 /* Dark follows the system (no toggle). Surfaces step up in lightness: bg < panel < track/chip-off. */
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #121211;
-    --panel: #1b1b1a;
+    --bg: #000000;
+    --panel: #0c0c0c;
     --text: #ececea;
     --muted: #9a988f;
     --ok: #3cc68a;

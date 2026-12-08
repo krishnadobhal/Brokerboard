@@ -25,6 +25,8 @@ export default function Topics({ snap, selected, onSelect, onPartition }: Props)
   useEffect(() => { try { localStorage.setItem(KEY, String(w)); } catch { /* storage blocked */ } }, [w]);
   const needle = q.trim().toLowerCase();
   const names = snap.topics.map((tp) => tp.name).filter((n) => n.toLowerCase().includes(needle)).sort((a, b) => a.localeCompare(b));
+  const first = snap.topics.map((tp) => tp.name).sort((a, b) => a.localeCompare(b))[0] ?? null;
+  selected ??= first;
   return (
     <div className="flex items-start">
       <aside style={{ width: w }} className="shrink-0 sticky top-[96px] max-h-[calc(100vh-96px)] overflow-y-auto flex flex-col gap-[8px] p-[12px]">
