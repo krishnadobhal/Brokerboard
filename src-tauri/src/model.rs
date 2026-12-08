@@ -77,6 +77,27 @@ pub struct RawMessage {
     pub headers: Vec<(String, Option<Vec<u8>>)>,
 }
 
+/// Where a topic config value comes from. `Topic` = set on the topic itself (an override).
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConfigOrigin {
+    Topic,
+    Broker,
+    Static,
+    Default,
+    Unknown,
+}
+
+/// One topic config entry. `value` is None for sensitive entries: readers never pass those on.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RawConfig {
+    pub name: String,
+    pub value: Option<String>,
+    pub source: ConfigOrigin,
+    pub sensitive: bool,
+}
+
 // ---- UI types ----
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

@@ -5,6 +5,8 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub trait ClusterReader: Send + Sync {
     fn snapshot(&self) -> Result<RawSnapshot>;
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>>;
+    /// Every config of `topic`, sorted by name. Read-only; sensitive values come back as `None`.
+    fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>>;
     /// The one write: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
 }
@@ -44,6 +46,39 @@ const GROUPS: &[DemoGroup] = &[
     ),
     // idle replay group: p0 is fully committed, p1 never committed -> lag = high - low
     ("fraud-replay", "Empty", 0, &[("payments", &[Some(0), None])]),
+];
+
+/// Demo topic configs, sorted by name: (name, value, where it comes from when not overridden).
+const CONFIG_DEFAULTS: &[(&str, &str, ConfigOrigin)] = &[
+    ("cleanup.policy", "delete", ConfigOrigin::Default),
+    ("compression.type", "producer", ConfigOrigin::Default),
+    ("delete.retention.ms", "86400000", ConfigOrigin::Default),
+    ("file.delete.delay.ms", "60000", ConfigOrigin::Default),
+    ("flush.messages", "9223372036854775807", ConfigOrigin::Default),
+    ("flush.ms", "9223372036854775807", ConfigOrigin::Default),
+    ("index.interval.bytes", "4096", ConfigOrigin::Default),
+    ("max.compaction.lag.ms", "9223372036854775807", ConfigOrigin::Default),
+    ("max.message.bytes", "1048588", ConfigOrigin::Default),
+    ("message.timestamp.type", "CreateTime", ConfigOrigin::Default),
+    ("min.cleanable.dirty.ratio", "0.5", ConfigOrigin::Default),
+    ("min.compaction.lag.ms", "0", ConfigOrigin::Default),
+    ("min.insync.replicas", "1", ConfigOrigin::Static),
+    ("preallocate", "false", ConfigOrigin::Default),
+    ("retention.bytes", "-1", ConfigOrigin::Default),
+    ("retention.ms", "604800000", ConfigOrigin::Default),
+    ("segment.bytes", "1073741824", ConfigOrigin::Default),
+    ("segment.index.bytes", "10485760", ConfigOrigin::Default),
+    ("segment.jitter.ms", "0", ConfigOrigin::Default),
+    ("segment.ms", "604800000", ConfigOrigin::Default),
+];
+
+/// Per-topic overrides of `CONFIG_DEFAULTS`.
+const CONFIG_OVERRIDES: &[(&str, &[(&str, &str)])] = &[
+    ("orders", &[("retention.ms", "259200000"), ("min.insync.replicas", "2"), ("max.message.bytes", "2097152")]),
+    ("payments", &[("cleanup.policy", "compact,delete"), ("min.insync.replicas", "2"), ("retention.ms", "-1")]),
+    ("inventory", &[("cleanup.policy", "compact"), ("segment.bytes", "536870912"), ("min.cleanable.dirty.ratio", "0.1")]),
+    ("clickstream", &[("retention.ms", "86400000"), ("retention.bytes", "10737418240"), ("compression.type", "lz4")]),
+    ("__consumer_offsets", &[("cleanup.policy", "compact"), ("segment.bytes", "104857600")]),
 ];
 
 /// Offsets 45..=49 of every 50 in inventory/0 are "compacted away".
@@ -193,7 +228,21 @@ impl ClusterReader for FakeReader {
         Ok(out)
     }
 
-    // ponytail: validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
+    fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>> {
+        // Step 1: check topic exists
+        TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?;
+        // Step 2: defaults, with this topic's overrides on top
+        let over = CONFIG_OVERRIDES.iter().find(|o| o.0 == topic).map_or(&[][..], |o| o.1);
+        Ok(CONFIG_DEFAULTS
+            .iter()
+            .map(|&(name, value, source)| match over.iter().find(|o| o.0 == name) {
+                Some(o) => RawConfig { name: name.into(), value: Some(o.1.into()), source: ConfigOrigin::Topic, sensitive: false },
+                None => RawConfig { name: name.into(), value: Some(value.into()), source, sensitive: false },
+            })
+            .collect())
+    }
+
+    // validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, _headers: &[(String, String)], _payload: &str) -> Result<Produced> {
         // Step 1: check topic exists, count partitions
         let n = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?.2.len() as u64;

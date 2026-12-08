@@ -1,9 +1,11 @@
 //! Real cluster access through librdkafka. Read-only (metadata, watermarks, group listing,
-//! committed-offset fetch, group-less consumers that are only ever assigned) except `produce`,
-//! which sends one explicit user-initiated record.
+//! committed-offset fetch, topic config describe, group-less consumers that are only ever assigned)
+//! except `produce`, which sends one explicit user-initiated record.
 use crate::model::*;
 use crate::reader::ClusterReader;
 use anyhow::{anyhow, Result};
+use rdkafka::admin::{AdminClient, AdminOptions, ConfigSource, ResourceSpecifier};
+use rdkafka::client::DefaultClientContext;
 use rdkafka::consumer::{BaseConsumer, Consumer};
 use rdkafka::message::{Header, Headers, OwnedHeaders};
 use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer, ProducerContext};
@@ -155,7 +157,7 @@ impl RdkafkaReader {
 }
 
 impl ClusterReader for RdkafkaReader {
-    // ponytail: a producer per send (fine for hand-sent records); keep one around if bulk producing is ever added.
+    // : a producer per send (fine for hand-sent records); keep one around if bulk producing is ever added.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced> {
         // Step 1: build config with timeouts
         let mut c = client_config(&self.cfg);
@@ -183,7 +185,39 @@ impl ClusterReader for RdkafkaReader {
         rx.try_recv().map_err(|_| anyhow!("no delivery report within {}s", self.timeout.as_secs()))?.map_err(|e| anyhow!(e))
     }
 
-    // ponytail: one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
+    // an admin client per call (opened on demand, dropped after); keep one around if configs are ever polled.
+    fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>> {
+        // Step 1: admin client on the same connection settings
+        let mut c = client_config(&self.cfg);
+        c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        let admin: AdminClient<DefaultClientContext> = c.create()?;
+        // Step 2: one DescribeConfigs request (read-only); the future only waits on the admin thread's reply
+        let opts = AdminOptions::new().request_timeout(Some(self.timeout));
+        let spec = ResourceSpecifier::Topic(topic);
+        let res = tauri::async_runtime::block_on(admin.describe_configs([&spec], &opts))?;
+        let described = res.into_iter().next().ok_or_else(|| anyhow!("no config returned for {topic}"))?.map_err(|e| anyhow!("{topic}: {e}"))?;
+        // Step 3: map entries; a sensitive value is dropped here so it never leaves the backend
+        let mut out: Vec<RawConfig> = described
+            .entries
+            .into_iter()
+            .map(|e| RawConfig {
+                name: e.name,
+                value: if e.is_sensitive { None } else { e.value },
+                source: match e.source {
+                    ConfigSource::DynamicTopic => ConfigOrigin::Topic,
+                    ConfigSource::DynamicBroker | ConfigSource::DynamicDefaultBroker => ConfigOrigin::Broker,
+                    ConfigSource::StaticBroker => ConfigOrigin::Static,
+                    ConfigSource::Default => ConfigOrigin::Default,
+                    ConfigSource::Unknown => ConfigOrigin::Unknown,
+                },
+                sensitive: e.is_sensitive,
+            })
+            .collect();
+        out.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(out)
+    }
+
+    // one watermark round trip per partition and one consumer per group; batch/parallelise if big clusters feel slow.
     fn snapshot(&self) -> Result<RawSnapshot> {
         // Step 1: create consumer, fetch cluster metadata
         let c = self.consumer(None)?;

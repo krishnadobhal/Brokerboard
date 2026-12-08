@@ -340,13 +340,15 @@ fn fake_produce_routes_and_validates() {
 }
 
 // ---- 8. read-only guard (only the producer is allowed) ----
+// `AdminClient` is allowed in kafka.rs alone, for `describe_configs`; every mutating admin call and its argument types stay banned below.
 
 #[test]
 fn source_has_no_write_apis() {
     const FORBIDDEN: &[&str] = &[
         "FutureProducer", "ThreadedProducer", ".commit(", "commit_message",
-        "commit_consumer_state", "store_offset", "AdminClient", "create_topics", "delete_topics",
+        "commit_consumer_state", "store_offset", "create_topics", "delete_topics",
         "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
+        "NewTopic", "NewPartitions", "AlterConfig",
     ];
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut checked = 0;
@@ -356,6 +358,7 @@ fn source_has_no_write_apis() {
         for bad in FORBIDDEN {
             assert!(!text.contains(bad), "{} contains forbidden `{bad}`", path.display());
         }
+        assert!(path.ends_with("kafka.rs") || !text.contains("AdminClient"), "{} uses AdminClient outside kafka.rs", path.display());
         checked += 1;
     }
     assert!(checked >= 3);

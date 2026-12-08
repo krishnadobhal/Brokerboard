@@ -124,7 +124,7 @@ pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
     let mut s = build_snapshot(prev.as_ref(), &raw);
     s.cluster = name;
     // Step 4: save as prev and last
-    // ponytail: overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
+    // overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
     if let Some(c) = state.lock().unwrap().as_mut() {
         c.prev = Some(raw);
         c.last = Some(s.clone());
@@ -180,11 +180,19 @@ pub fn read_with(
     let raw = reader
         .read_messages(topic, partition, from, limit.min(MAX_PAGE))
         .map_err(err)?;
-    // ponytail: filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
+    // filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
     // Step 3: decode messages, mark offset gaps
     let page = to_page_with(raw, from, key_as);
     // Step 4: filter rows by search text
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
+}
+
+/// Blocking: one describe-configs round trip. Read-only.
+pub fn topic_configs(state: &Shared, topic: &str) -> Result<Vec<RawConfig>, String> {
+    // Step 1: clone reader, release lock
+    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 2: ask the broker for the topic's configs
+    reader.topic_configs(topic).map_err(err)
 }
 
 pub fn produce(
@@ -325,6 +333,14 @@ mod commands {
     }
 
     #[tauri::command]
+    pub async fn topic_configs(state: tauri::State<'_, Shared>, topic: String) -> Result<Vec<RawConfig>, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::topic_configs(&state, &topic))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
     pub async fn produce(
         state: tauri::State<'_, Shared>,
         topic: String,
@@ -361,6 +377,7 @@ pub fn run() {
             commands::cluster_topics,
             commands::search_snapshot,
             commands::read_messages,
+            commands::topic_configs,
             commands::produce
         ])
         // Step 5: embed assets, start the window
