@@ -213,6 +213,18 @@ pub fn produce(
     reader.produce(topic, partition, key, headers, payload).map_err(err)
 }
 
+/// Blocking: delete one consumer group (the broker may refuse, e.g. a non-empty group). Opt-in in the UI.
+pub fn delete_group(state: &Shared, group: &str) -> Result<(), String> {
+    // Step 1: reject an empty name
+    if group.trim().is_empty() {
+        return Err("group name is empty".into());
+    }
+    // Step 2: clone reader, release lock
+    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 3: send the delete, pass the broker error on unchanged
+    reader.delete_group(group).map_err(err)
+}
+
 // ---- Tauri commands (same names as the contract; the plain functions above hold the logic) ----
 
 mod commands {
@@ -341,6 +353,14 @@ mod commands {
     }
 
     #[tauri::command]
+    pub async fn delete_group(state: tauri::State<'_, Shared>, group: String) -> Result<(), String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::delete_group(&state, &group))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
     pub async fn produce(
         state: tauri::State<'_, Shared>,
         topic: String,
@@ -378,7 +398,8 @@ pub fn run() {
             commands::search_snapshot,
             commands::read_messages,
             commands::topic_configs,
-            commands::produce
+            commands::produce,
+            commands::delete_group
         ])
         // Step 5: embed assets, start the window
         .run(tauri::generate_context!())

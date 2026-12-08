@@ -185,6 +185,20 @@ impl ClusterReader for RdkafkaReader {
         rx.try_recv().map_err(|_| anyhow!("no delivery report within {}s", self.timeout.as_secs()))?.map_err(|e| anyhow!(e))
     }
 
+    // explicit, opt-in delete-group action; the broker decides (a non-empty group is refused with NON_EMPTY_GROUP)
+    fn delete_group(&self, group: &str) -> Result<()> {
+        let mut c = client_config(&self.cfg);
+        c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        let admin: AdminClient<DefaultClientContext> = c.create()?;
+        let opts = AdminOptions::new().request_timeout(Some(self.timeout));
+        let res = tauri::async_runtime::block_on(admin.delete_groups(&[group], &opts))?;
+        match res.into_iter().next() {
+            Some(Ok(_)) => Ok(()),
+            Some(Err((g, code))) => Err(anyhow!("{g}: {code}")),
+            None => Err(anyhow!("no result returned for group {group}")),
+        }
+    }
+
     // an admin client per call (opened on demand, dropped after); keep one around if configs are ever polled.
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>> {
         // Step 1: admin client on the same connection settings
@@ -243,7 +257,19 @@ impl ClusterReader for RdkafkaReader {
             }
             // a group we may not describe/fetch (ACLs) just shows without lag instead of failing the snapshot
             let committed = self.committed(g.name(), &topics).unwrap_or_default();
-            groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), members: g.members().len(), committed });
+            // assignment bytes only mean something for the consumer protocol; anything else shows no partitions
+            let consumer = g.protocol_type() == "consumer";
+            let members = g
+                .members()
+                .iter()
+                .map(|m| Member {
+                    id: m.id().to_string(),
+                    client_id: m.client_id().to_string(),
+                    host: m.client_host().to_string(),
+                    assignment: m.assignment().filter(|_| consumer).map(parse_assignment).unwrap_or_default(),
+                })
+                .collect();
+            groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), members, committed });
         }
 
         // Step 4: add name, time, broker list

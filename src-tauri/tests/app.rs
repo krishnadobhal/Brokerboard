@@ -1,7 +1,7 @@
 //! Phase 2: saved-cluster store, connection mapping, and the command layer (no Tauri runtime).
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
-use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
+use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, delete_group, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -351,4 +351,15 @@ fn read_with_key_as_threads_the_type_through_and_defaults_to_text() {
     for k in [KeyAs::Int32, KeyAs::Int64, KeyAs::Uuid] {
         assert_eq!(keys(read_with(&s, "orders", 0, 1000, 20, "", k).unwrap()), plain);
     }
+}
+
+#[test]
+fn delete_group_command_logic() {
+    let s = Shared::default();
+    assert_eq!(delete_group(&s, "billing").unwrap_err(), "not connected");
+    connect_demo(&s).unwrap();
+    assert!(delete_group(&s, "  ").is_err());
+    delete_group(&s, "billing").unwrap();
+    assert!(snapshot(&s, false).unwrap().groups.iter().all(|g| g.id != "billing"));
+    assert!(delete_group(&s, "billing").is_err());
 }

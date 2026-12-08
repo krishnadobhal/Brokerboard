@@ -1,5 +1,7 @@
 use crate::model::*;
 use anyhow::{anyhow, Result};
+use std::collections::HashSet;
+use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 pub trait ClusterReader: Send + Sync {
@@ -9,6 +11,8 @@ pub trait ClusterReader: Send + Sync {
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>>;
     /// The one write: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
+    /// The other write, opt-in in the UI: delete one consumer group. A broker refusal (e.g. NON_EMPTY_GROUP) comes back as the error.
+    fn delete_group(&self, group: &str) -> Result<()>;
 }
 
 // ---- demo cluster (seeded from the UI mockup) ----
@@ -104,6 +108,8 @@ fn pick<'a>(xs: &[&'a str], h: u64) -> &'a str {
 
 pub struct FakeReader {
     started: Instant,
+    /// demo groups removed by `delete_group`
+    deleted: Mutex<HashSet<String>>,
 }
 
 impl Default for FakeReader {
@@ -114,7 +120,7 @@ impl Default for FakeReader {
 
 impl FakeReader {
     pub fn new() -> Self {
-        FakeReader { started: Instant::now() }
+        FakeReader { started: Instant::now(), deleted: Mutex::new(HashSet::new()) }
     }
 
     fn part(&self, topic: &str, partition: i32) -> Result<(i64, i64, f64)> {
@@ -198,7 +204,8 @@ impl ClusterReader for FakeReader {
         let wobble = (self.started.elapsed().as_secs() % 4) as i64 * 3;
         // Step 4: committed offset = high minus lag
         let mut groups = Vec::new();
-        for (id, state, members, subs) in GROUPS {
+        let deleted = self.deleted.lock().unwrap();
+        for (id, state, members, subs) in GROUPS.iter().filter(|g| !deleted.contains(g.0)) {
             let mut committed = Vec::new();
             for (topic, lags) in *subs {
                 for (i, lag) in lags.iter().enumerate() {
@@ -207,7 +214,21 @@ impl ClusterReader for FakeReader {
                     committed.push(RawCommitted { topic: topic.to_string(), partition: i as i32, offset });
                 }
             }
-            groups.push(RawGroup { id: id.to_string(), state: state.to_string(), members: *members, committed });
+            // members share the committed partitions round-robin
+            let members = (0..*members)
+                .map(|m| Member {
+                    id: format!("{id}-client-{}-{:04x}", m + 1, mix((id.len() * 31 + m) as u64) as u16),
+                    client_id: format!("{id}-client-{}", m + 1),
+                    host: format!("/10.0.1.{}", 10 + m),
+                    assignment: committed
+                        .iter()
+                        .skip(m)
+                        .step_by(*members)
+                        .map(|c| MemberPartition { topic: c.topic.clone(), partition: c.partition })
+                        .collect(),
+                })
+                .collect();
+            groups.push(RawGroup { id: id.to_string(), state: state.to_string(), members, committed });
         }
         Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, broker_list: (1..=3).map(|id| Broker { id, host: format!("broker-{id}.demo"), port: 9092 }).collect(), taken_at_ms: now_ms(), topics, groups })
     }
@@ -243,6 +264,14 @@ impl ClusterReader for FakeReader {
     }
 
     // validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
+    fn delete_group(&self, group: &str) -> Result<()> {
+        let mut deleted = self.deleted.lock().unwrap();
+        if !GROUPS.iter().any(|g| g.0 == group) || !deleted.insert(group.to_string()) {
+            return Err(anyhow!("unknown group {group}"));
+        }
+        Ok(())
+    }
+
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, _headers: &[(String, String)], _payload: &str) -> Result<Produced> {
         // Step 1: check topic exists, count partitions
         let n = TOPICS.iter().find(|t| t.0 == topic).ok_or_else(|| anyhow!("unknown topic {topic}"))?.2.len() as u64;
