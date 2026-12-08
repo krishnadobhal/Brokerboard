@@ -100,6 +100,11 @@ export const readMessages = (topic: string, partition: number, from: number, lim
   });
 /** Flow search, in the backend, over the last polled snapshot. */
 export const searchSnapshot = (query: string, hideInternal: boolean) => invoke<Snapshot>("search_snapshot", { query, hideInternal });
+export type ConfigOrigin = "topic" | "broker" | "static" | "default" | "unknown";
+/** `value` is null for sensitive entries: the backend never sends them. */
+export interface TopicConfig { name: string; value: string | null; source: ConfigOrigin; sensitive: boolean }
+/** Read-only: one DescribeConfigs request. */
+export const topicConfigs = (topic: string) => invoke<TopicConfig[]>("topic_configs", { topic });
 /** The one write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
   invoke<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
