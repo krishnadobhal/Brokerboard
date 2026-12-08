@@ -13,7 +13,7 @@ const snap = {
   cluster: "demo",
   brokers: 3,
   topics: [
-    { name: "orders", internal: false, rate: 10, partitions: [{ id: 0, low: 0, high: 5, leader: 1, rate: 10 }] },
+    { name: "orders", internal: false, rate: 10, partitions: [{ id: 0, low: 0, high: 5, leader: 1, rate: 10, replicas: [1], isr: [1], underReplicated: false }] },
     { name: "payments", internal: false, rate: 1, partitions: [] },
   ],
   groups: [{ id: "billing", state: "Stable", members: 1, lag: { orders: 3 }, partitions: [] }],
@@ -51,6 +51,20 @@ it("opens on the connect screen, the demo button leads to the flow screen, a par
   await user.click(screen.getByRole("button", { name: "Disconnect" }));
   expect(mock).toHaveBeenCalledWith("disconnect");
   expect(await screen.findByRole("button", { name: "Open demo cluster" })).toBeInTheDocument();
+});
+
+it("clicking a topic in Flow opens it in the Topics tab; Back from a partition returns there", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await user.click(await screen.findByRole("button", { name: "orders" }));
+  expect(await screen.findByRole("heading", { name: "Partitions" })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Topics" })).toBeInTheDocument();
+  await user.click(screen.getByText("0 to 5")); // the Topics tab's partition row (Flow stays mounted, hidden)
+  expect(await screen.findByText("/ partition 0")).toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: /Back/ }));
+  expect(await screen.findByRole("heading", { name: "Partitions" })).toBeInTheDocument();
+  expect(screen.queryByText("/ partition 0")).not.toBeInTheDocument();
 });
 
 it("shows a snapshot error instead of crashing", async () => {

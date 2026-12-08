@@ -16,6 +16,7 @@ interface Props {
   /** false while the screen is kept mounted but hidden, so its controls leave the top bar */
   active?: boolean;
   onOpenPartition: (topic: string, partition: number) => void;
+  onOpenTopic: (topic: string) => void;
   /** called with every polled snapshot, so other screens can reuse it instead of polling again */
   onSnapshot?: (s: Snapshot) => void;
 }
@@ -27,7 +28,7 @@ const CARD = "[transition:opacity_0.2s,border-color_0.2s] px-[16px] py-[14px] bg
 const EDGE = "fill-none [stroke:var(--c)] [stroke-linecap:round] [transition:stroke-opacity_0.2s]";
 const LEVEL_TEXT = { ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 
-export default function Flow({ onDisconnect, onOpenPartition, onSnapshot, active = true }: Props) {
+export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onSnapshot, active = true }: Props) {
   useLocale();
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -193,7 +194,7 @@ export default function Flow({ onDisconnect, onOpenPartition, onSnapshot, active
             return (
               <article key={topic.name} className={cardClass("topic", topic.name)} {...hoverProps("topic", topic.name)}>
                 <header className="flex items-baseline justify-between gap-[10px]">
-                  <h3>{topic.name}</h3>
+                  <h3><button className="p-0 border-0 [background:none] [font:inherit] text-inherit cursor-pointer hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={() => onOpenTopic(topic.name)}>{topic.name}</button></h3>
                   <span className="rate font-mono tabular-nums text-muted text-xs">
                     <b className="text-text text-lg font-normal">{fmtRate(topic.rate)}</b> {t("flow.msgPerSec")}
                   </span>

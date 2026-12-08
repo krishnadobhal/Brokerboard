@@ -1,7 +1,7 @@
 import { t } from "../lib/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./Tooltip";
 
-export type View = "flow" | "cluster";
+export type View = "flow" | "cluster" | "topics";
 // Inner SVG paths (24x24, outline) designed by subagents.
 const ICONS: Record<View, React.ReactNode> = {
   flow: (
@@ -23,6 +23,7 @@ const ICONS: Record<View, React.ReactNode> = {
       <path d="M6.2 6.2l3.8 3.8M17.8 6.2L14 10M6.2 17.8L10 14M17.8 17.8L14 14" />
     </>
   ),
+  topics: <path d="M5 7h14M5 12h14M5 17h9" />,
 };
 
 /** Icon-only nav; the label is the hover tooltip and the accessible name. */

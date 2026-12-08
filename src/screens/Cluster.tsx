@@ -14,7 +14,7 @@ const Chip = ({ tone, children, host }: { tone: keyof typeof TONE; children: num
   return host ? <Tooltip><TooltipTrigger>{chip}</TooltipTrigger><TooltipContent>{host}</TooltipContent></Tooltip> : chip;
 };
 
-export default function Cluster({ snap, onOpenPartition }: { snap: Snapshot; onOpenPartition: (topic: string, id: number) => void }) {
+export default function Cluster({ snap, onOpenPartition, onOpenTopic }: { snap: Snapshot; onOpenPartition: (topic: string, id: number) => void; onOpenTopic: (topic: string) => void }) {
   const [only, setOnly] = useState(false);
   const [q, setQ] = useState("");
   const [broker, setBroker] = useState("");
@@ -66,7 +66,7 @@ export default function Cluster({ snap, onOpenPartition }: { snap: Snapshot; onO
         <Th className="w-[180px]" />
       </>}>
         {topics.flatMap((tp) => [
-          <GroupRow key={tp.name} cols={6}>{tp.name}<span className="ml-[8px] text-muted text-sm font-normal">{tp.partitions.length}</span></GroupRow>,
+          <GroupRow key={tp.name} cols={6}><button className="p-0 border-0 [background:none] [font:inherit] text-text cursor-pointer hover:underline focus-visible:underline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent focus-visible:outline-offset-2" onClick={() => onOpenTopic(tp.name)}>{tp.name}</button><span className="ml-[8px] text-muted text-sm font-normal">{tp.partitions.length}</span></GroupRow>,
           ...tp.partitions.map((p) => (
             <tr key={`${tp.name}:${p.id}`}>
               <td className="pl-[16px]"><span aria-hidden className={`block size-[8px] rounded-full ${p.underReplicated ? "bg-bad" : "bg-ok"}`} /></td>

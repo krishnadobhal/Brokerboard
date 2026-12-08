@@ -31,7 +31,7 @@ const snap: Snapshot = {
 };
 
 it("lists brokers with how many partitions each leads", () => {
-  render(<Cluster snap={snap} onOpenPartition={() => {}} />);
+  render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
   expect(screen.getAllByText("b1.local:9092")[0]).toBeInTheDocument();
   expect(screen.getAllByText("b2.local:9093")[0]).toBeInTheDocument();
   expect(screen.getByText("leads 2")).toBeInTheDocument();
@@ -39,7 +39,7 @@ it("lists brokers with how many partitions each leads", () => {
 });
 
 it("shows leader, replicas and ISR per partition and flags under-replicated ones", async () => {
-  render(<Cluster snap={snap} onOpenPartition={() => {}} />);
+  render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
   expect(screen.getByText("1 under-replicated")).toBeInTheDocument();
   const row = (await screen.findByText("orders")).closest("tr")!.nextElementSibling!.nextElementSibling as HTMLElement;
   row.querySelectorAll("[role=tooltip]").forEach((e) => e.remove()); // host tooltips live in the DOM
@@ -50,7 +50,7 @@ it("shows leader, replicas and ISR per partition and flags under-replicated ones
 
 it("sends the under-replicated filter to the backend and opens a partition on click", async () => {
   const onOpen = vi.fn();
-  render(<Cluster snap={snap} onOpenPartition={onOpen} />);
+  render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={onOpen} />);
   await screen.findByText("payments");
   fireEvent.click(screen.getByLabelText("Only under-replicated"));
   await waitFor(() => expect(screen.queryByText("payments")).not.toBeInTheDocument());
@@ -61,12 +61,12 @@ it("sends the under-replicated filter to the backend and opens a partition on cl
 
 it("says everything is healthy when nothing is under-replicated", () => {
   const ok = { ...snap, topics: [snap.topics[1]!] };
-  render(<Cluster snap={ok} onOpenPartition={() => {}} />);
+  render(<Cluster snap={ok} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
   expect(screen.getByText("All partitions fully replicated")).toBeInTheDocument();
 });
 
 it("sends the topic-name filter to the backend", async () => {
-  render(<Cluster snap={snap} onOpenPartition={() => {}} />);
+  render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
   await screen.findByText("orders");
   fireEvent.change(screen.getByPlaceholderText("Topic"), { target: { value: "pay" } });
   await waitFor(() => expect(screen.queryByText("orders")).toBeNull());

@@ -8,14 +8,16 @@ import Cluster from "./screens/Cluster";
 import Sidebar, { type View } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import Messages from "./screens/Messages";
+import Topics from "./screens/Topics";
 import { getSettings } from "./lib/settings";
 import { useLocale } from "./lib/i18n";
+import { useNav } from "./lib/nav";
 
 const ls = {
   get: (k: string) => { try { return localStorage.getItem(k); } catch { return null; } },
   set: (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } },
 };
-type Open = { topic: string; partition: number; at?: number }; // `at`: bookmark offset to open, never persisted
+type Open = { topic: string; partition: number };
 const lastOpen = (): Open | null => {
   try { const v = JSON.parse(ls.get("kv.last") ?? "null"); return typeof v?.topic === "string" && Number.isInteger(v.partition) ? v : null; } catch { return null; }
 };
@@ -23,13 +25,23 @@ const lastOpen = (): Open | null => {
 export default function App() {
   useLocale();
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
-  const [open, setOpen] = useState<Open | null>(null);
+  const nav = useNav();
+  const open = nav.screen;
   const [view, setView] = useState<View>("flow");
+  const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const first = useRef(true);
-  const go = (o: Open | null) => (setOpen(o), o && getSettings().rememberLast && ls.set("kv.last", JSON.stringify({ topic: o.topic, partition: o.partition })));
-  const connect = (info: ClusterInfo) => (setConnected(info), setOpen(getSettings().rememberLast ? lastOpen() : null));
+  const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
+  const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
+  useEffect(() => {
+    if (open && getSettings().rememberLast) ls.set("kv.last", JSON.stringify({ topic: open.topic, partition: open.partition }));
+  }, [open?.topic, open?.partition]);
+  const connect = (info: ClusterInfo) => {
+    const last = getSettings().rememberLast ? lastOpen() : null;
+    setConnected(info);
+    nav.reset(last ? { kind: "messages", ...last } : undefined);
+  };
   useEffect(() => {
     if (!first.current) return;
     first.current = false; // only at launch, never after Disconnect
@@ -40,11 +52,12 @@ export default function App() {
   const disconnect = () => {
     api.disconnect().catch(() => {});
     setConnected(null);
-    setOpen(null);
+    nav.reset();
+    setPicked(null);
     setSnap(null);
   };
   const switchProps = {
-    onSwitched: (info: ClusterInfo) => (setSnap(null), setOpen(null), setConnected(info)),
+    onSwitched: (info: ClusterInfo) => (setSnap(null), nav.reset(), setPicked(null), setConnected(info)),
     onAddCluster: () => (setAdding(true), disconnect()),
   };
   if (!connected) return <><TitleBar /><Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} /></>;
@@ -52,7 +65,7 @@ export default function App() {
   return (
     <>
       <TitleBar />
-      <Sidebar view={view} onView={(v) => (setOpen(null), setView(v))} />
+      <Sidebar view={view} onView={(v) => (nav.reset(), setView(v))} />
       <div className="pl-[48px]">
       <TopBar info={connected} {...switchProps}>
       <div hidden={!!open || view !== "flow"}>
@@ -61,10 +74,12 @@ export default function App() {
           active={!open && view === "flow"}
           onDisconnect={() => (setAdding(false), disconnect())}
           onSnapshot={setSnap}
-          onOpenPartition={(topic, partition) => go({ topic, partition })}
+          onOpenPartition={openPartition}
+          onOpenTopic={openTopic}
         />
       </div>
-      {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={(topic, partition) => go({ topic, partition })} />}
+      {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
+      {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
       {open && (
         <Messages
           key={open.topic}
@@ -73,9 +88,9 @@ export default function App() {
           partition={open.partition}
           at={open.at}
           snap={snap}
-          onBack={() => go(null)}
-          onPartition={(partition) => go({ topic: open.topic, partition })}
-          onOpen={go}
+          onBack={nav.back}
+          onPartition={(partition) => nav.replace({ kind: "messages", topic: open.topic, partition })}
+          onOpen={(o) => nav.push({ kind: "messages", ...o })}
         />
       )}
       </TopBar>
