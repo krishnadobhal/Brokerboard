@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Group, Snapshot } from "../lib/api";
 import { t, useLocale } from "../lib/i18n";
+import { toast } from "../lib/toast";
 import { useAllowWrites } from "../lib/writes";
 import { useResizableWidth } from "../lib/useResizableWidth";
 import type { LagHistories } from "../lib/useLagHistory";
@@ -26,10 +27,12 @@ interface Props {
   selected: string | null;
   onSelect: (id: string | null) => void;
   onOpen: (topic: string, partition: number, committed: number | null) => void;
+  /** Refetch the snapshot (after a delete, when no poll is running to do it). */
+  onReload: () => void;
 }
 
 /** Sidebar "Consumers" view: a resizable group list on the left, the Group panel for the selected one on the right. */
-export default function Consumers({ snap, hist, selected, onSelect, onOpen }: Props) {
+export default function Consumers({ snap, hist, selected, onSelect, onOpen, onReload }: Props) {
   useLocale();
   const { width, separator } = useResizableWidth(t("consumers.resize"));
   const [q, setQ] = useState("");
@@ -63,7 +66,7 @@ export default function Consumers({ snap, hist, selected, onSelect, onOpen }: Pr
       <div {...separator} />
       <div className="min-w-0 flex-1">
         {group
-          ? <GroupPanel key={group.id} group={group} hist={hist} onOpen={onOpen} onDeleted={() => onSelect(all.find((g) => g.id !== group.id)?.id ?? null)} />
+          ? <GroupPanel key={group.id} group={group} snap={snap} hist={hist} onOpen={onOpen} onDeleted={() => (onReload(), onSelect(all.find((g) => g.id !== group.id)?.id ?? null))} />
           : <EmptyState className="p-[28px]">{t("consumers.pick")}</EmptyState>}
       </div>
     </div>
@@ -79,7 +82,7 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function GroupPanel({ group: g, hist, onOpen, onDeleted }: { group: Group; hist: LagHistories; onOpen: Props["onOpen"]; onDeleted: () => void }) {
+function GroupPanel({ group: g, snap, hist, onOpen, onDeleted }: { group: Group; snap: Snapshot; hist: LagHistories; onOpen: Props["onOpen"]; onDeleted: () => void }) {
   const allowWrites = useAllowWrites();
   const [deleting, setDeleting] = useState(false);
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({}); // false = collapsed; absent = open
@@ -134,7 +137,7 @@ function GroupPanel({ group: g, hist, onOpen, onDeleted }: { group: Group; hist:
                       <Td className={p.lag > HOT_LAG ? "text-bad" : ""}>{fmt(p.lag)}</Td>
                       <Td><Spark className="text-muted" samples={hist.parts[partKey(g.id, topic, p.partition)] ?? [p.lag]} /></Td>
                       <Td>{p.committed ?? "-"}</Td>
-                      <Td>{p.committed === null ? "-" : p.committed + p.lag}</Td>
+                      <Td>{snap.topics.find((x) => x.name === topic)?.partitions.find((x) => x.id === p.partition)?.high ?? "-"}</Td>
                       <Td className="text-muted">↗</Td>
                     </tr>
                   ))}
@@ -168,7 +171,7 @@ function GroupPanel({ group: g, hist, onOpen, onDeleted }: { group: Group; hist:
           <h2 className="[font:var(--label-font)] text-bad">{t("groupDelete.title")}</h2>
           <p className="text-muted">{t("consumers.deleteBody")}</p>
           <Button variant="danger" onClick={() => setDeleting(true)}>{t("groupDelete.button")}</Button>
-          {deleting && <DeleteGroupDialog group={g.id} onClose={() => setDeleting(false)} onDeleted={() => (setDeleting(false), onDeleted())} />}
+          {deleting && <DeleteGroupDialog group={g.id} onClose={() => setDeleting(false)} onDeleted={() => (setDeleting(false), toast.success({ title: t("toast.groupDeleted", { group: g.id }) }), onDeleted())} />}
         </section>
       )}
     </div>

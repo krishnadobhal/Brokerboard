@@ -79,6 +79,10 @@ pub struct MemberPartition {
 
 /// Decodes a Kafka ConsumerProtocolAssignment: Int16 version, [topic (Int16 len + utf8), [Int32 partition]],
 /// then user data (ignored). All-or-nothing: empty, truncated or malformed bytes give no assignments.
+// Broker-supplied sizes: Kafka topic names top out at 249 bytes; no member holds anywhere near 100k partitions.
+const MAX_TOPIC_LEN: usize = 249;
+const MAX_ASSIGNED: usize = 100_000;
+
 pub fn parse_assignment(b: &[u8]) -> Vec<MemberPartition> {
     fn go(b: &[u8]) -> Option<Vec<MemberPartition>> {
         if b.len() < 2 {
@@ -94,8 +98,14 @@ pub fn parse_assignment(b: &[u8]) -> Vec<MemberPartition> {
         let mut out = Vec::new();
         for _ in 0..int(take(4)?) as i32 {
             let n = int(take(2)?) as usize;
+            if n > MAX_TOPIC_LEN {
+                return None;
+            }
             let topic = String::from_utf8(take(n)?.to_vec()).ok()?;
             for _ in 0..int(take(4)?) as i32 {
+                if out.len() >= MAX_ASSIGNED {
+                    return None;
+                }
                 out.push(MemberPartition { topic: topic.clone(), partition: int(take(4)?) as i32 });
             }
         }

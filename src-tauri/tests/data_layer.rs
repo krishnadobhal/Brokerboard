@@ -426,6 +426,19 @@ fn assignment_parser_decodes_and_never_panics() {
 }
 
 #[test]
+fn assignment_parser_bounds_broker_supplied_sizes() {
+    // topic name longer than Kafka allows (249): refuse rather than clone it per partition
+    let mut long = vec![0, 0, 0, 0, 0, 1, 0x03, 0xe8];
+    long.extend(std::iter::repeat(b'x').take(1000));
+    long.extend([0, 0, 0, 1, 0, 0, 0, 0]);
+    assert!(parse_assignment(&long).is_empty());
+    // far more partitions than any member holds
+    let mut many = vec![0, 0, 0, 0, 0, 1, 0, 1, b'x', 0, 1, 0x86, 0xa1];
+    many.extend(std::iter::repeat(0u8).take(4 * 100_001));
+    assert!(parse_assignment(&many).is_empty());
+}
+
+#[test]
 fn fake_members_cover_committed_partitions() {
     let s = FakeReader::new().snapshot().unwrap();
     for g in &s.groups {
