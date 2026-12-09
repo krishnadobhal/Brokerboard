@@ -269,7 +269,7 @@ impl ClusterReader for RdkafkaReader {
                     assignment: m.assignment().filter(|_| consumer).map(parse_assignment).unwrap_or_default(),
                 })
                 .collect();
-            groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), members, committed });
+            groups.push(RawGroup { id: g.name().to_string(), state: g.state().to_string(), assignor: g.protocol().to_string(), members, committed });
         }
 
         // Step 4: add name, time, broker list

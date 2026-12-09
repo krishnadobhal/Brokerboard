@@ -54,6 +54,8 @@ pub struct RawPartition {
 pub struct RawGroup {
     pub id: String,
     pub state: String,
+    /// chosen partition assignor (e.g. "range"); empty when the group has none
+    pub assignor: String,
     pub members: Vec<Member>,
     pub committed: Vec<RawCommitted>,
 }
@@ -183,6 +185,7 @@ pub struct Partition {
 pub struct Group {
     pub id: String,
     pub state: String,
+    pub assignor: String,
     /// member count (same as `member_list.len()`)
     pub members: usize,
     pub member_list: Vec<Member>,
@@ -306,7 +309,7 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
                 *lag.entry(c.topic.clone()).or_insert(0) += l;
                 partitions.push(GroupPartition { topic: c.topic.clone(), partition: c.partition, committed: c.offset, lag: l });
             }
-            Group { id: g.id.clone(), state: g.state.clone(), members: g.members.len(), member_list: g.members.clone(), lag, partitions }
+            Group { id: g.id.clone(), state: g.state.clone(), assignor: g.assignor.clone(), members: g.members.len(), member_list: g.members.clone(), lag, partitions }
         })
         .collect();
 

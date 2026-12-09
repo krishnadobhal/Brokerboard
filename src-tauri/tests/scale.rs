@@ -56,6 +56,7 @@ impl ClusterReader for ScaleReader {
             .map(|g| RawGroup {
                 id: format!("group-{g:02}"),
                 state: "Stable".into(),
+                assignor: "range".into(),
                 members: vec![],
                 committed: (0..GROUP_SPAN)
                     .map(|i| {

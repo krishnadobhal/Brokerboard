@@ -205,7 +205,7 @@ impl ClusterReader for FakeReader {
         // Step 4: committed offset = high minus lag
         let mut groups = Vec::new();
         let deleted = self.deleted.lock().unwrap();
-        for (id, state, members, subs) in GROUPS.iter().filter(|g| !deleted.contains(g.0)) {
+        for (id, state, members_n, subs) in GROUPS.iter().filter(|g| !deleted.contains(g.0)) {
             let mut committed = Vec::new();
             for (topic, lags) in *subs {
                 for (i, lag) in lags.iter().enumerate() {
@@ -215,7 +215,7 @@ impl ClusterReader for FakeReader {
                 }
             }
             // members share the committed partitions round-robin
-            let members = (0..*members)
+            let members = (0..*members_n)
                 .map(|m| Member {
                     id: format!("{id}-client-{}-{:04x}", m + 1, mix((id.len() * 31 + m) as u64) as u16),
                     client_id: format!("{id}-client-{}", m + 1),
@@ -223,12 +223,12 @@ impl ClusterReader for FakeReader {
                     assignment: committed
                         .iter()
                         .skip(m)
-                        .step_by(*members)
+                        .step_by(*members_n)
                         .map(|c| MemberPartition { topic: c.topic.clone(), partition: c.partition })
                         .collect(),
                 })
                 .collect();
-            groups.push(RawGroup { id: id.to_string(), state: state.to_string(), members, committed });
+            groups.push(RawGroup { id: id.to_string(), state: state.to_string(), assignor: if *members_n == 0 { "" } else if *members_n > 2 { "cooperative-sticky" } else { "range" }.to_string(), members, committed });
         }
         Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, broker_list: (1..=3).map(|id| Broker { id, host: format!("broker-{id}.demo"), port: 9092 }).collect(), taken_at_ms: now_ms(), topics, groups })
     }

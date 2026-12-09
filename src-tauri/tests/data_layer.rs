@@ -28,12 +28,20 @@ fn group(id: &str, committed: &[(&str, i32, Option<i64>)]) -> RawGroup {
     RawGroup {
         id: id.into(),
         state: "Stable".into(),
+        assignor: "range".into(),
         members: vec![],
         committed: committed
             .iter()
             .map(|(t, p, o)| RawCommitted { topic: t.to_string(), partition: *p, offset: *o })
             .collect(),
     }
+}
+
+#[test]
+fn demo_stable_group_has_assignor() {
+    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
+    let g = s.groups.iter().find(|g| g.state == "Stable").unwrap();
+    assert!(!g.assignor.is_empty());
 }
 
 fn msg(offset: i64, key: Option<&str>, value: Option<&[u8]>) -> RawMessage {
