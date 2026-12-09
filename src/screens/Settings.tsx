@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import * as api from "../lib/api";
 import licenses from "../licenses.json";
 import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
+import { useAllowWrites } from "../lib/writes";
 import { checkForUpdate } from "../utils/update";
 import { fuzzyMatch } from "../utils/fuzzy";
 import { alerts,lastSnapshot, type Rule } from "../utils/alerts";
@@ -582,6 +583,7 @@ function ConnectionGroup({ d, set }: P) {
 
 function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
   useLocale();
+  const allowWrites = useAllowWrites();
   const [ask, setAsk] = useState(false);
   return (
     <>
@@ -589,7 +591,7 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
         <Switch label={t("settings.fpsOverlay")} on={d.fpsOverlay} onChange={(v) => set("fpsOverlay", v)} />
       </Row>
       <Row label={t("settings.allowWrites")} hint={t("settings.allowWritesHint")}>
-        <Switch label={t("settings.allowWrites")} on={d.allowWrites} onChange={(v) => set("allowWrites", v)} />
+        <Switch label={t("settings.allowWrites")} on={allowWrites} onChange={(v) => void api.changeAllowWrites(v)} />
       </Row>
       <Row label={t("settings.resetAll")} hint={t("settings.resetAllHint")}>
         {ask ? (

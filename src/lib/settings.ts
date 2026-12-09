@@ -38,8 +38,6 @@ export interface Settings {
   autoConnect: string; // "" = never, "last" = last used, otherwise a saved cluster id
   // Advanced
   fpsOverlay: boolean;
-  /** Master switch for everything that writes to Kafka (produce, replay, delete group). Off = read-only. */
-  allowWrites: boolean;
 }
 
 export const DEFAULTS: Settings = {
@@ -71,7 +69,6 @@ export const DEFAULTS: Settings = {
   connectTimeoutSec: 30,
   autoConnect: "",
   fpsOverlay: false,
-  allowWrites: false,
 };
 
 const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {

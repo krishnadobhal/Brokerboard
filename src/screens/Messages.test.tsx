@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -56,7 +57,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mock.mockReset();
   mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
-  setSettings({ allowWrites: true }); // Produce and Replay write, so they only show with writes allowed
+  setAllowWritesCache(true); // Produce and Replay write, so they only show with writes allowed
 });
 afterEach(() => {
   resetSettings();
@@ -273,7 +274,7 @@ it("Produce opens the produce dialog for the current partition", async () => {
 });
 
 it("hides Produce and Replay while writes are off", async () => {
-  setSettings({ allowWrites: false });
+  setAllowWritesCache(false);
   await setup();
   expect(screen.queryByRole("button", { name: "Produce" })).toBeNull();
   expect(screen.queryByRole("button", { name: "Replay" })).toBeNull();

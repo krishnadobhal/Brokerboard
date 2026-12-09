@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { afterEach, expect, it } from "vitest";
-import { resetSettings, setSettings } from "../lib/settings";
+import { resetSettings } from "../lib/settings";
 import type { Group, Snapshot } from"../lib/api";
 import LagPanel, { appendLag, LAG_HISTORY_CAP, lagRows } from "./LagPanel";
 
@@ -68,7 +69,7 @@ it("shows an empty state with zero groups", () => {
   expect(screen.getByText("No consumer groups")).toBeTruthy();
 });
 
-afterEach(() => resetSettings());
+afterEach(() => (resetSettings(), setAllowWritesCache(false)));
 
 const withMembers = (): Group => ({
   ...g("big", 1, [["orders", 0, 100]]),
@@ -90,7 +91,7 @@ it("offers Delete group only when writes are allowed", () => {
   render(<LagPanel snap={snap([withMembers()])} />);
   fireEvent.click(screen.getByRole("button", { name: "big" }));
   expect(screen.queryByRole("button", { name: "Delete group" })).toBeNull();
-  act(() => setSettings({ allowWrites: true }));
+  act(() => setAllowWritesCache(true));
   fireEvent.click(screen.getByRole("button", { name: "Delete group" }));
   expect(screen.getByLabelText(/Type the group name/)).toBeTruthy();
 });

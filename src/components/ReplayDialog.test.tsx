@@ -1,11 +1,11 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import ReplayDialog from "./ReplayDialog";
 import type { MessageRow } from "../lib/api";
 import { pick } from "../utils/test-utils";
 
-import { setSettings } from "../lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -16,7 +16,7 @@ const m = (offset: number, over: Partial<MessageRow> = {}): MessageRow => ({
 });
 
 beforeEach(() => {
-  setSettings({ allowWrites: true });
+  setAllowWritesCache(true);
   mock.mockReset();
   mock.mockResolvedValue({ partition: 0, offset: 1 });
 });

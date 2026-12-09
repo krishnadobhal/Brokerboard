@@ -3,7 +3,7 @@ import type { Group, Snapshot } from"../lib/api";
 import { appendLag, lagRows } from "../utils/lag";
 import { fmt } from"../utils/flow";
 import { t } from"../lib/i18n";
-import { useSettings } from "../lib/settings";
+import { useAllowWrites } from "../lib/writes";
 import { Button } from "./Button";
 import DeleteGroupDialog from "./DeleteGroupDialog";
 
@@ -24,7 +24,7 @@ function Spark({ samples }: { samples: number[] }) {
 
 /** Updates on every snapshot it is given (Flow's existing poll); keeps its own sample history. */
 export default function LagPanel({ snap, onChanged }: { snap: Snapshot; onChanged?: () => void }) {
-  const { allowWrites } = useSettings();
+  const allowWrites = useAllowWrites();
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [prev, setPrev] = useState(snap);

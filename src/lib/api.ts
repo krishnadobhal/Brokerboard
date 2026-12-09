@@ -1,6 +1,6 @@
 // Typed wrappers over the Tauri commands. Types mirror the Rust JSON (camelCase).
 import { invoke } from "@tauri-apps/api/core";
-import { getSettings } from "./settings";
+import { getAllowWritesCache, setAllowWritesCache } from "./writes";
 
 export type Security = "plaintext" | "ssl" | "saslPlaintext" | "saslSsl";
 export type Mechanism = "plain" | "scramSha256" | "scramSha512";
@@ -113,9 +113,16 @@ export type ConfigOrigin = "topic" | "broker" | "static" | "default" | "unknown"
 export interface TopicConfig { name: string; value: string | null; source: ConfigOrigin; sensitive: boolean }
 /** Read-only: one DescribeConfigs request. */
 export const topicConfigs = (topic: string) => invoke<TopicConfig[]>("topic_configs", { topic });
-/** Every write goes through here: refuses unless the allowWrites setting is on, whatever the UI shows. */
+/** The app-wide Allow writes flag, stored in the backend (default OFF). */
+export const getAllowWrites = () => invoke<boolean>("get_allow_writes");
+export const setAllowWrites = (allow: boolean) => invoke<void>("set_allow_writes", { allow });
+/** Startup: copy the backend flag into the UI cache; a failed read means off. */
+export const loadAllowWrites = () => getAllowWrites().then(setAllowWritesCache, () => setAllowWritesCache(false));
+/** Settings toggle: store in the backend first, update the UI cache only if that worked. */
+export const changeAllowWrites = (allow: boolean) => setAllowWrites(allow).then(() => setAllowWritesCache(allow));
+/** Every write goes through here: refuses unless Allow writes is on, whatever the UI shows (the Rust commands check too). */
 const write = <T>(cmd: string, args: Record<string, unknown>) =>
-  getSettings().allowWrites ? invoke<T>(cmd, args) : Promise.reject(new Error("Writes are disabled. Turn on Allow writes in Settings."));
+  getAllowWritesCache() ? invoke<T>(cmd, args) : Promise.reject(new Error("Writes are disabled. Turn on Allow writes in Settings."));
 /** Write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
   write<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });

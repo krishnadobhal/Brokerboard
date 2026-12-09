@@ -32,6 +32,7 @@ export default function App() {
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const first = useRef(true);
+  useEffect(() => void api.loadAllowWrites(), []);
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
   useEffect(() => {

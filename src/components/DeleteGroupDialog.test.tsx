@@ -1,15 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import DeleteGroupDialog, { deleteErrorKey } from "./DeleteGroupDialog";
-import { resetSettings, setSettings } from "../lib/settings";
+import { resetSettings } from "../lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
 
 beforeEach(() => {
   resetSettings();
-  setSettings({ allowWrites: true });
+  setAllowWritesCache(true);
   mock.mockReset();
   mock.mockResolvedValue(undefined);
 });

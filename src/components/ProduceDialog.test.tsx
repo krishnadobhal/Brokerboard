@@ -1,17 +1,17 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import ProduceDialog from "./ProduceDialog";
 import { getTemplates, resetTemplates, saveTemplate } from"../utils/templates";
 import { pick } from"../utils/test-utils";
 
-import { setSettings } from "../lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
 
 beforeEach(() => {
-  setSettings({ allowWrites: true });
+  setAllowWritesCache(true);
   resetTemplates();
   mock.mockReset();
   mock.mockResolvedValue({ partition: 1, offset: 42 });
