@@ -14,10 +14,10 @@ const REFUSALS: [RegExp, LocaleKey][] = [
   [/GroupIdNotFound|GROUP_ID_NOT_FOUND/i, "groupDelete.errNotFound"],
   [/GroupAuthorizationFailed|GROUP_AUTHORIZATION_FAILED/i, "groupDelete.errAuth"],
   [/CoordinatorNotAvailable|NotCoordinator|COORDINATOR_NOT_AVAILABLE|NOT_COORDINATOR/i, "groupDelete.errCoordinator"],
-  [/Writes are disabled/i, "writes.off"],
 ];
 /** The backend sends "{group}: {code}"; classify on the code only, a group name must not steer it. */
 export const deleteErrorKey = (e: string): LocaleKey | null => {
+  if (/writes are disabled/i.test(e)) return "writes.off"; // our own guard, never prefixed by a group
   const code = e.slice(e.lastIndexOf(": ") + 1).replace(/^ /, "");
   return REFUSALS.find(([re]) => re.test(code))?.[1] ?? null;
 };

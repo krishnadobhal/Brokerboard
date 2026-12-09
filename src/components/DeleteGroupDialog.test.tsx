@@ -59,6 +59,10 @@ it("deleteErrorKey ignores the group name when classifying", () => {
   expect(deleteErrorKey("NonEmptyGroup-workers: GroupAuthorizationFailed")).toBe("groupDelete.errAuth");
 });
 
+it("deleteErrorKey maps the exact backend writes-off refusal", () => {
+  expect(deleteErrorKey("writes are disabled: turn on Allow writes in Settings")).toBe("writes.off");
+});
+
 it("deleteErrorKey recognises NonEmptyGroup in both spellings", () => {
   expect(deleteErrorKey("g: NonEmptyGroup")).toBe("groupDelete.errNonEmpty");
   expect(deleteErrorKey("NON_EMPTY_GROUP")).toBe("groupDelete.errNonEmpty");

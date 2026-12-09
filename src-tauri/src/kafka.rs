@@ -194,7 +194,7 @@ impl ClusterReader for RdkafkaReader {
         let res = tauri::async_runtime::block_on(admin.delete_groups(&[group], &opts))?;
         match res.into_iter().next() {
             Some(Ok(_)) => Ok(()),
-            Some(Err((g, code))) => Err(anyhow!("{g}: {code}")),
+            Some(Err((g, code))) => Err(anyhow!("{g}: {code:?}")),
             None => Err(anyhow!("no result returned for group {group}")),
         }
     }

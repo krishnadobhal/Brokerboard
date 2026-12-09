@@ -197,7 +197,7 @@ pub fn set_allow_writes(dir: &Path, allow: bool) -> Result<()> {
     // Step 1: create folder if missing
     std::fs::create_dir_all(dir)?;
     // Step 2: write the flag as pretty JSON to a temp file, then rename, so a crash never leaves a truncated app.json
-    let tmp = dir.join("app.json.tmp");
+    let tmp = dir.join(format!("app.json.{}.tmp", std::process::id()));
     std::fs::write(&tmp, serde_json::to_string_pretty(&AppFlags { allow_writes: allow })?)?;
     Ok(std::fs::rename(tmp, dir.join("app.json"))?)
 }

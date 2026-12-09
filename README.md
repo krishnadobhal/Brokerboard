@@ -31,7 +31,7 @@ To build from source instead, see [Getting started](#getting-started).
 ## What it does
 
 - **Flow view**: topics on the left, consumer groups on the right, joined by curves. Line thickness is the topic's write rate. Colour is the group's lag: green caught up, amber behind, red backed up.
-- **Consumers view**: the one place for consumer group details and delete (with Allow writes on); Flow lag cards open it.
+- **Consumers view**: the one place for consumer group details and delete (with Allow writes on); open it from the sidebar.
 - **Messages view**: click a partition to read its messages. Filter by key or text, jump to an offset, turn on live tail, and inspect headers, pretty-printed JSON values and per-group "consumed / pending" status for each message.
 - **Live refresh** every 2 s, search across topics and groups, and a "hide internal topics" toggle.
 - **Saved clusters** with passwords kept in the OS keychain, never on disk or in localStorage.
