@@ -31,6 +31,7 @@ To build from source instead, see [Getting started](#getting-started).
 ## What it does
 
 - **Flow view**: topics on the left, consumer groups on the right, joined by curves. Line thickness is the topic's write rate. Colour is the group's lag: green caught up, amber behind, red backed up.
+- **Consumers view**: the one place for consumer group details and delete (with Allow writes on); Flow lag cards open it.
 - **Messages view**: click a partition to read its messages. Filter by key or text, jump to an offset, turn on live tail, and inspect headers, pretty-printed JSON values and per-group "consumed / pending" status for each message.
 - **Live refresh** every 2 s, search across topics and groups, and a "hide internal topics" toggle.
 - **Saved clusters** with passwords kept in the OS keychain, never on disk or in localStorage.
@@ -136,7 +137,7 @@ Git hooks (set up by `pnpm install`) run typecheck and tests on commit, and `car
 ```
 src/                  React app
   App.tsx             connect, then Flow (kept mounted) and Messages
-  screens/            Connect, Flow, Messages, Settings
+  screens/            Connect, Flow, Consumers, Messages, Settings
   api.ts              the only place that calls Tauri invoke
   flow.ts messages.ts pure logic (tested)
   settings.ts themes.ts  settings store and palettes

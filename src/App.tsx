@@ -9,6 +9,8 @@ import Sidebar, { type View } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import Messages from "./screens/Messages";
 import Topics from "./screens/Topics";
+import Consumers from "./screens/Consumers";
+import { useLagHistory } from "./lib/useLagHistory";
 import { getSettings } from "./lib/settings";
 import { useLocale } from "./lib/i18n";
 import { useNav } from "./lib/nav";
@@ -29,11 +31,14 @@ export default function App() {
   const open = nav.screen;
   const [view, setView] = useState<View>("flow");
   const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
+  const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const hist = useLagHistory(snap);
   const first = useRef(true);
   useEffect(() => void api.loadAllowWrites(), []);
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
+  const openGroup = (id: string) => (nav.reset(), setPickedGroup(id), setView("consumers"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
   useEffect(() => {
     if (open && getSettings().rememberLast) ls.set("kv.last", JSON.stringify({ topic: open.topic, partition: open.partition }));
@@ -55,10 +60,11 @@ export default function App() {
     setConnected(null);
     nav.reset();
     setPicked(null);
+    setPickedGroup(null);
     setSnap(null);
   };
   const switchProps = {
-    onSwitched: (info: ClusterInfo) => (setSnap(null), nav.reset(), setPicked(null), setConnected(info)),
+    onSwitched: (info: ClusterInfo) => (setSnap(null), nav.reset(), setPicked(null), setPickedGroup(null), setConnected(info)),
     onAddCluster: () => (setAdding(true), disconnect()),
   };
   if (!connected) return <><TitleBar /><Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} /></>;
@@ -77,10 +83,12 @@ export default function App() {
           onSnapshot={setSnap}
           onOpenPartition={openPartition}
           onOpenTopic={openTopic}
+          onOpenGroup={openGroup}
         />
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
       {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
+      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
       {open && (
         <Messages
           key={open.topic}

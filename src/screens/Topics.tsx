@@ -56,7 +56,7 @@ export default function Topics({ snap, selected, onSelect, onPartition }: Props)
         onPointerUp={() => setDrag(null)}
         onPointerCancel={() => setDrag(null)}
         onKeyDown={(e) => (e.key === "ArrowLeft" || e.key === "ArrowRight") && (e.preventDefault(), setW(clamp(w + (e.key === "ArrowRight" ? STEP : -STEP))))}
-        className={`shrink-0 w-[6px] sticky top-[96px] h-[calc(100vh-96px)] cursor-col-resize touch-none select-none [border-left:var(--bar-border)] hover:bg-chip focus-visible:bg-chip focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent ${drag ? "bg-chip" : ""}`}
+        className={`shrink-0 w-[6px] sticky top-[108px] h-[calc(100vh-120px)] mt-[12px] cursor-col-resize touch-none select-none [border-left:var(--bar-border)] hover:bg-chip focus-visible:bg-chip focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent ${drag ? "bg-chip" : ""}`}
       />
       <div className="min-w-0 flex-1">
         {selected ? <Topic key={selected} topic={selected} snap={snap} onPartition={onPartition} /> : <EmptyState className="p-[28px]">{t("topics.pick")}</EmptyState>}

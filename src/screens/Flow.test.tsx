@@ -22,14 +22,14 @@ const snap: Snapshot = {
     { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46, replicas: [1], isr: [1], underReplicated: false }] },
   ],
   groups: [
-    { id: "billing", state: "Stable", members: 2, memberList: [], lag: { orders: 600 }, partitions: [] },
-    { id: "analytics", state: "Stable", members: 1, memberList: [], lag: { orders: 18430, payments: 20 }, partitions: [] },
-    { id: "idle", state: "Empty", members: 0, memberList: [], lag: {}, partitions: [] },
+    { id: "billing", state: "Stable", members: 2, memberList: [], assignor: "", lag: { orders: 600 }, partitions: [] },
+    { id: "analytics", state: "Stable", members: 1, memberList: [], assignor: "", lag: { orders: 18430, payments: 20 }, partitions: [] },
+    { id: "idle", state: "Empty", members: 0, memberList: [], assignor: "", lag: {}, partitions: [] },
   ],
 };
 
 const info = { cluster: "demo", brokers: 3 };
-const setup = (onOpen = vi.fn()) => render(<TopBar info={info}><Flow onDisconnect={() => {}} onOpenTopic={() => {}} onOpenPartition={onOpen} /></TopBar>);
+const setup = (onOpen = vi.fn()) => render(<TopBar info={info}><Flow onDisconnect={() => {}} onOpenTopic={() => {}} onOpenGroup={() => {}} onOpenPartition={onOpen} /></TopBar>);
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const paths = (c: HTMLElement) => Array.from(c.querySelectorAll("svg.edges path"));
 const snapshotCalls = () => mock.mock.calls.filter((c) => c[0] === "snapshot");

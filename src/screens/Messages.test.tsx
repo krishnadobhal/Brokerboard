@@ -26,9 +26,9 @@ const snap: Snapshot = {
     ] },
   ],
   groups: [
-    { id: "billing", state: "Stable", members: 1, memberList: [], lag: {}, partitions: [{ topic: "orders", partition: 0, committed: 998, lag: 2 }] },
-    { id: "shipping", state: "Stable", members: 1, memberList: [], lag: {}, partitions: [{ topic: "orders", partition: 0, committed: null, lag: 1000 }] },
-    { id: "other", state: "Stable", members: 1, memberList: [], lag: {}, partitions: [{ topic: "payments", partition: 0, committed: 1, lag: 1 }] },
+    { id: "billing", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "orders", partition: 0, committed: 998, lag: 2 }] },
+    { id: "shipping", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "orders", partition: 0, committed: null, lag: 1000 }] },
+    { id: "other", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "payments", partition: 0, committed: 1, lag: 1 }] },
   ],
 };
 

@@ -37,9 +37,9 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 ## 2. Where things go
 
-The app has a title bar, a 48px icon sidebar (Flow, Cluster, Topics), the
-screens (Connect, Flow, Cluster, Topics, Messages) and one Settings
-dialog. Put new things
+The app has a title bar, a 48px icon sidebar (Flow, Cluster, Topics, Consumers), the
+screens (Connect, Flow, Cluster, Topics, Consumers, Messages) and one Settings
+dialog. Consumers is the single home for group details and delete; Flow lag cards open it. Put new things
 where they belong instead of adding new places.
 
 - **A new top-level view is a sidebar icon.** Add it to `View` and `ICONS` in

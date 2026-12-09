@@ -21,7 +21,7 @@ Before implementing anything, ask the user about every decision (design, archite
 - `loadtest/README.md` load test and fps check.
 
 ## Layout
-- `src/App.tsx` connect, then Flow (kept mounted, hidden) and Messages. `src/screens/`: Connect, Flow, Messages, Settings.
+- `src/App.tsx` connect, then Flow (kept mounted, hidden) and Messages. `src/screens/`: Connect, Flow, Consumers, Messages, Settings. Consumers is the single home for group details and delete; Flow lag cards open it.
 - `src/lib/api.ts` the only place that calls Tauri `invoke`. `src/lib/settings.ts` settings store (localStorage `kv.settings`, `useSettings`). `src/utils/themes.ts` palettes and `applyAppearance`. `src/utils/messages.ts`, `src/utils/flow.ts` pure logic.
 - `src/components/` shared UI (Dropdown, Input, TitleBar, ClusterSwitch, LagPanel, ProduceDialog). `Dropdown` themed select, use it instead of native `<select>`.
 - `src-tauri/src`: `lib.rs` commands, `kafka.rs` real reader, `reader.rs` `ClusterReader` trait + demo cluster, `store.rs` saved clusters + keychain secrets, `model.rs` types.

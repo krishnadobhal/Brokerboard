@@ -17,6 +17,7 @@ interface Props {
   active?: boolean;
   onOpenPartition: (topic: string, partition: number) => void;
   onOpenTopic: (topic: string) => void;
+  onOpenGroup: (id: string) => void;
   /** called with every polled snapshot, so other screens can reuse it instead of polling again */
   onSnapshot?: (s: Snapshot) => void;
 }
@@ -28,7 +29,7 @@ const CARD = "[transition:opacity_0.2s,border-color_0.2s] px-[16px] py-[14px] bg
 const EDGE = "fill-none [stroke:var(--c)] [stroke-linecap:round] [transition:stroke-opacity_0.2s]";
 const LEVEL_TEXT = { ok: "text-ok", warn: "text-warn", bad: "text-bad" } as const;
 
-export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onSnapshot, active = true }: Props) {
+export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onOpenGroup, onSnapshot, active = true }: Props) {
   useLocale();
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const [error, setError] = useState("");
@@ -254,7 +255,7 @@ export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onSna
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
         <p className="empty loading px-[28px] text-muted">{t("flow.noMatch")}</p>
       )}
-      {snap && <LagPanel snap={snap} onChanged={() => setTick((n) => n + 1)} />}
+      {snap && <LagPanel snap={snap} onOpenGroup={onOpenGroup} />}
       <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-sm">
         <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.caughtUp")}</span>
         <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.behind")}</span>

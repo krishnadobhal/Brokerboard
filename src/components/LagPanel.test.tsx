@@ -1,15 +1,15 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { setAllowWritesCache } from "../lib/writes";
-import { afterEach, expect, it } from "vitest";
-import { resetSettings } from "../lib/settings";
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
 import type { Group, Snapshot } from"../lib/api";
 import LagPanel, { appendLag, LAG_HISTORY_CAP, lagRows } from "./LagPanel";
 
+const noop = () => {};
 const g = (id: string, members: number, parts: [string, number, number][], state = "Stable"): Group => ({
   id,
   state,
   members,
   memberList: [],
+  assignor: "",
   lag: parts.reduce<Record<string, number>>((m, [t, , l]) => ({ ...m, [t]: (m[t] ?? 0) + l }), {}),
   partitions: parts.map(([topic, partition, lag]) => ({ topic, partition, committed: 0, lag })),
 });
@@ -44,7 +44,7 @@ it("appendLag adds one sample per group and caps history", () => {
 });
 
 it("renders per-partition lag, totals, inactive flag and a sparkline", () => {
-  const { container } = render(<LagPanel snap={snap(groups)} />);
+  const { container } = render(<LagPanel snap={snap(groups)} onOpenGroup={noop} />);
   const big = screen.getByRole("region", { name: "big" });
   expect(within(big).getByText("157")).toBeTruthy();
   expect(within(big).getByText("P1")).toBeTruthy();
@@ -57,41 +57,22 @@ it("renders per-partition lag, totals, inactive flag and a sparkline", () => {
 });
 
 it("grows the sparkline on each new snapshot", () => {
-  const { rerender, container } = render(<LagPanel snap={snap([g("a", 1, [["t", 0, 1]])])} />);
+  const { rerender, container } = render(<LagPanel snap={snap([g("a", 1, [["t", 0, 1]])])} onOpenGroup={noop} />);
   const pts = () => container.querySelector("svg.spark polyline")?.getAttribute("points")?.split(" ").length ?? 0;
   const first = pts();
-  rerender(<LagPanel snap={snap([g("a", 1, [["t", 0, 9]])])} />);
+  rerender(<LagPanel snap={snap([g("a", 1, [["t", 0, 9]])])} onOpenGroup={noop} />);
   expect(pts()).toBe(first + 1);
 });
 
 it("shows an empty state with zero groups", () => {
-  render(<LagPanel snap={snap([])} />);
+  render(<LagPanel snap={snap([])} onOpenGroup={noop} />);
   expect(screen.getByText("No consumer groups")).toBeTruthy();
 });
 
-afterEach(() => (resetSettings(), setAllowWritesCache(false)));
-
-const withMembers = (): Group => ({
-  ...g("big", 1, [["orders", 0, 100]]),
-  memberList: [{ id: "m1", clientId: "svc-a", host: "/10.0.0.5", assignment: [{ topic: "orders", partition: 0 }] }],
-});
-
-it("expands a group to show its members, assigned partitions and committed offsets", () => {
-  render(<LagPanel snap={snap([withMembers()])} />);
-  const card = screen.getByRole("region", { name: "big" });
-  expect(within(card).queryByText("svc-a")).toBeNull();
-  fireEvent.click(within(card).getByRole("button", { name: "big" }));
-  expect(within(card).getByText("svc-a")).toBeTruthy();
-  expect(within(card).getByText("/10.0.0.5")).toBeTruthy();
-  expect(within(card).getAllByText("orders:0")).toHaveLength(2); // assignment and table row
-  expect(within(card).getByText("Committed")).toBeTruthy();
-});
-
-it("offers Delete group only when writes are allowed", () => {
-  render(<LagPanel snap={snap([withMembers()])} />);
-  fireEvent.click(screen.getByRole("button", { name: "big" }));
+it("opens a group via the callback and shows no inline details", () => {
+  const onOpenGroup = vi.fn();
+  render(<LagPanel snap={snap(groups)} onOpenGroup={onOpenGroup} />);
+  fireEvent.click(within(screen.getByRole("region", { name: "big" })).getByRole("button", { name: "big" }));
+  expect(onOpenGroup).toHaveBeenCalledWith("big");
   expect(screen.queryByRole("button", { name: "Delete group" })).toBeNull();
-  act(() => setAllowWritesCache(true));
-  fireEvent.click(screen.getByRole("button", { name: "Delete group" }));
-  expect(screen.getByLabelText(/Type the group name/)).toBeTruthy();
 });

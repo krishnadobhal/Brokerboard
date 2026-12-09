@@ -257,7 +257,7 @@ it("Alerts: a number box can be cleared and retyped; values below 1 are not save
 });
 
 it("Alerts: a new rule starts on the first group/topic so the picker shows a value", () => {
-  runAlerts({ cluster: "c", brokers: 1, groups: [{ id: "billing", state: "Stable", members: 1, memberList: [], lag: {}, partitions: [] }], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] } as never, { fired: {}, hw: {} });
+  runAlerts({ cluster: "c", brokers: 1, groups: [{ id: "billing", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [] }], topics: [{ name: "orders", internal: false, rate: 0, partitions: [] }] } as never, { fired: {}, hw: {} });
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Alerts" }));
   fireEvent.click(within(d).getByRole("button", { name: "Add lag rule" }));
