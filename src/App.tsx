@@ -37,6 +37,8 @@ export default function App() {
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const hist = useLagHistory(snap);
   const first = useRef(true);
+  const live = useRef<string | null>(null); // cluster on screen now; a reload started earlier must not overwrite it
+  live.current = connected?.cluster ?? null;
   useEffect(() => void api.loadAllowWrites(), []);
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
@@ -87,7 +89,7 @@ export default function App() {
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
       {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
-      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then(setSnap, () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
+      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then((s) => s.cluster === live.current && setSnap(s), () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
       {open && (
         <Messages
           key={open.topic}

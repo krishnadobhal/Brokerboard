@@ -14,16 +14,16 @@ beforeEach(() => {
 
 it("produce and deleteGroup refuse without calling the backend while writes are off", async () => {
   await expect(produce("t", null, null, [], "x")).rejects.toThrow(/writes are disabled/i);
-  await expect(deleteGroup("g")).rejects.toThrow(/writes are disabled/i);
+  await expect(deleteGroup("c", "g")).rejects.toThrow(/writes are disabled/i);
   expect(mock).not.toHaveBeenCalled();
 });
 
 it("produce and deleteGroup call the backend once writes are allowed", async () => {
   setAllowWritesCache(true);
   await produce("t", 1, "k", [], "x");
-  await deleteGroup("g");
+  await deleteGroup("c", "g");
   expect(mock).toHaveBeenCalledWith("produce", { topic: "t", partition: 1, key: "k", headers: [], payload: "x" });
-  expect(mock).toHaveBeenCalledWith("delete_group", { group: "g" });
+  expect(mock).toHaveBeenCalledWith("delete_group", { cluster: "c", group: "g" });
 });
 
 it("loadAllowWrites reads the backend flag; a failed read means off", async () => {

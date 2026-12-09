@@ -173,7 +173,7 @@ function GroupPanel({ group: g, snap, hist, onOpen, onDeleted }: { group: Group;
           <h2 className="[font:var(--label-font)] text-bad">{t("groupDelete.title")}</h2>
           <p className="text-muted">{t("consumers.deleteBody")}</p>
           <Button variant="danger" onClick={() => setDeleting(true)}>{t("groupDelete.button")}</Button>
-          {deleting && <DeleteGroupDialog group={g.id} onClose={() => setDeleting(false)} onDeleted={() => (setDeleting(false), toast.success({ title: t("toast.groupDeleted", { group: g.id }) }), onDeleted())} />}
+          {deleting && <DeleteGroupDialog cluster={snap.cluster} group={g.id} onClose={() => setDeleting(false)} onDeleted={() => (setDeleting(false), toast.success({ title: t("toast.groupDeleted", { group: g.id }) }), onDeleted())} />}
         </section>
       )}
     </div>

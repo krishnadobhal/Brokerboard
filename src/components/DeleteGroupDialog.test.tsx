@@ -15,7 +15,7 @@ beforeEach(() => {
   mock.mockResolvedValue(undefined);
 });
 
-const open = (onDeleted = vi.fn(), onClose = vi.fn()) => render(<DeleteGroupDialog group="billing" onDeleted={onDeleted} onClose={onClose} />);
+const open = (onDeleted = vi.fn(), onClose = vi.fn()) => render(<DeleteGroupDialog cluster="prod" group="billing" onDeleted={onDeleted} onClose={onClose} />);
 const del = () => screen.getByRole("button", { name: "Delete group" }) as HTMLButtonElement;
 const type = (v: string) => fireEvent.change(screen.getByLabelText(/Type the group name/), { target: { value: v } });
 
@@ -36,7 +36,7 @@ it("sends the delete and reports success", async () => {
   type("billing");
   fireEvent.click(del());
   await waitFor(() => expect(onDeleted).toHaveBeenCalled());
-  expect(mock).toHaveBeenCalledWith("delete_group", { group: "billing" });
+  expect(mock).toHaveBeenCalledWith("delete_group", { cluster: "prod", group: "billing" });
 });
 
 it("maps a non-empty group refusal to a translated message", async () => {

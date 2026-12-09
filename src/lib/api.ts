@@ -127,5 +127,5 @@ const write = <T>(cmd: string, args: Record<string, unknown>) =>
 /** Write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
   write<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
-/** Write. Deletes a consumer group from the cluster; the broker refuses while it has members (NonEmptyGroup). */
-export const deleteGroup = (group: string) => write<void>("delete_group", { group });
+/** Write. Deletes a consumer group from `cluster` (the backend refuses if another is active); the broker refuses while it has members (NonEmptyGroup). */
+export const deleteGroup = (cluster: string, group: string) => write<void>("delete_group", { cluster, group });
