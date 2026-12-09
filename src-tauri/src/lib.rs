@@ -195,7 +195,16 @@ pub fn topic_configs(state: &Shared, topic: &str) -> Result<Vec<RawConfig>, Stri
     reader.topic_configs(topic).map_err(err)
 }
 
+/// Backend half of the Allow writes switch: refuses unless it is on, whatever the frontend does.
+fn require_writes(dir: &std::path::Path) -> Result<(), String> {
+    match store::allow_writes(dir) {
+        Ok(true) => Ok(()),
+        _ => Err("writes are disabled: turn on Allow writes in Settings".into()),
+    }
+}
+
 pub fn produce(
+    dir: &std::path::Path,
     state: &Shared,
     topic: &str,
     partition: Option<i32>,
@@ -203,7 +212,8 @@ pub fn produce(
     headers: &[(String, String)],
     payload: &str,
 ) -> Result<Produced, String> {
-    // Step 1: reject payloads over 1 MB
+    // Step 1: refuse unless Allow writes is on, reject payloads over 1 MB
+    require_writes(dir)?;
     if payload.len() > MAX_PAYLOAD {
         return Err(format!("payload too large (max {MAX_PAYLOAD} bytes)"));
     }
@@ -214,8 +224,9 @@ pub fn produce(
 }
 
 /// Blocking: delete one consumer group (the broker may refuse, e.g. a non-empty group). Opt-in in the UI.
-pub fn delete_group(state: &Shared, group: &str) -> Result<(), String> {
-    // Step 1: reject an empty name
+pub fn delete_group(dir: &std::path::Path, state: &Shared, group: &str) -> Result<(), String> {
+    // Step 1: refuse unless Allow writes is on, reject an empty name
+    require_writes(dir)?;
     if group.trim().is_empty() {
         return Err("group name is empty".into());
     }
@@ -246,6 +257,16 @@ mod commands {
         password: Option<String>,
     ) -> Result<SavedCluster, String> {
         store::save(&data_dir(&app)?, &Keychain, cluster, password.as_deref()).map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn get_allow_writes(app: tauri::AppHandle) -> Result<bool, String> {
+        store::allow_writes(&data_dir(&app)?).map_err(err)
+    }
+
+    #[tauri::command]
+    pub fn set_allow_writes(app: tauri::AppHandle, allow: bool) -> Result<(), String> {
+        store::set_allow_writes(&data_dir(&app)?, allow).map_err(err)
     }
 
     #[tauri::command]
@@ -353,15 +374,17 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn delete_group(state: tauri::State<'_, Shared>, group: String) -> Result<(), String> {
+    pub async fn delete_group(app: tauri::AppHandle, state: tauri::State<'_, Shared>, group: String) -> Result<(), String> {
+        let dir = data_dir(&app)?;
         let state = state.inner().clone();
-        spawn_blocking(move || super::delete_group(&state, &group))
+        spawn_blocking(move || super::delete_group(&dir, &state, &group))
             .await
             .map_err(err)?
     }
 
     #[tauri::command]
     pub async fn produce(
+        app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
         topic: String,
         partition: Option<i32>,
@@ -369,8 +392,9 @@ mod commands {
         headers: Vec<(String, String)>,
         payload: String,
     ) -> Result<Produced, String> {
+        let dir = data_dir(&app)?;
         let state = state.inner().clone();
-        spawn_blocking(move || super::produce(&state, &topic, partition, key.as_deref(), &headers, &payload))
+        spawn_blocking(move || super::produce(&dir, &state, &topic, partition, key.as_deref(), &headers, &payload))
             .await
             .map_err(err)?
     }
@@ -389,6 +413,8 @@ pub fn run() {
             commands::list_clusters,
             commands::save_cluster,
             commands::delete_cluster,
+            commands::get_allow_writes,
+            commands::set_allow_writes,
             commands::clear_passwords,
             commands::connect,
             commands::connect_demo,
