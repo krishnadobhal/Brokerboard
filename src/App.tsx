@@ -84,6 +84,7 @@ export default function App() {
           onOpenPartition={openPartition}
           onOpenTopic={openTopic}
           onOpenGroup={openGroup}
+          hist={hist.groups}
         />
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}

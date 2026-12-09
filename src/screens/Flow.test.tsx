@@ -29,7 +29,7 @@ const snap: Snapshot = {
 };
 
 const info = { cluster: "demo", brokers: 3 };
-const setup = (onOpen = vi.fn()) => render(<TopBar info={info}><Flow onDisconnect={() => {}} onOpenTopic={() => {}} onOpenGroup={() => {}} onOpenPartition={onOpen} /></TopBar>);
+const setup = (onOpen = vi.fn()) => render(<TopBar info={info}><Flow onDisconnect={() => {}} onOpenTopic={() => {}} onOpenGroup={() => {}} hist={{}} onOpenPartition={onOpen} /></TopBar>);
 const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 const paths = (c: HTMLElement) => Array.from(c.querySelectorAll("svg.edges path"));
 const snapshotCalls = () => mock.mock.calls.filter((c) => c[0] === "snapshot");

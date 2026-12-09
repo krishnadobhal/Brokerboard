@@ -1,20 +1,13 @@
-import { useState } from "react";
 import type { Snapshot } from"../lib/api";
-import { appendLag, lagRows } from "../utils/lag";
+import { lagRows, type LagHistory } from "../utils/lag";
 import { fmt } from"../utils/flow";
 import { t } from"../lib/i18n";
 import { Spark } from "./Spark";
 
 export { LAG_HISTORY_CAP, lagRows, appendLag, type LagHistory, type LagRow } from "../utils/lag";
 
-/** Updates on every snapshot it is given (Flow's existing poll); keeps its own sample history. */
-export default function LagPanel({ snap, onOpenGroup }: { snap: Snapshot; onOpenGroup: (id: string) => void }) {
-  const [prev, setPrev] = useState(snap);
-  const [hist, setHist] = useState(() => appendLag({}, snap.groups));
-  if (prev !== snap) {
-    setPrev(snap);
-    setHist((h) => appendLag(h, snap.groups));
-  }
+/** Updates on every snapshot it is given (Flow's existing poll); sparklines come from the shared history kept in App. */
+export default function LagPanel({ snap, hist, onOpenGroup }: { snap: Snapshot; hist: LagHistory; onOpenGroup: (id: string) => void }) {
   const rows = lagRows(snap.groups);
   return (
     <section className="lagpanel px-[28px] pb-[18px]" aria-label={t("lag.title")}>

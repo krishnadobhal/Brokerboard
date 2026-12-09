@@ -44,7 +44,7 @@ it("appendLag adds one sample per group and caps history", () => {
 });
 
 it("renders per-partition lag, totals, inactive flag and a sparkline", () => {
-  const { container } = render(<LagPanel snap={snap(groups)} onOpenGroup={noop} />);
+  const { container } = render(<LagPanel snap={snap(groups)} hist={{}} onOpenGroup={noop} />);
   const big = screen.getByRole("region", { name: "big" });
   expect(within(big).getByText("157")).toBeTruthy();
   expect(within(big).getByText("P1")).toBeTruthy();
@@ -56,22 +56,24 @@ it("renders per-partition lag, totals, inactive flag and a sparkline", () => {
   expect(container.querySelectorAll("svg.spark")).toHaveLength(4);
 });
 
-it("grows the sparkline on each new snapshot", () => {
-  const { rerender, container } = render(<LagPanel snap={snap([g("a", 1, [["t", 0, 1]])])} onOpenGroup={noop} />);
-  const pts = () => container.querySelector("svg.spark polyline")?.getAttribute("points")?.split(" ").length ?? 0;
-  const first = pts();
-  rerender(<LagPanel snap={snap([g("a", 1, [["t", 0, 9]])])} onOpenGroup={noop} />);
-  expect(pts()).toBe(first + 1);
+it("draws the sparkline from the history it is given", () => {
+  const pts = (hist: Record<string, number[]>) => {
+    const { container, unmount } = render(<LagPanel snap={snap([g("a", 1, [["t", 0, 9]])])} hist={hist} onOpenGroup={noop} />);
+    const n = container.querySelector("svg.spark polyline")?.getAttribute("points")?.split(" ").length ?? 0;
+    unmount();
+    return n;
+  };
+  expect(pts({ a: [1, 2, 3, 9] })).toBe(pts({ a: [1, 2, 3] }) + 1);
 });
 
 it("shows an empty state with zero groups", () => {
-  render(<LagPanel snap={snap([])} onOpenGroup={noop} />);
+  render(<LagPanel snap={snap([])} hist={{}} onOpenGroup={noop} />);
   expect(screen.getByText("No consumer groups")).toBeTruthy();
 });
 
 it("opens a group via the callback and shows no inline details", () => {
   const onOpenGroup = vi.fn();
-  render(<LagPanel snap={snap(groups)} onOpenGroup={onOpenGroup} />);
+  render(<LagPanel snap={snap(groups)} hist={{}} onOpenGroup={onOpenGroup} />);
   fireEvent.click(within(screen.getByRole("region", { name: "big" })).getByRole("button", { name: "big" }));
   expect(onOpenGroup).toHaveBeenCalledWith("big");
   expect(screen.queryByRole("button", { name: "Delete group" })).toBeNull();
