@@ -23,7 +23,7 @@ export const deleteErrorKey = (e: string): LocaleKey | null => {
 };
 
 /** Confirm deleting a consumer group: Delete stays disabled until the exact group name is typed. */
-export default function DeleteGroupDialog({ group, onDeleted, onClose }: { group: string; onDeleted: () => void; onClose: () => void }) {
+export default function DeleteGroupDialog({ cluster, group, onDeleted, onClose }: { cluster: string; group: string; onDeleted: () => void; onClose: () => void }) {
   useLocale();
   const [typed, setTyped] = useState("");
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export default function DeleteGroupDialog({ group, onDeleted, onClose }: { group
     setBusy(true);
     setErr("");
     try {
-      await api.deleteGroup(group);
+      await api.deleteGroup(cluster, group);
       onDeleted();
     } catch (e) {
       const raw = e instanceof Error ? e.message : String(e);

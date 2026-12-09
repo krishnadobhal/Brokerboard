@@ -1,10 +1,11 @@
 import { pick } from "./utils/test-utils";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import App from "./App";
 import { setSettings } from "./lib/settings";
+import { setAllowWritesCache } from "./lib/writes";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -165,4 +166,20 @@ describe("cluster switcher in the top bar", () => {
     expect(mock).toHaveBeenCalledWith("disconnect");
     expect(await screen.findByRole("heading", { name: "Add cluster" })).toBeInTheDocument();
   });
+});
+
+it("drops a reload that answers for another cluster than the one on screen", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await user.click(await screen.findByRole("button", { name: /Consumers/ }));
+  act(() => setAllowWritesCache(true));
+  const other = { ...snap, cluster: "other", groups: [{ ...snap.groups[0], id: "stranger" }] };
+  mock.mockImplementation(async (cmd: string) => (cmd === "snapshot" ? other : undefined));
+  await user.click(await screen.findByRole("button", { name: "Delete group" }));
+  await user.type(screen.getByLabelText(/Type the group name/), "billing");
+  await user.click(screen.getAllByRole("button", { name: "Delete group" }).at(-1)!);
+  await waitFor(() => expect(mock).toHaveBeenCalledWith("delete_group", { cluster: "demo", group: "billing" }));
+  await waitFor(() => expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: true }));
+  expect(screen.queryByText("stranger")).not.toBeInTheDocument();
 });

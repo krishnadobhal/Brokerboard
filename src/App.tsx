@@ -87,7 +87,7 @@ export default function App() {
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
       {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
-      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then(setSnap, () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
+      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then((s) => s.cluster === connected.cluster && setSnap(s), () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
       {open && (
         <Messages
           key={open.topic}

@@ -224,14 +224,21 @@ pub fn produce(
 }
 
 /// Blocking: delete one consumer group (the broker may refuse, e.g. a non-empty group). Opt-in in the UI.
-pub fn delete_group(dir: &std::path::Path, state: &Shared, group: &str) -> Result<(), String> {
+pub fn delete_group(dir: &std::path::Path, state: &Shared, cluster: &str, group: &str) -> Result<(), String> {
     // Step 1: refuse unless Allow writes is on, reject an empty name
     require_writes(dir)?;
     if group.trim().is_empty() {
         return Err("group name is empty".into());
     }
-    // Step 2: clone reader, release lock
-    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 2: clone reader, release lock; refuse if the active cluster is not the one the user confirmed
+    let reader = {
+        let guard = state.lock().unwrap();
+        let conn = guard.as_ref().ok_or(NOT_CONNECTED)?;
+        if conn.name != cluster {
+            return Err("the connected cluster changed, reopen the dialog".into());
+        }
+        conn.reader.clone()
+    };
     // Step 3: send the delete, pass the broker error on unchanged
     reader.delete_group(group).map_err(err)
 }
@@ -374,10 +381,10 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn delete_group(app: tauri::AppHandle, state: tauri::State<'_, Shared>, group: String) -> Result<(), String> {
+    pub async fn delete_group(app: tauri::AppHandle, state: tauri::State<'_, Shared>, cluster: String, group: String) -> Result<(), String> {
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
-        spawn_blocking(move || super::delete_group(&dir, &state, &group))
+        spawn_blocking(move || super::delete_group(&dir, &state, &cluster, &group))
             .await
             .map_err(err)?
     }

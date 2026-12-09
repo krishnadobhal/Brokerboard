@@ -360,12 +360,22 @@ fn delete_group_command_logic() {
     let s = Shared::default();
     let dir = tmp("delgroup");
     store::set_allow_writes(&dir, true).unwrap();
-    assert_eq!(delete_group(&dir, &s, "billing").unwrap_err(), "not connected");
+    assert_eq!(delete_group(&dir, &s, "demo", "billing").unwrap_err(), "not connected");
     connect_demo(&s).unwrap();
-    assert!(delete_group(&dir, &s, "  ").is_err());
-    delete_group(&dir, &s, "billing").unwrap();
+    assert!(delete_group(&dir, &s, "demo", "  ").is_err());
+    delete_group(&dir, &s, "demo", "billing").unwrap();
     assert!(snapshot(&s, false).unwrap().groups.iter().all(|g| g.id != "billing"));
-    assert!(delete_group(&dir, &s, "billing").is_err());
+    assert!(delete_group(&dir, &s, "demo", "billing").is_err());
+}
+
+#[test]
+fn delete_group_refuses_when_the_active_cluster_is_not_the_displayed_one() {
+    let s = Shared::default();
+    let dir = tmp("delother");
+    store::set_allow_writes(&dir, true).unwrap();
+    connect_demo(&s).unwrap();
+    assert!(delete_group(&dir, &s, "staging", "billing").is_err());
+    assert!(snapshot(&s, false).unwrap().groups.iter().any(|g| g.id == "billing"));
 }
 
 #[test]
@@ -388,9 +398,9 @@ fn produce_and_delete_group_refuse_when_writes_off() {
     let dir = tmp("refuse");
     let off = "writes are disabled: turn on Allow writes in Settings";
     assert_eq!(produce(&dir, &s, "orders", Some(0), None, &[], "x").unwrap_err(), off);
-    assert_eq!(delete_group(&dir, &s, "billing").unwrap_err(), off);
+    assert_eq!(delete_group(&dir, &s, "demo", "billing").unwrap_err(), off);
     assert!(snapshot(&s, false).unwrap().groups.iter().any(|g| g.id == "billing"));
     store::set_allow_writes(&dir, true).unwrap();
     produce(&dir, &s, "orders", Some(0), None, &[], "x").unwrap();
-    delete_group(&dir, &s, "billing").unwrap();
+    delete_group(&dir, &s, "demo", "billing").unwrap();
 }
