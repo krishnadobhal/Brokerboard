@@ -31,3 +31,13 @@ export const appendLag = (h: LagHistory, groups: Group[]): LagHistory =>
   Object.fromEntries(
     lagRows(groups).map((r) => [r.id, [...(h[r.id] ?? []), r.total].slice(-LAG_HISTORY_CAP)]),
   );
+
+/** Append one lag sample per `topic:partition` of every group, keyed `group/topic:partition`; vanished partitions are dropped. */
+export const appendPartLag = (h: LagHistory, groups: Group[]): LagHistory =>
+  Object.fromEntries(
+    groups.flatMap((g) => g.partitions.map((p) => {
+      const k = partKey(g.id, p.topic, p.partition);
+      return [k, [...(h[k] ?? []), p.lag].slice(-LAG_HISTORY_CAP)] as const;
+    })),
+  );
+export const partKey = (group: string, topic: string, partition: number) => `${group}/${topic}:${partition}`;

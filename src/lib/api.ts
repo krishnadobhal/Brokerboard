@@ -60,6 +60,7 @@ export interface Group {
   lag: Record<string, number>;
   partitions: GroupPartition[];
   memberList: GroupMember[];
+  assignor: string;
 }
 export interface Snapshot {
   cluster: string;

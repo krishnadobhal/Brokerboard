@@ -12,9 +12,10 @@ export const GroupRow = ({ cols, children }: { cols: number; children: ReactNode
 );
 
 /** Themed table with a sticky header. `head` holds the <Th> cells; rows go in children. */
-export function Table({ head, children }: { head: ReactNode; children: ReactNode }) {
+/** `flat` drops the sticky header, for tables inside a card that scrolls with the page. */
+export function Table({ head, children, flat }: { head: ReactNode; children: ReactNode; flat?: boolean }) {
   return (
-    <div className="rounded-card cursor-default">
+    <div className={`rounded-card cursor-default ${flat ? "[&_th]:!static" : ""}`}>
       <table className="w-full text-base border-separate border-spacing-0">
         <thead><tr>{head}</tr></thead>
         <tbody>{children}</tbody>
