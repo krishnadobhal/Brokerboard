@@ -1,5 +1,6 @@
 // Typed wrappers over the Tauri commands. Types mirror the Rust JSON (camelCase).
 import { invoke } from "@tauri-apps/api/core";
+import { getSettings } from "./settings";
 
 export type Security = "plaintext" | "ssl" | "saslPlaintext" | "saslSsl";
 export type Mechanism = "plain" | "scramSha256" | "scramSha512";
@@ -46,12 +47,19 @@ export interface GroupPartition {
   committed: number | null;
   lag: number;
 }
+export interface GroupMember {
+  id: string;
+  clientId: string;
+  host: string;
+  assignment: { topic: string; partition: number }[];
+}
 export interface Group {
   id: string;
   state: string;
   members: number;
   lag: Record<string, number>;
   partitions: GroupPartition[];
+  memberList: GroupMember[];
 }
 export interface Snapshot {
   cluster: string;
@@ -105,6 +113,11 @@ export type ConfigOrigin = "topic" | "broker" | "static" | "default" | "unknown"
 export interface TopicConfig { name: string; value: string | null; source: ConfigOrigin; sensitive: boolean }
 /** Read-only: one DescribeConfigs request. */
 export const topicConfigs = (topic: string) => invoke<TopicConfig[]>("topic_configs", { topic });
-/** The one write. `key` null = keyless. */
+/** Every write goes through here: refuses unless the allowWrites setting is on, whatever the UI shows. */
+const write = <T>(cmd: string, args: Record<string, unknown>) =>
+  getSettings().allowWrites ? invoke<T>(cmd, args) : Promise.reject(new Error("Writes are disabled. Turn on Allow writes in Settings."));
+/** Write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
-  invoke<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
+  write<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
+/** Write. Deletes a consumer group from the cluster; the broker refuses while it has members (NonEmptyGroup). */
+export const deleteGroup = (group: string) => write<void>("delete_group", { group });

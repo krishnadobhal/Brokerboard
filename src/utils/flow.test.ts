@@ -11,8 +11,8 @@ const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
     { name: "payments", internal: false, rate: 0, partitions: [] },
   ],
   groups: [
-    { id: "a", state: "Stable", members: 1, lag: { orders: 5, payments: 2500 }, partitions: [] },
-    { id: "b", state: "Empty", members: 0, lag: {}, partitions: [] },
+    { id: "a", state: "Stable", members: 1, memberList: [], lag: { orders: 5, payments: 2500 }, partitions: [] },
+    { id: "b", state: "Empty", members: 0, memberList: [], lag: {}, partitions: [] },
   ],
   ...over,
 });
@@ -72,9 +72,9 @@ describe("filterSnapshot", () => {
       { name: "audit", internal: false, rate: 1, partitions: [] },
     ],
     groups: [
-      { id: "billing", state: "Stable", members: 1, lag: { orders: 1, payments: 1 }, partitions: [] },
-      { id: "shipping", state: "Stable", members: 1, lag: { orders: 1 }, partitions: [] },
-      { id: "idle", state: "Empty", members: 0, lag: {}, partitions: [] },
+      { id: "billing", state: "Stable", members: 1, memberList: [], lag: { orders: 1, payments: 1 }, partitions: [] },
+      { id: "shipping", state: "Stable", members: 1, memberList: [], lag: { orders: 1 }, partitions: [] },
+      { id: "idle", state: "Empty", members: 0, memberList: [], lag: {}, partitions: [] },
     ],
   });
   const names = (x: Snapshot) => [x.topics.map((t) => t.name), x.groups.map((g) => g.id)];

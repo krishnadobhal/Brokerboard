@@ -1,5 +1,6 @@
-import { render, screen, within } from "@testing-library/react";
-import { expect, it } from "vitest";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, expect, it } from "vitest";
+import { resetSettings, setSettings } from "../lib/settings";
 import type { Group, Snapshot } from"../lib/api";
 import LagPanel, { appendLag, LAG_HISTORY_CAP, lagRows } from "./LagPanel";
 
@@ -7,6 +8,7 @@ const g = (id: string, members: number, parts: [string, number, number][], state
   id,
   state,
   members,
+  memberList: [],
   lag: parts.reduce<Record<string, number>>((m, [t, , l]) => ({ ...m, [t]: (m[t] ?? 0) + l }), {}),
   partitions: parts.map(([topic, partition, lag]) => ({ topic, partition, committed: 0, lag })),
 });
@@ -64,4 +66,31 @@ it("grows the sparkline on each new snapshot", () => {
 it("shows an empty state with zero groups", () => {
   render(<LagPanel snap={snap([])} />);
   expect(screen.getByText("No consumer groups")).toBeTruthy();
+});
+
+afterEach(() => resetSettings());
+
+const withMembers = (): Group => ({
+  ...g("big", 1, [["orders", 0, 100]]),
+  memberList: [{ id: "m1", clientId: "svc-a", host: "/10.0.0.5", assignment: [{ topic: "orders", partition: 0 }] }],
+});
+
+it("expands a group to show its members, assigned partitions and committed offsets", () => {
+  render(<LagPanel snap={snap([withMembers()])} />);
+  const card = screen.getByRole("region", { name: "big" });
+  expect(within(card).queryByText("svc-a")).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: "big" }));
+  expect(within(card).getByText("svc-a")).toBeTruthy();
+  expect(within(card).getByText("/10.0.0.5")).toBeTruthy();
+  expect(within(card).getAllByText("orders:0")).toHaveLength(2); // assignment and table row
+  expect(within(card).getByText("Committed")).toBeTruthy();
+});
+
+it("offers Delete group only when writes are allowed", () => {
+  render(<LagPanel snap={snap([withMembers()])} />);
+  fireEvent.click(screen.getByRole("button", { name: "big" }));
+  expect(screen.queryByRole("button", { name: "Delete group" })).toBeNull();
+  act(() => setSettings({ allowWrites: true }));
+  fireEvent.click(screen.getByRole("button", { name: "Delete group" }));
+  expect(screen.getByLabelText(/Type the group name/)).toBeTruthy();
 });

@@ -1,0 +1,33 @@
+import type { Group } from "../lib/api";
+
+// ponytail: in-memory only, ~60 samples per group (2 min at the default 2s poll); persist/downsample if longer history is needed
+export const LAG_HISTORY_CAP = 60;
+
+export type LagHistory = Record<string, number[]>;
+export interface LagRow {
+  id: string;
+  total: number;
+  inactive: boolean;
+  topics: { topic: string; total: number; partitions: { partition: number; lag: number }[] }[];
+}
+
+/** Per-group lag by topic and partition, sorted by total lag descending. Totals come from `lag`, the per-topic sums. */
+export const lagRows = (groups: Group[]): LagRow[] =>
+  groups
+    .map((g) => ({
+      id: g.id,
+      total: Object.values(g.lag).reduce((a, b) => a + b, 0),
+      inactive: g.state === "Empty" || g.members === 0,
+      topics: Object.entries(g.lag).map(([topic, total]) => ({
+        topic,
+        total,
+        partitions: g.partitions.filter((p) => p.topic === topic).map((p) => ({ partition: p.partition, lag: p.lag })),
+      })),
+    }))
+    .sort((a, b) => b.total - a.total);
+
+/** Append one total-lag sample per group; groups that vanished are dropped. */
+export const appendLag = (h: LagHistory, groups: Group[]): LagHistory =>
+  Object.fromEntries(
+    lagRows(groups).map((r) => [r.id, [...(h[r.id] ?? []), r.total].slice(-LAG_HISTORY_CAP)]),
+  );

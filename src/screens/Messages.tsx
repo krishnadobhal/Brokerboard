@@ -259,12 +259,16 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
                   {t("msg.export", { format: st.exportFormat.toUpperCase() })}
                 </Button>
-                <Button type="button" onClick={() => setProducing(true)}>
-                  {t("produce.button")}
-                </Button>
-                <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
-                  {t("replay.button")}
-                </Button>
+                {st.allowWrites && (
+                  <>
+                    <Button type="button" onClick={() => setProducing(true)}>
+                      {t("produce.button")}
+                    </Button>
+                    <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
+                      {t("replay.button")}
+                    </Button>
+                  </>
+                )}
                 <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
                   <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
                   <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
@@ -273,8 +277,8 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               </div>
             </div>
           </form>
-          {producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
-          {replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
+          {st.allowWrites && producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
+          {st.allowWrites && replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
           {error && (
             <p className="error pad px-[16px] py-[12px] text-bad text-base [overflow-wrap:anywhere]" role="alert">
               {error}

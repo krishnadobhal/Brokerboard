@@ -588,6 +588,9 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
       <Row label={t("settings.fpsOverlay")} hint={t("settings.fpsOverlayHint")}>
         <Switch label={t("settings.fpsOverlay")} on={d.fpsOverlay} onChange={(v) => set("fpsOverlay", v)} />
       </Row>
+      <Row label={t("settings.allowWrites")} hint={t("settings.allowWritesHint")}>
+        <Switch label={t("settings.allowWrites")} on={d.allowWrites} onChange={(v) => set("allowWrites", v)} />
+      </Row>
       <Row label={t("settings.resetAll")} hint={t("settings.resetAllHint")}>
         {ask ? (
           <span className="s-confirm inline-flex gap-[8px]">

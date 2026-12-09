@@ -22,9 +22,9 @@ const snap: Snapshot = {
     { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46, replicas: [1], isr: [1], underReplicated: false }] },
   ],
   groups: [
-    { id: "billing", state: "Stable", members: 2, lag: { orders: 600 }, partitions: [] },
-    { id: "analytics", state: "Stable", members: 1, lag: { orders: 18430, payments: 20 }, partitions: [] },
-    { id: "idle", state: "Empty", members: 0, lag: {}, partitions: [] },
+    { id: "billing", state: "Stable", members: 2, memberList: [], lag: { orders: 600 }, partitions: [] },
+    { id: "analytics", state: "Stable", members: 1, memberList: [], lag: { orders: 18430, payments: 20 }, partitions: [] },
+    { id: "idle", state: "Empty", members: 0, memberList: [], lag: {}, partitions: [] },
   ],
 };
 

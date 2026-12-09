@@ -1,39 +1,13 @@
 import { useState } from "react";
 import type { Group, Snapshot } from"../lib/api";
+import { appendLag, lagRows } from "../utils/lag";
 import { fmt } from"../utils/flow";
 import { t } from"../lib/i18n";
+import { useSettings } from "../lib/settings";
+import { Button } from "./Button";
+import DeleteGroupDialog from "./DeleteGroupDialog";
 
-// ponytail: in-memory only, ~60 samples per group (2 min at the default 2s poll); persist/downsample if longer history is needed
-export const LAG_HISTORY_CAP = 60;
-
-export type LagHistory = Record<string, number[]>;
-export interface LagRow {
-  id: string;
-  total: number;
-  inactive: boolean;
-  topics: { topic: string; total: number; partitions: { partition: number; lag: number }[] }[];
-}
-
-/** Per-group lag by topic and partition, sorted by total lag descending. Totals come from `lag`, the per-topic sums. */
-export const lagRows = (groups: Group[]): LagRow[] =>
-  groups
-    .map((g) => ({
-      id: g.id,
-      total: Object.values(g.lag).reduce((a, b) => a + b, 0),
-      inactive: g.state === "Empty" || g.members === 0,
-      topics: Object.entries(g.lag).map(([topic, total]) => ({
-        topic,
-        total,
-        partitions: g.partitions.filter((p) => p.topic === topic).map((p) => ({ partition: p.partition, lag: p.lag })),
-      })),
-    }))
-    .sort((a, b) => b.total - a.total);
-
-/** Append one total-lag sample per group; groups that vanished are dropped. */
-export const appendLag = (h: LagHistory, groups: Group[]): LagHistory =>
-  Object.fromEntries(
-    lagRows(groups).map((r) => [r.id, [...(h[r.id] ?? []), r.total].slice(-LAG_HISTORY_CAP)]),
-  );
+export { LAG_HISTORY_CAP, lagRows, appendLag, type LagHistory, type LagRow } from "../utils/lag";
 
 const W = 80, H = 18;
 function Spark({ samples }: { samples: number[] }) {
@@ -49,7 +23,10 @@ function Spark({ samples }: { samples: number[] }) {
 }
 
 /** Updates on every snapshot it is given (Flow's existing poll); keeps its own sample history. */
-export default function LagPanel({ snap }: { snap: Snapshot }) {
+export default function LagPanel({ snap, onChanged }: { snap: Snapshot; onChanged?: () => void }) {
+  const { allowWrites } = useSettings();
+  const [open, setOpen] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [prev, setPrev] = useState(snap);
   const [hist, setHist] = useState(() => appendLag({}, snap.groups));
   if (prev !== snap) {
@@ -67,7 +44,7 @@ export default function LagPanel({ snap }: { snap: Snapshot }) {
           {rows.map((r) => (
             <section key={r.id} role="region" aria-label={r.id} className="px-[16px] py-[12px] bg-panel [border:var(--card-border)] rounded-card text-sm">
               <header className="flex items-baseline justify-between gap-[10px]">
-                <h3>{r.id}</h3>
+                <h3><button type="button" className="border-0 bg-transparent p-0 text-text font-[inherit] cursor-pointer" aria-expanded={open === r.id} onClick={() => setOpen(open === r.id ? null : r.id)}>{r.id}</button></h3>
                 <b className="font-mono tabular-nums">{fmt(r.total)}</b>
               </header>
               <div className="flex items-center justify-between gap-[10px] text-muted text-xs !mt-[2px]">
@@ -87,10 +64,42 @@ export default function LagPanel({ snap }: { snap: Snapshot }) {
                   </ul>
                 </div>
               ))}
+              {open === r.id && <GroupDetail g={snap.groups.find((g) => g.id === r.id)!} canDelete={allowWrites} onDelete={() => setDeleting(r.id)} />}
             </section>
           ))}
         </div>
       )}
+      {deleting && <DeleteGroupDialog group={deleting} onClose={() => setDeleting(null)} onDeleted={() => (setDeleting(null), setOpen(null), onChanged?.())} />}
     </section>
+  );
+}
+
+/** Members with their assigned partitions, plus committed offset and lag per partition. */
+function GroupDetail({ g, canDelete, onDelete }: { g: Group; canDelete: boolean; onDelete: () => void }) {
+  return (
+    <div className="!mt-[10px] pt-[8px] [border-top:var(--bar-border)] text-xs grid gap-[8px]">
+      <h4 className="text-muted">{t("lag.members")}</h4>
+      {g.memberList.length ? (
+        <ul className="list-none p-0 grid gap-[4px]">
+          {g.memberList.map((m) => (
+            <li key={m.id}>
+              <span className="font-semibold">{m.clientId}</span> <span className="text-muted font-mono">{m.host}</span>
+              <div className="font-mono text-muted">{m.assignment.map((a) => `${a.topic}:${a.partition}`).join(", ")}</div>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-muted">{t("lag.noMembers")}</p>
+      )}
+      <table className="w-full text-left">
+        <thead className="text-muted"><tr><th>{t("lag.partition")}</th><th>{t("lag.committed")}</th><th>{t("lag.lag")}</th></tr></thead>
+        <tbody className="font-mono tabular-nums">
+          {g.partitions.map((p) => (
+            <tr key={`${p.topic}:${p.partition}`}><td>{p.topic}:{p.partition}</td><td>{p.committed === null ? "-" : fmt(p.committed)}</td><td>{fmt(p.lag)}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      {canDelete && <Button variant="danger" className="justify-self-start" onClick={onDelete}>{t("groupDelete.button")}</Button>}
+    </div>
   );
 }
