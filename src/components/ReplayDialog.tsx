@@ -6,6 +6,7 @@ import { Button } from "./Button";
 import { Dropdown } from "./Dropdown";
 import * as api from "../lib/api";
 import { t, useLocale } from "../lib/i18n";
+import { toast } from "../lib/toast";
 
 /** Re-send messages to another topic: choose target, key and header handling, confirm, then send one by one in offset order. */
 export default function ReplayDialog({ topics, partition, messages, onClose }: { topics: string[]; partition: number; messages: api.MessageRow[]; onClose: () => void }) {
@@ -26,6 +27,7 @@ export default function ReplayDialog({ topics, partition, messages, onClose }: {
 
   const run = async () => {
     setStage("run");
+    let sent = 0;
     for (const m of sorted) {
       if (!alive.current) return;
       try {
@@ -34,12 +36,16 @@ export default function ReplayDialog({ topics, partition, messages, onClose }: {
         const headers: [string, string][] = headerMode === "keep" ? m.headers.map((h) => [h.key, h.value]) : [];
         // ponytail: partition null = Kafka picks (by key); matching the source partition needs equal partition counts
         await api.produce(target, null, key === "" ? null : key, headers, m.value);
+        sent++;
         if (alive.current) setOk((x) => x + 1);
       } catch (e) {
         if (alive.current) setFails((f) => [...f, `P${partition}@${m.offset}: ${e}`]);
       }
       if (alive.current) setDone((x) => x + 1);
     }
+    const n = sorted.length;
+    if (sent === n) toast.success({ title: t("toast.replayDone", { ok: sent, n }) });
+    else toast.warning({ title: t("toast.replayFailed", { failed: n - sent, n }) });
   };
 
   return (

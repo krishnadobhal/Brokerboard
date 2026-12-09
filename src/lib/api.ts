@@ -1,5 +1,6 @@
 // Typed wrappers over the Tauri commands. Types mirror the Rust JSON (camelCase).
 import { invoke } from "@tauri-apps/api/core";
+import { getAllowWritesCache, setAllowWritesCache } from "./writes";
 
 export type Security = "plaintext" | "ssl" | "saslPlaintext" | "saslSsl";
 export type Mechanism = "plain" | "scramSha256" | "scramSha512";
@@ -46,12 +47,20 @@ export interface GroupPartition {
   committed: number | null;
   lag: number;
 }
+export interface GroupMember {
+  id: string;
+  clientId: string;
+  host: string;
+  assignment: { topic: string; partition: number }[];
+}
 export interface Group {
   id: string;
   state: string;
   members: number;
   lag: Record<string, number>;
   partitions: GroupPartition[];
+  memberList: GroupMember[];
+  assignor: string;
 }
 export interface Snapshot {
   cluster: string;
@@ -103,8 +112,20 @@ export const searchSnapshot = (query: string, hideInternal: boolean) => invoke<S
 export type ConfigOrigin = "topic" | "broker" | "static" | "default" | "unknown";
 /** `value` is null for sensitive entries: the backend never sends them. */
 export interface TopicConfig { name: string; value: string | null; source: ConfigOrigin; sensitive: boolean }
-/** Read-only: one DescribeConfigs request. */
+/** One DescribeConfigs request; changes nothing. */
 export const topicConfigs = (topic: string) => invoke<TopicConfig[]>("topic_configs", { topic });
-/** The one write. `key` null = keyless. */
+/** The app-wide Allow writes flag, stored in the backend (default OFF). */
+export const getAllowWrites = () => invoke<boolean>("get_allow_writes");
+export const setAllowWrites = (allow: boolean) => invoke<void>("set_allow_writes", { allow });
+/** Startup: copy the backend flag into the UI cache; a failed read means off. */
+export const loadAllowWrites = () => getAllowWrites().then(setAllowWritesCache, () => setAllowWritesCache(false));
+/** Settings toggle: store in the backend first, update the UI cache only if that worked. */
+export const changeAllowWrites = (allow: boolean) => setAllowWrites(allow).then(() => setAllowWritesCache(allow));
+/** Every write goes through here: refuses unless Allow writes is on, whatever the UI shows (the Rust commands check too). */
+const write = <T>(cmd: string, args: Record<string, unknown>) =>
+  getAllowWritesCache() ? invoke<T>(cmd, args) : Promise.reject(new Error("Writes are disabled. Turn on Allow writes in Settings."));
+/** Write. `key` null = keyless. */
 export const produce = (topic: string, partition: number | null, key: string | null, headers: [string, string][], payload: string) =>
-  invoke<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
+  write<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
+/** Write. Deletes a consumer group from the cluster; the broker refuses while it has members (NonEmptyGroup). */
+export const deleteGroup = (group: string) => write<void>("delete_group", { group });

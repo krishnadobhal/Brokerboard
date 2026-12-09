@@ -181,7 +181,7 @@ export default function Connect({ onConnected, startAdding = false }: { onConnec
           <h1>{t("connect.title")}</h1>
           <SettingsButton />
         </div>
-        <p className="text-muted !mt-[6px]">{t("connect.readOnlyNote")}</p>
+        <p className="text-muted !mt-[6px]">{t("connect.writesNote")}</p>
       </header>
 
       <section className="clusters grid gap-[10px]" aria-label={t("connect.savedClusters")}>

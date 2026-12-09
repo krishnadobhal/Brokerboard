@@ -5,7 +5,9 @@ import type { ClusterInfo, MessageRow, Row, Snapshot } from "../lib/api";
 import { fmt, fmtRate } from "../utils/flow";
 import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, layout, mergeTail, startFrom, toGo, valueText } from "../utils/messages";
 import { useSettings, type Settings as S } from "../lib/settings";
+import { useAllowWrites } from "../lib/writes";
 import { t, useLocale } from "../lib/i18n";
+import { toast, toastError } from "../lib/toast";
 import ReplayDialog from "../components/ReplayDialog";
 import ProduceDialog from "../components/ProduceDialog";
 import SavedBar, { BookmarkToggle } from "./SavedBar";
@@ -44,6 +46,7 @@ function download(rows: Row[], format: S["exportFormat"], name: string) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([exportRows(rows, format)], { type })), download: `${name}.${format}` });
   a.click();
   URL.revokeObjectURL(a.href);
+  toast.success({ title: t("toast.exportDone", { format }) });
 }
 
 const lastEnd = (rows: Row[]) => {
@@ -54,6 +57,7 @@ const lastEnd = (rows: Row[]) => {
 export default function Messages({ info, topic, partition, snap, onBack, onPartition, at, onOpen }: Props) {
   useLocale();
   const st = useSettings();
+  const allowWrites = useAllowWrites();
   const stRef = useRef(st);
   stRef.current = st;
   const [rows, setRows] = useState<Row[]>([]);
@@ -259,12 +263,16 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
                   {t("msg.export", { format: st.exportFormat.toUpperCase() })}
                 </Button>
-                <Button type="button" onClick={() => setProducing(true)}>
-                  {t("produce.button")}
-                </Button>
-                <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
-                  {t("replay.button")}
-                </Button>
+                {allowWrites && (
+                  <>
+                    <Button type="button" onClick={() => setProducing(true)}>
+                      {t("produce.button")}
+                    </Button>
+                    <Button type="button" disabled={!toReplay.length} onClick={() => setReplaying(true)}>
+                      {t("replay.button")}
+                    </Button>
+                  </>
+                )}
                 <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
                   <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
                   <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
@@ -273,8 +281,8 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               </div>
             </div>
           </form>
-          {producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
-          {replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
+          {allowWrites && producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
+          {allowWrites && replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
           {error && (
             <p className="error pad px-[16px] py-[12px] text-bad text-base [overflow-wrap:anywhere]" role="alert">
               {error}
@@ -438,7 +446,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
           </ul>
         </div>
       )}
-      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
+      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).then(() => toast.success({ title: t("toast.copied") }), (e) => toastError({ title: t("toast.copyFailed"), description: String(e) }))}>
         {t("msg.copyValue")}
       </button>
     </>

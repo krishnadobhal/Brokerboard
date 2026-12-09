@@ -4,6 +4,7 @@ import { Dropdown } from "./Dropdown";
 import type { ClusterInfo, SavedCluster } from"../lib/api";
 import { getSettings } from"../lib/settings";
 import { t, useLocale } from"../lib/i18n";
+import { toastError } from "../lib/toast";
 
 export interface SwitchProps {
   onSwitched?: (info: ClusterInfo) => void;
@@ -16,7 +17,7 @@ export default function ClusterSwitch({ info, onSwitched, onAddCluster }: Switch
   const [list, setList] = useState<SavedCluster[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => void api.listClusters().then((l) => setList(Array.isArray(l) ? l : []), () => {}), []);
+  useEffect(() => void api.listClusters().then((l) => setList(Array.isArray(l) ? l : []), (e) => toastError({ title: t("toast.listClustersFailed"), description: String(e) })), []);
 
   // ponytail: ClusterInfo carries the saved name, not the id; duplicate names pick the first match
   const current = info.cluster === "demo" ? "demo" : (list.find((c) => c.name === info.cluster)?.id ?? "");
@@ -32,6 +33,7 @@ export default function ClusterSwitch({ info, onSwitched, onAddCluster }: Switch
       onSwitched?.(next);
     } catch (e) {
       setError(String(e));
+      toastError({ title: t("toast.switchFailed"), description: String(e) });
     } finally {
       setBusy(false);
     }

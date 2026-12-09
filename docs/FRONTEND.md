@@ -4,14 +4,15 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 
 ## Reuse first
 - Search before writing: `grep` for the component, hook, helper or CSS token. Reuse or extend it, never duplicate.
-- Shared components: `Dropdown` (never a native `<select>`), `Seg`, `Switch`, `Row`, `Pick`, `Num` in `src/screens/Settings.tsx`, `SettingsButton`, `ClusterSwitch`, `Mark`. If a pattern appears twice, extract a component and use it in both places.
+- Shared components: `Dropdown` (never a native `<select>`), `Seg`, `Switch`, `Row`, `Pick`, `Num` in `src/screens/Settings.tsx`, `SettingsButton`, `ClusterSwitch`, `Mark`, `ExpandableCard` (animated collapsible card). If a pattern appears twice, extract a component and use it in both places.
 - Logic lives outside components: formatting, parsing and thresholds in `src/utils/messages.ts`, `src/utils/flow.ts`, `src/lib/settings.ts`, `src/utils/themes.ts`.
 - Settings are read with `useSettings()` and written with `setSettings()`. Never touch `localStorage` for them directly.
+- Allow writes is not a setting: it lives in the backend store. Read it with `useAllowWrites()` (`src/lib/writes.ts`), load it at startup with `api.loadAllowWrites()`, change it with `api.changeAllowWrites(v)`. `write()` in `api.ts` refuses when off, and so do the Rust commands.
 - Tauri calls only through `src/lib/api.ts`: add a typed wrapper, don't call `invoke` in screens.
 - No new dependency if the platform or an installed package does it.
 
 ## Structure
-- `App.tsx`: Connect, then Flow (kept mounted, hidden) and Messages. Screens in `src/screens/`.
+- `App.tsx`: Connect, then Flow (kept mounted, hidden) and Messages. Screens in `src/screens/`. Consumers is the single home for group details and delete;
 - New file only when no existing module fits. Match the neighbouring naming and structure.
 
 ## Styling

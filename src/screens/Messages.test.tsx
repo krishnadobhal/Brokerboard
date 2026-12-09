@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { setAllowWritesCache } from "../lib/writes";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
@@ -25,9 +26,9 @@ const snap: Snapshot = {
     ] },
   ],
   groups: [
-    { id: "billing", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "orders", partition: 0, committed: 998, lag: 2 }] },
-    { id: "shipping", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "orders", partition: 0, committed: null, lag: 1000 }] },
-    { id: "other", state: "Stable", members: 1, lag: {}, partitions: [{ topic: "payments", partition: 0, committed: 1, lag: 1 }] },
+    { id: "billing", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "orders", partition: 0, committed: 998, lag: 2 }] },
+    { id: "shipping", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "orders", partition: 0, committed: null, lag: 1000 }] },
+    { id: "other", state: "Stable", members: 1, memberList: [], assignor: "", lag: {}, partitions: [{ topic: "payments", partition: 0, committed: 1, lag: 1 }] },
   ],
 };
 
@@ -56,6 +57,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   mock.mockReset();
   mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
+  setAllowWritesCache(true); // Produce and Replay write, so they only show with writes allowed
 });
 afterEach(() => {
   resetSettings();
@@ -269,6 +271,13 @@ it("Produce opens the produce dialog for the current partition", async () => {
   await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={2} snap={snap} onBack={() => {}} onPartition={() => {}} />);
   fireEvent.click(screen.getByRole("button", { name: "Produce" }));
   expect(screen.getByRole("button", { name: "Send to partition 2" })).toBeInTheDocument();
+});
+
+it("hides Produce and Replay while writes are off", async () => {
+  setAllowWritesCache(false);
+  await setup();
+  expect(screen.queryByRole("button", { name: "Produce" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Replay" })).toBeNull();
 });
 
 // ---- bookmarks and saved queries ----

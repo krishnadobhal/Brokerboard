@@ -176,3 +176,28 @@ pub fn clear_passwords(dir: &Path, keys: &dyn Secrets) -> Result<usize> {
     }
     Ok(n)
 }
+
+/// App-wide flags in `<dir>/app.json`. Not secret; missing file or field means defaults (writes off).
+#[derive(Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+struct AppFlags {
+    allow_writes: bool,
+}
+
+pub fn allow_writes(dir: &Path) -> Result<bool> {
+    // Step 1: read app.json, missing file means writes off
+    match std::fs::read_to_string(dir.join("app.json")) {
+        Ok(t) => Ok(serde_json::from_str::<AppFlags>(&t)?.allow_writes),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+pub fn set_allow_writes(dir: &Path, allow: bool) -> Result<()> {
+    // Step 1: create folder if missing
+    std::fs::create_dir_all(dir)?;
+    // Step 2: write the flag as pretty JSON to a temp file, then rename, so a crash never leaves a truncated app.json
+    let tmp = dir.join(format!("app.json.{}.tmp", std::process::id()));
+    std::fs::write(&tmp, serde_json::to_string_pretty(&AppFlags { allow_writes: allow })?)?;
+    Ok(std::fs::rename(tmp, dir.join("app.json"))?)
+}

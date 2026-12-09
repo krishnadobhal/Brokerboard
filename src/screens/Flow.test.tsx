@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { sileo } from "sileo";
 import type { Snapshot } from "../lib/api";
 import Flow from "./Flow";
 import { loadLocale, setLocale } from "../lib/i18n";
@@ -8,6 +9,8 @@ import { locales } from "../locales";
 import { TopBar } from "../components/TopBar";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("sileo", () => ({ sileo: { error: vi.fn(), warning: vi.fn(), success: vi.fn(), info: vi.fn() }, Toaster: () => null }));
+const toastError = vi.mocked(sileo.error);
 const mock = vi.mocked(invoke);
 
 const snap: Snapshot = {
@@ -22,9 +25,9 @@ const snap: Snapshot = {
     { name: "payments", internal: false, rate: 46, partitions: [{ id: 0, low: 0, high: 200, leader: 1, rate: 46, replicas: [1], isr: [1], underReplicated: false }] },
   ],
   groups: [
-    { id: "billing", state: "Stable", members: 2, lag: { orders: 600 }, partitions: [] },
-    { id: "analytics", state: "Stable", members: 1, lag: { orders: 18430, payments: 20 }, partitions: [] },
-    { id: "idle", state: "Empty", members: 0, lag: {}, partitions: [] },
+    { id: "billing", state: "Stable", members: 2, memberList: [], assignor: "", lag: { orders: 600 }, partitions: [] },
+    { id: "analytics", state: "Stable", members: 1, memberList: [], assignor: "", lag: { orders: 18430, payments: 20 }, partitions: [] },
+    { id: "idle", state: "Empty", members: 0, memberList: [], assignor: "", lag: {}, partitions: [] },
   ],
 };
 
@@ -92,6 +95,21 @@ it("polls every 2000 ms and stops after unmount", async () => {
   unmount();
   await tick(10000);
   expect(snapshotCalls()).toHaveLength(3);
+});
+
+it("toasts a failed poll once per failure streak", async () => {
+  setup();
+  await tick(0);
+  toastError.mockClear();
+  mock.mockRejectedValue("broker unreachable");
+  await tick(2000);
+  await tick(2000);
+  expect(toastError).toHaveBeenCalledTimes(1);
+  mock.mockResolvedValue(snap);
+  await tick(2000);
+  mock.mockRejectedValue("broker unreachable");
+  await tick(2000);
+  expect(toastError).toHaveBeenCalledTimes(2);
 });
 
 it("keeps the cards and shows the error when a poll fails", async () => {

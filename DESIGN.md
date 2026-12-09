@@ -18,8 +18,9 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 ## 1. Principles
 
-1. **Read-only and calm.** Brokerboard watches Kafka; it never writes except an
-   explicit, user-started produce. The resting screen is quiet: nothing blinks
+1. **Calm and safe.** Brokerboard watches Kafka; writes are off by default
+   and only writes after the user turns on Allow writes and starts the action
+   (produce or delete a consumer group). The resting screen is quiet: nothing blinks
    or competes for attention unless something is actually wrong.
 2. **One product.** A new screen looks like it was always there. Use the
    tokens, components and words that already exist. A one-off style is a bug.
@@ -36,9 +37,9 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 ## 2. Where things go
 
-The app has a title bar, a 48px icon sidebar (Flow, Cluster, Topics), the
-screens (Connect, Flow, Cluster, Topics, Messages) and one Settings
-dialog. Put new things
+The app has a title bar, a 48px icon sidebar (Flow, Cluster, Topics, Consumers), the
+screens (Connect, Flow, Cluster, Topics, Consumers, Messages) and one Settings
+dialog. Consumers is the single home for group details and delete. Put new things
 where they belong instead of adding new places.
 
 - **A new top-level view is a sidebar icon.** Add it to `View` and `ICONS` in
@@ -49,9 +50,10 @@ where they belong instead of adding new places.
   Don't add a second home for the same setting.
 - **No new settings without a reason.** Prefer a good default. A setting is for
   a choice people really differ on (theme, time format), not for every number.
-- **Writes are explicit.** Producing is the only write and goes through
-  `ProduceDialog`. Never add a hidden or automatic write. The "Read-only"
-  badge stays truthful.
+- **Writes are explicit.** Producing (`ProduceDialog`) and deleting a consumer
+  group are the only writes, both behind the Allow writes setting (default OFF)
+  and the `write()` helper in `src/lib/api.ts`. Never add a hidden or automatic
+  write. Any badge about writes stays truthful.
 - **Don't hide everyday actions.** What most people do (open a topic, filter,
   switch cluster) is one or two clicks from the screen they are on.
 - **Flow stays mounted** behind Messages so its poll and hover state survive
@@ -202,6 +204,14 @@ the element's job; don't invent a value.
 - **Banners are inline.** An error banner is a `bad` tint
   (`color-mix(in srgb, var(--bad) 10%, var(--bg))`) with a `bad` text line
   and a matching border, directly above what failed.
+- **Toasts report what happened off-screen.** Use `toast.error / warning /
+  success / info` from `src/lib/toast.tsx` (sileo, top-centre, tinted dark fill)
+  when an action finishes or fails somewhere the user is not looking: a
+  background call that fails, a copy, export, save, delete or replay result.
+  Title says what happened (a `toast.*` key), description carries the error.
+  Errors that belong to a form or panel stay inline; a toast adds to them, never
+  replaces them. A repeating failure (a poll) toasts once per streak. No toast
+  for something the screen already shows changing.
 
 ## 9. Components
 
@@ -223,6 +233,7 @@ Reuse what exists. If something is missing, add it once to
 | A hover hint | `Tooltip`, `TooltipTrigger`, `TooltipContent` |
 | An empty message | `EmptyState` |
 | An inline error | `ErrorText` |
+| A toast | `toast.*` in `src/lib/toast.tsx` |
 | Loading placeholder | `Skeleton` |
 | Settings rows | `Row`, `Pick`, `Num`, `Seg` in `src/screens/Settings.tsx` |
 | Cluster picker | `ClusterSwitch` |
@@ -288,7 +299,8 @@ Before a UI change is done, it handles each of these:
 - **Empty.** One line from `EmptyState`.
 - **Error.** Inline, next to what failed, with `role="alert"`, and a way to
   retry or disconnect. A lost connection keeps the last data on screen and
-  says it is retrying.
+  says it is retrying. Failures the user cannot see (background calls) also
+  get a toast.
 - **Long and odd content.** A 60-character topic name, 2,000 partitions, a
   binary or empty payload, a null key, a very large message. Virtualize or
   truncate; never freeze the UI.

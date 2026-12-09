@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { Snapshot } from "../lib/api";
 import { t } from "../lib/i18n";
-import { lagRows } from "../components/LagPanel";
+import { lagRows } from "./lag";
 
 type Base = { id: string; enabled: boolean; name: string; cooldownMin: number };
 export type Rule = Base & ({ kind: "lag"; group: string; over: number } | { kind: "idle"; topic: string; minutes: number });

@@ -31,6 +31,9 @@ impl ScaleReader {
 }
 
 impl ClusterReader for ScaleReader {
+    fn delete_group(&self, _: &str) -> Result<()> {
+        Err(anyhow::anyhow!("not supported"))
+    }
     fn produce(&self, _: &str, _: Option<i32>, _: Option<&str>, _: &[(String, String)], _: &str) -> Result<Produced> {
         Err(anyhow::anyhow!("not supported"))
     }
@@ -53,7 +56,8 @@ impl ClusterReader for ScaleReader {
             .map(|g| RawGroup {
                 id: format!("group-{g:02}"),
                 state: "Stable".into(),
-                members: 4,
+                assignor: "range".into(),
+                members: vec![],
                 committed: (0..GROUP_SPAN)
                     .map(|i| {
                         let flat = (g * GROUP_SPAN / 2 + i) % PARTITIONS;

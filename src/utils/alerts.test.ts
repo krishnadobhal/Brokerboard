@@ -15,7 +15,7 @@ const snap = (lag: number, high = 10, group = "g", topic = "t"): Snapshot => ({
   cluster: "c",
   brokers: 1,
   topics: [{ name: topic, internal: false, rate: 0, partitions: [{ id: 0, low: 0, high, leader: 1, rate: 0, replicas: [1], isr: [1], underReplicated: false }, { id: 1, low: 0, high: 5, leader: 1, rate: 0, replicas: [1], isr: [1], underReplicated: false }] }],
-  groups: [{ id: group, state: "Stable", members: 1, lag: { [topic]: lag }, partitions: [] }],
+  groups: [{ id: group, state: "Stable", members: 1, memberList: [], assignor: "", lag: { [topic]: lag }, partitions: [] }],
 });
 const lagRule = (o: Record<string, unknown> = {}) => ({ id: "r", enabled: true, name: "", cooldownMin: 5, kind: "lag", group: "g", over: 100, ...o }) as Rule;
 const idleRule = (o: Record<string, unknown> = {}) => ({ id: "i", enabled: true, name: "", cooldownMin: 5, kind: "idle", topic: "t", minutes: 10, ...o }) as Rule;

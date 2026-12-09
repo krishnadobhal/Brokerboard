@@ -9,7 +9,7 @@ import { TopBarSlot } from "../components/TopBar";
 import { barPct, curvePath, edges as buildEdges, fmt, fmtRate, isConnectionLost, level } from "../utils/flow";
 import { t, useLocale } from "../lib/i18n";
 import { runAlerts, type AlertState } from "../utils/alerts";
-import LagPanel from "../components/LagPanel";
+import { toastError } from "../lib/toast";
 
 interface Props {
   onDisconnect: () => void;
@@ -46,10 +46,16 @@ export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onSna
 
   useEffect(() => {
     let alive = true;
+    let failing = false; // toast once per failure streak, reset by a successful poll
     const poll = () =>
       api.snapshot(hideInternal).then(
-        (s) => alive && (setSnap(s), onSnapshot?.(s), setError(""), (alertState.current = runAlerts(s, alertState.current))),
-        (e) => alive && setError(String(e)),
+        (s) => alive && (setSnap(s), onSnapshot?.(s), setError(""), (failing = false), (alertState.current = runAlerts(s, alertState.current))),
+        (e) => {
+          if (!alive) return;
+          setError(String(e));
+          if (!failing) toastError({ title: t("toast.pollFailed"), description: String(e) });
+          failing = true;
+        },
       );
     poll();
     const timer = pollSec ? setInterval(poll, pollSec * 1000) : undefined;
@@ -254,7 +260,6 @@ export default function Flow({ onDisconnect, onOpenPartition, onOpenTopic, onSna
       {snap && snap.topics.length > 0 && !view!.topics.length && !view!.groups.length && (
         <p className="empty loading px-[28px] text-muted">{t("flow.noMatch")}</p>
       )}
-      {snap && <LagPanel snap={snap} />}
       <footer className="legend flex gap-[22px] px-[28px] pb-[18px] text-muted text-sm">
         <span className="ok inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.caughtUp")}</span>
         <span className="warn inline-flex items-center gap-[8px]"><i className="inline-block w-[9px] h-[9px] rounded-[50%] [background:var(--c)]" />{t("flow.behind")}</span>

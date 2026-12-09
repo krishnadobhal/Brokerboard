@@ -54,8 +54,72 @@ pub struct RawPartition {
 pub struct RawGroup {
     pub id: String,
     pub state: String,
-    pub members: usize,
+    /// chosen partition assignor (e.g. "range"); empty when the group has none
+    pub assignor: String,
+    pub members: Vec<Member>,
     pub committed: Vec<RawCommitted>,
+}
+
+/// A live group member and the partitions the coordinator assigned to it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Member {
+    pub id: String,
+    pub client_id: String,
+    pub host: String,
+    pub assignment: Vec<MemberPartition>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MemberPartition {
+    pub topic: String,
+    pub partition: i32,
+}
+
+/// Decodes a Kafka ConsumerProtocolAssignment: Int16 version, [topic (Int16 len + utf8), [Int32 partition]],
+/// then user data (ignored). All-or-nothing: empty, truncated or malformed bytes give no assignments.
+// Broker-supplied sizes: Kafka topic names top out at 249 bytes; no member holds anywhere near 100k partitions.
+const MAX_TOPIC_LEN: usize = 249;
+const MAX_ASSIGNED: usize = 100_000;
+
+pub fn parse_assignment(b: &[u8]) -> Vec<MemberPartition> {
+    fn go(b: &[u8]) -> Option<Vec<MemberPartition>> {
+        if b.len() < 2 {
+            return None;
+        }
+        let mut at: usize = 2; // skip version
+        let mut take = |n: usize| -> Option<&[u8]> {
+            let s = b.get(at..at.checked_add(n)?)?;
+            at += n;
+            Some(s)
+        };
+        let int = |s: &[u8]| s.iter().fold(0i64, |a, &x| (a << 8) | x as i64);
+        let mut out = Vec::new();
+        let topics = int(take(4)?) as i32;
+        if topics < 0 {
+            return None;
+        }
+        for _ in 0..topics {
+            let n = int(take(2)?) as usize;
+            if n > MAX_TOPIC_LEN {
+                return None;
+            }
+            let topic = String::from_utf8(take(n)?.to_vec()).ok()?;
+            let parts = int(take(4)?) as i32;
+            if parts < 0 {
+                return None;
+            }
+            for _ in 0..parts {
+                if out.len() >= MAX_ASSIGNED {
+                    return None;
+                }
+                out.push(MemberPartition { topic: topic.clone(), partition: int(take(4)?) as i32 });
+            }
+        }
+        Some(out)
+    }
+    go(b).unwrap_or_default()
 }
 
 /// One (topic, partition) the group has an entry for; `offset` None = nothing committed yet.
@@ -139,7 +203,10 @@ pub struct Partition {
 pub struct Group {
     pub id: String,
     pub state: String,
+    pub assignor: String,
+    /// member count (same as `member_list.len()`)
     pub members: usize,
+    pub member_list: Vec<Member>,
     pub lag: BTreeMap<String, i64>,
     pub partitions: Vec<GroupPartition>,
 }
@@ -260,7 +327,7 @@ pub fn build_snapshot(prev: Option<&RawSnapshot>, cur: &RawSnapshot) -> Snapshot
                 *lag.entry(c.topic.clone()).or_insert(0) += l;
                 partitions.push(GroupPartition { topic: c.topic.clone(), partition: c.partition, committed: c.offset, lag: l });
             }
-            Group { id: g.id.clone(), state: g.state.clone(), members: g.members, lag, partitions }
+            Group { id: g.id.clone(), state: g.state.clone(), assignor: g.assignor.clone(), members: g.members.len(), member_list: g.members.clone(), lag, partitions }
         })
         .collect();
 

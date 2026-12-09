@@ -28,12 +28,20 @@ fn group(id: &str, committed: &[(&str, i32, Option<i64>)]) -> RawGroup {
     RawGroup {
         id: id.into(),
         state: "Stable".into(),
-        members: 1,
+        assignor: "range".into(),
+        members: vec![],
         committed: committed
             .iter()
             .map(|(t, p, o)| RawCommitted { topic: t.to_string(), partition: *p, offset: *o })
             .collect(),
     }
+}
+
+#[test]
+fn demo_stable_group_has_assignor() {
+    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
+    let g = s.groups.iter().find(|g| g.state == "Stable").unwrap();
+    assert!(!g.assignor.is_empty());
 }
 
 fn msg(offset: i64, key: Option<&str>, value: Option<&[u8]>) -> RawMessage {
@@ -74,10 +82,10 @@ fn fake_snapshot_shape() {
 
     let g = |n: &str| s.groups.iter().find(|g| g.id == n).unwrap_or_else(|| panic!("no group {n}"));
     assert_eq!(s.groups.len(), 4);
-    assert_eq!((g("billing").state.as_str(), g("billing").members), ("Stable", 2));
-    assert_eq!((g("shipping").state.as_str(), g("shipping").members), ("Stable", 3));
-    assert_eq!((g("analytics").state.as_str(), g("analytics").members), ("Stable", 1));
-    assert_eq!((g("fraud-replay").state.as_str(), g("fraud-replay").members), ("Empty", 0));
+    assert_eq!((g("billing").state.as_str(), g("billing").members.len()), ("Stable", 2));
+    assert_eq!((g("shipping").state.as_str(), g("shipping").members.len()), ("Stable", 3));
+    assert_eq!((g("analytics").state.as_str(), g("analytics").members.len()), ("Stable", 1));
+    assert_eq!((g("fraud-replay").state.as_str(), g("fraud-replay").members.len()), ("Empty", 0));
     // fraud-replay has a partition without a committed offset
     assert!(g("fraud-replay").committed.iter().any(|c| c.offset.is_none()));
 }
@@ -322,7 +330,7 @@ fn fake_read_clamps_and_bounds() {
     assert!(r.read_messages("orders", 9, 0, 5).is_err());
 }
 
-// ---- produce (the one user-initiated write) ----
+// ---- produce (a user-initiated write, gated by Allow writes) ----
 
 #[test]
 fn fake_produce_routes_and_validates() {
@@ -339,29 +347,130 @@ fn fake_produce_routes_and_validates() {
     assert!(r.produce("orders", Some(9), None, &[], "x").is_err());
 }
 
-// ---- 8. read-only guard (only the producer is allowed) ----
-// `AdminClient` is allowed in kafka.rs alone, for `describe_configs`; every mutating admin call and its argument types stay banned below.
+// ---- 8. write guard (only the producer and the delete-group admin call are allowed) ----
+// `AdminClient` is allowed in kafka.rs alone, for `describe_configs` and the delete-group action; every other mutating admin call and its argument types stay banned below.
+
+const FORBIDDEN: &[&str] = &[
+    "FutureProducer", "ThreadedProducer", ".commit(", "commit_message",
+    "commit_consumer_state", "store_offset", "create_topics", "delete_topics",
+    "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
+    "NewTopic", "NewPartitions", "AlterConfig",
+];
+/// The explicit, opt-in delete-group action: the only exemption, and only in kafka.rs.
+const DELETE_GROUP_ONLY_IN_KAFKA: &str = "delete_groups";
+
+/// Returns the first violation in `files` (file name, text), if any.
+fn write_api_violation(files: &[(String, String)]) -> Option<String> {
+    for (name, text) in files {
+        for bad in FORBIDDEN {
+            if *bad == DELETE_GROUP_ONLY_IN_KAFKA && name == "kafka.rs" {
+                continue;
+            }
+            if text.contains(bad) {
+                return Some(format!("{name} contains forbidden `{bad}`"));
+            }
+        }
+        if name != "kafka.rs" && text.contains("AdminClient") {
+            return Some(format!("{name} uses AdminClient outside kafka.rs"));
+        }
+    }
+    None
+}
 
 #[test]
 fn source_has_no_write_apis() {
-    const FORBIDDEN: &[&str] = &[
-        "FutureProducer", "ThreadedProducer", ".commit(", "commit_message",
-        "commit_consumer_state", "store_offset", "create_topics", "delete_topics",
-        "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
-        "NewTopic", "NewPartitions", "AlterConfig",
-    ];
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut checked = 0;
-    for entry in std::fs::read_dir(&src).unwrap() {
-        let path = entry.unwrap().path();
-        let text = std::fs::read_to_string(&path).unwrap();
-        for bad in FORBIDDEN {
-            assert!(!text.contains(bad), "{} contains forbidden `{bad}`", path.display());
-        }
-        assert!(path.ends_with("kafka.rs") || !text.contains("AdminClient"), "{} uses AdminClient outside kafka.rs", path.display());
-        checked += 1;
+    let files: Vec<(String, String)> = std::fs::read_dir(&src)
+        .unwrap()
+        .map(|e| {
+            let path = e.unwrap().path();
+            (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap())
+        })
+        .collect();
+    assert_eq!(write_api_violation(&files), None);
+    assert!(files.len() >= 3);
+}
+
+#[test]
+fn write_guard_allows_only_delete_groups_in_kafka_rs() {
+    let k = |t: &str| vec![("kafka.rs".to_string(), t.to_string())];
+    assert_eq!(write_api_violation(&k("admin.delete_groups(&[g], &o)")), None);
+    assert!(write_api_violation(&[("lib.rs".into(), "admin.delete_groups(&[g], &o)".into())]).is_some());
+    // every other write API is still caught, even inside kafka.rs
+    for bad in FORBIDDEN.iter().filter(|b| **b != "delete_groups") {
+        assert!(write_api_violation(&k(bad)).is_some(), "`{bad}` slipped through");
     }
-    assert!(checked >= 3);
+}
+
+// ---- 10. group members and delete ----
+
+#[test]
+fn assignment_parser_decodes_and_never_panics() {
+    let tp = |t: &str, p: i32| MemberPartition { topic: t.into(), partition: p };
+    // version 0, one topic "orders" with partitions 0 and 2, then user data (ignored)
+    let one = [0, 0, 0, 0, 0, 1, 0, 6, b'o', b'r', b'd', b'e', b'r', b's', 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 3, 9, 9, 9];
+    assert_eq!(parse_assignment(&one), vec![tp("orders", 0), tp("orders", 2)]);
+    // two topics
+    let two = [0, 1, 0, 0, 0, 2, 0, 1, b'a', 0, 0, 0, 1, 0, 0, 0, 7, 0, 1, b'b', 0, 0, 0, 1, 0, 0, 0, 1];
+    assert_eq!(parse_assignment(&two), vec![tp("a", 7), tp("b", 1)]);
+    // empty, version only, truncated at every byte, absurd lengths
+    assert!(parse_assignment(&[]).is_empty());
+    assert!(parse_assignment(&[0, 0]).is_empty());
+    for n in 0..one.len() - 3 {
+        let _ = parse_assignment(&one[..n]);
+    }
+    assert!(parse_assignment(&one[..14]).is_empty(), "cut inside the topic name: no partial result");
+    assert!(parse_assignment(&[0, 0, 0x7f, 0xff, 0xff, 0xff]).is_empty());
+    assert!(parse_assignment(&[0, 0, 0, 0, 0, 1, 0x7f, 0xff, b'x']).is_empty());
+    assert!(parse_assignment(&[0, 0, 0, 0, 0, 1, 0, 1, b'x', 0xff, 0xff, 0xff, 0xff]).is_empty());
+}
+
+#[test]
+fn assignment_parser_bounds_broker_supplied_sizes() {
+    // topic name longer than Kafka allows (249): refuse rather than clone it per partition
+    let mut long = vec![0, 0, 0, 0, 0, 1, 0x03, 0xe8];
+    long.extend(std::iter::repeat(b'x').take(1000));
+    long.extend([0, 0, 0, 1, 0, 0, 0, 0]);
+    assert!(parse_assignment(&long).is_empty());
+    // far more partitions than any member holds
+    let mut many = vec![0, 0, 0, 0, 0, 1, 0, 1, b'x', 0, 1, 0x86, 0xa1];
+    many.extend(std::iter::repeat(0u8).take(4 * 100_001));
+    assert!(parse_assignment(&many).is_empty());
+    // a valid topic followed by a negative partition count: all-or-nothing, no partial result
+    let neg = [0, 0, 0, 0, 0, 2, 0, 1, b'a', 0, 0, 0, 1, 0, 0, 0, 7, 0, 1, b'b', 0xff, 0xff, 0xff, 0xff];
+    assert!(parse_assignment(&neg).is_empty());
+}
+
+#[test]
+fn fake_members_cover_committed_partitions() {
+    let s = FakeReader::new().snapshot().unwrap();
+    for g in &s.groups {
+        let mut assigned: Vec<_> = g.members.iter().flat_map(|m| m.assignment.iter().map(|a| (a.topic.clone(), a.partition))).collect();
+        let mut committed: Vec<_> = g.committed.iter().map(|c| (c.topic.clone(), c.partition)).collect();
+        assigned.sort();
+        committed.sort();
+        if g.members.is_empty() {
+            assert!(assigned.is_empty());
+        } else {
+            assert_eq!(assigned, committed, "group {}", g.id);
+            assert!(g.members.iter().all(|m| !m.id.is_empty() && !m.client_id.is_empty() && !m.host.is_empty()));
+        }
+    }
+    let n = |id: &str| s.groups.iter().find(|g| g.id == id).unwrap().members.len();
+    assert_eq!((n("billing"), n("shipping"), n("fraud-replay")), (2, 3, 0));
+    // derived group keeps the count and exposes the members
+    let d = build_snapshot(None, &s);
+    let g = d.groups.iter().find(|g| g.id == "shipping").unwrap();
+    assert_eq!((g.members, g.member_list.len()), (3, 3));
+}
+
+#[test]
+fn fake_delete_group_removes_it_and_rejects_unknown() {
+    let r = FakeReader::new();
+    r.delete_group("billing").unwrap();
+    assert!(r.snapshot().unwrap().groups.iter().all(|g| g.id != "billing"));
+    assert!(r.delete_group("billing").is_err());
+    assert!(r.delete_group("nope").is_err());
 }
 
 // ---- 9. connection config ----

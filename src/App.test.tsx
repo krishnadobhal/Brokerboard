@@ -16,7 +16,7 @@ const snap = {
     { name: "orders", internal: false, rate: 10, partitions: [{ id: 0, low: 0, high: 5, leader: 1, rate: 10, replicas: [1], isr: [1], underReplicated: false }] },
     { name: "payments", internal: false, rate: 1, partitions: [] },
   ],
-  groups: [{ id: "billing", state: "Stable", members: 1, lag: { orders: 3 }, partitions: [] }],
+  groups: [{ id: "billing", state: "Stable", members: 1, memberList: [], assignor: "", lag: { orders: 3 }, partitions: [] }],
 };
 
 beforeEach(() => {

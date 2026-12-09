@@ -9,8 +9,11 @@ import Sidebar, { type View } from "./components/Sidebar";
 import { TopBar } from "./components/TopBar";
 import Messages from "./screens/Messages";
 import Topics from "./screens/Topics";
+import Consumers from "./screens/Consumers";
+import { useLagHistory } from "./lib/useLagHistory";
 import { getSettings } from "./lib/settings";
-import { useLocale } from "./lib/i18n";
+import { t, useLocale } from "./lib/i18n";
+import { toastError } from "./lib/toast";
 import { useNav } from "./lib/nav";
 
 const ls = {
@@ -29,9 +32,12 @@ export default function App() {
   const open = nav.screen;
   const [view, setView] = useState<View>("flow");
   const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
+  const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [snap, setSnap] = useState<Snapshot | null>(null);
+  const hist = useLagHistory(snap);
   const first = useRef(true);
+  useEffect(() => void api.loadAllowWrites(), []);
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
   useEffect(() => {
@@ -47,17 +53,18 @@ export default function App() {
     first.current = false; // only at launch, never after Disconnect
     const { autoConnect: a, requestTimeoutSec: r, connectTimeoutSec: c } = getSettings();
     const id = a === "last" ? ls.get("kv.lastCluster") : a;
-    if (id) api.connect(id, r, c).then(connect, () => {});
+    if (id) api.connect(id, r, c).then(connect, (e) => toastError({ title: t("toast.autoConnectFailed"), description: String(e) }));
   }, []);
   const disconnect = () => {
-    api.disconnect().catch(() => {});
+    api.disconnect().catch((e) => toastError({ title: t("toast.disconnectFailed"), description: String(e) }));
     setConnected(null);
     nav.reset();
     setPicked(null);
+    setPickedGroup(null);
     setSnap(null);
   };
   const switchProps = {
-    onSwitched: (info: ClusterInfo) => (setSnap(null), nav.reset(), setPicked(null), setConnected(info)),
+    onSwitched: (info: ClusterInfo) => (setSnap(null), nav.reset(), setPicked(null), setPickedGroup(null), setConnected(info)),
     onAddCluster: () => (setAdding(true), disconnect()),
   };
   if (!connected) return <><TitleBar /><Connect onConnected={(i) => (setAdding(false), connect(i))} startAdding={adding} /></>;
@@ -80,6 +87,7 @@ export default function App() {
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
       {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
+      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then(setSnap, () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
       {open && (
         <Messages
           key={open.topic}

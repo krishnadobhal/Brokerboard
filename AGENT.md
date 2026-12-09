@@ -1,6 +1,9 @@
 # Brokerboard
 
-Read-only desktop Kafka viewer (Windows). Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It never writes to Kafka except an explicit user-initiated produce.
+Desktop Kafka viewer (Windows), writes off by default. Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It only writes to Kafka when the user turns on Settings > Allow writes (`allowWrites`, default OFF, stored in the backend store `app.json`) and then starts the action themselves: produce (also replay) or delete a consumer group.
+
+## Writes (required)
+Every write feature goes behind the `allowWrites` switch, default OFF: enforced in the `write()` helper in `src/lib/api.ts` and again in the Rust `produce` and `delete_group` commands, and hidden in the UI. A new write must use `write()` and be hidden when the switch is off. Never add a hidden or automatic write.
 
 ## Ask before deciding (required)
 Before implementing anything, ask the user about every decision (design, architecture, naming, dependencies, data shape, UI behaviour, scope), one question each, with 2-4 options, the pros and cons of each, and a recommendation. Wait for the answers, then build. Never decide silently. Also in `RULE.md`.
@@ -18,9 +21,9 @@ Before implementing anything, ask the user about every decision (design, archite
 - `loadtest/README.md` load test and fps check.
 
 ## Layout
-- `src/App.tsx` connect, then Flow (kept mounted, hidden) and Messages. `src/screens/`: Connect, Flow, Messages, Settings.
+- `src/App.tsx` connect, then Flow (kept mounted, hidden) and Messages. `src/screens/`: Connect, Flow, Consumers, Messages, Settings. Consumers is the single home for group details and delete; open it from the sidebar.
 - `src/lib/api.ts` the only place that calls Tauri `invoke`. `src/lib/settings.ts` settings store (localStorage `kv.settings`, `useSettings`). `src/utils/themes.ts` palettes and `applyAppearance`. `src/utils/messages.ts`, `src/utils/flow.ts` pure logic.
-- `src/components/` shared UI (Dropdown, Input, TitleBar, ClusterSwitch, LagPanel, ProduceDialog). `Dropdown` themed select, use it instead of native `<select>`.
+- `src/components/` shared UI (Dropdown, Input, TitleBar, ClusterSwitch, ProduceDialog). `Dropdown` themed select, use it instead of native `<select>`.
 - `src-tauri/src`: `lib.rs` commands, `kafka.rs` real reader, `reader.rs` `ClusterReader` trait + demo cluster, `store.rs` saved clusters + keychain secrets, `model.rs` types.
 
 ## i18n

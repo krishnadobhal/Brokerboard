@@ -346,5 +346,5 @@ if (failures.length) {
 }
 
 function base(scheme) {
-  return { scheme, theme: 'classic', animations: false, pollSec: 0, fontSize: 14, readOnlyBadge: true, fpsOverlay: false, autoConnect: '', rememberLast: false };
+  return { scheme, theme: 'classic', animations: false, pollSec: 0, fontSize: 14, fpsOverlay: false, autoConnect: '', rememberLast: false };
 }

@@ -2,7 +2,7 @@
 
 # Brokerboard
 
-**A read-only Kafka viewer for your desktop. Nothing it does can write to your cluster.**
+**A Kafka viewer for your desktop. Writes are off by default: it only writes if you turn on Allow writes in Settings and start the action yourself.**
 
 Connect to a cluster and see which topics are being written to, which consumer groups are keeping up,
 and what the messages actually look like. Flow view, message inspector, live tail and a built-in demo cluster.
@@ -14,7 +14,7 @@ and what the messages actually look like. Flow view, message inspector, live tai
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB)
-![Read-only](https://img.shields.io/badge/Kafka-read--only-brightgreen)
+![Writes off by default](https://img.shields.io/badge/Kafka%20writes-off%20by%20default-brightgreen)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 ![100% local](https://img.shields.io/badge/100%25-local-8A63D2)
 
@@ -31,6 +31,7 @@ To build from source instead, see [Getting started](#getting-started).
 ## What it does
 
 - **Flow view**: topics on the left, consumer groups on the right, joined by curves. Line thickness is the topic's write rate. Colour is the group's lag: green caught up, amber behind, red backed up.
+- **Consumers view**: the one place for consumer group details and delete (with Allow writes on); open it from the sidebar.
 - **Messages view**: click a partition to read its messages. Filter by key or text, jump to an offset, turn on live tail, and inspect headers, pretty-printed JSON values and per-group "consumed / pending" status for each message.
 - **Live refresh** every 2 s, search across topics and groups, and a "hide internal topics" toggle.
 - **Saved clusters** with passwords kept in the OS keychain, never on disk or in localStorage.
@@ -72,7 +73,7 @@ flowchart LR
     end
 
     KC[("OS keychain<br/>passwords")]
-    BROKER[("Kafka cluster<br/>read-only")]
+    BROKER[("Kafka cluster<br/>writes off by default")]
 
     API -- "invoke" --> CMD
     STORE --> KC
@@ -136,7 +137,7 @@ Git hooks (set up by `pnpm install`) run typecheck and tests on commit, and `car
 ```
 src/                  React app
   App.tsx             connect, then Flow (kept mounted) and Messages
-  screens/            Connect, Flow, Messages, Settings
+  screens/            Connect, Flow, Consumers, Messages, Settings
   api.ts              the only place that calls Tauri invoke
   flow.ts messages.ts pure logic (tested)
   settings.ts themes.ts  settings store and palettes
