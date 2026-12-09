@@ -2,7 +2,7 @@
 
 # Brokerboard
 
-**A read-only Kafka viewer for your desktop. Nothing it does can write to your cluster.**
+**A Kafka viewer for your desktop. Read-only by default: it only writes if you turn on Allow writes in Settings and start the action yourself.**
 
 Connect to a cluster and see which topics are being written to, which consumer groups are keeping up,
 and what the messages actually look like. Flow view, message inspector, live tail and a built-in demo cluster.
@@ -14,7 +14,7 @@ and what the messages actually look like. Flow view, message inspector, live tai
 ![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB)
-![Read-only](https://img.shields.io/badge/Kafka-read--only-brightgreen)
+![Read-only by default](https://img.shields.io/badge/Kafka-read--only%20by%20default-brightgreen)
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 ![100% local](https://img.shields.io/badge/100%25-local-8A63D2)
 
@@ -72,7 +72,7 @@ flowchart LR
     end
 
     KC[("OS keychain<br/>passwords")]
-    BROKER[("Kafka cluster<br/>read-only")]
+    BROKER[("Kafka cluster<br/>read-only by default")]
 
     API -- "invoke" --> CMD
     STORE --> KC

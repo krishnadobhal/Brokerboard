@@ -12,7 +12,7 @@ Rust, Tauri 2 commands, `rdkafka`. Code in `src-tauri/src`, tests in `src-tauri/
 - No new crate if std or an installed crate does it.
 
 ## Rules
-- Read-only towards Kafka except the explicit user-initiated `produce`: no commit, offset reset or topic changes. A test greps `src-tauri/src` for write APIs (only `BaseProducer` is allowed). The one exemption is `delete_groups`, allowed in `kafka.rs` only: the explicit, opt-in `delete_group` trait method (the broker may refuse, e.g. a non-empty group; the error is returned unchanged).
+- Read-only towards Kafka by default; the only writes are the explicit user-initiated `produce` and `delete_group`, both behind the frontend `allowWrites` setting (default OFF): no commit, offset reset or topic changes. A test greps `src-tauri/src` for write APIs (only `BaseProducer` is allowed). The one exemption is `delete_groups`, allowed in `kafka.rs` only: the explicit, opt-in `delete_group` trait method (the broker may refuse, e.g. a non-empty group; the error is returned unchanged).
 - Do not add fields to `ConnConfig`: tests construct it literally. Pass extra options as command arguments or builder methods.
 - Cap anything the UI can request (see `MAX_PAGE` in `lib.rs`).
 - New command: add it to `generate_handler!` and a typed wrapper in `src/lib/api.ts`.

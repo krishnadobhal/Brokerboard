@@ -18,8 +18,9 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 ## 1. Principles
 
-1. **Read-only and calm.** Brokerboard watches Kafka; it never writes except an
-   explicit, user-started produce. The resting screen is quiet: nothing blinks
+1. **Read-only and calm.** Brokerboard watches Kafka; it is read-only by default
+   and only writes after the user turns on Allow writes and starts the action
+   (produce or delete a consumer group). The resting screen is quiet: nothing blinks
    or competes for attention unless something is actually wrong.
 2. **One product.** A new screen looks like it was always there. Use the
    tokens, components and words that already exist. A one-off style is a bug.
@@ -49,9 +50,10 @@ where they belong instead of adding new places.
   Don't add a second home for the same setting.
 - **No new settings without a reason.** Prefer a good default. A setting is for
   a choice people really differ on (theme, time format), not for every number.
-- **Writes are explicit.** Producing is the only write and goes through
-  `ProduceDialog`. Never add a hidden or automatic write. The "Read-only"
-  badge stays truthful.
+- **Writes are explicit.** Producing (`ProduceDialog`) and deleting a consumer
+  group are the only writes, both behind the Allow writes setting (default OFF)
+  and the `write()` helper in `src/lib/api.ts`. Never add a hidden or automatic
+  write. Any "Read-only" badge stays truthful.
 - **Don't hide everyday actions.** What most people do (open a topic, filter,
   switch cluster) is one or two clicks from the screen they are on.
 - **Flow stays mounted** behind Messages so its poll and hover state survive
