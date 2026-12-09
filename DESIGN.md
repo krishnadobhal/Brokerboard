@@ -18,7 +18,7 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 ## 1. Principles
 
-1. **Read-only and calm.** Brokerboard watches Kafka; it is read-only by default
+1. **Calm and safe.** Brokerboard watches Kafka; writes are off by default
    and only writes after the user turns on Allow writes and starts the action
    (produce or delete a consumer group). The resting screen is quiet: nothing blinks
    or competes for attention unless something is actually wrong.
@@ -53,7 +53,7 @@ where they belong instead of adding new places.
 - **Writes are explicit.** Producing (`ProduceDialog`) and deleting a consumer
   group are the only writes, both behind the Allow writes setting (default OFF)
   and the `write()` helper in `src/lib/api.ts`. Never add a hidden or automatic
-  write. Any "Read-only" badge stays truthful.
+  write. Any badge about writes stays truthful.
 - **Don't hide everyday actions.** What most people do (open a topic, filter,
   switch cluster) is one or two clicks from the screen they are on.
 - **Flow stays mounted** behind Messages so its poll and hover state survive

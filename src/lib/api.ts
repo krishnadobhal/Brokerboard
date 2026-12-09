@@ -112,7 +112,7 @@ export const searchSnapshot = (query: string, hideInternal: boolean) => invoke<S
 export type ConfigOrigin = "topic" | "broker" | "static" | "default" | "unknown";
 /** `value` is null for sensitive entries: the backend never sends them. */
 export interface TopicConfig { name: string; value: string | null; source: ConfigOrigin; sensitive: boolean }
-/** Read-only: one DescribeConfigs request. */
+/** One DescribeConfigs request; changes nothing. */
 export const topicConfigs = (topic: string) => invoke<TopicConfig[]>("topic_configs", { topic });
 /** The app-wide Allow writes flag, stored in the backend (default OFF). */
 export const getAllowWrites = () => invoke<boolean>("get_allow_writes");

@@ -5,8 +5,10 @@ import "@fontsource/geist-mono/latin-400.css";
 import "@fontsource/geist-mono/latin-500.css";
 import "./styles/tailwind.css";
 import "./styles/base.css";
+import "sileo/styles.css";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { ToastHost } from "./lib/toast";
 import App from "./App";
 import { installFpsToggle, showFps } from "./utils/fps";
 import { loadLocale } from "./lib/i18n";
@@ -32,6 +34,7 @@ async function start() {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
+      <ToastHost />
     </StrictMode>,
   );
 }

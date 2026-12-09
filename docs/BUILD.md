@@ -38,7 +38,7 @@ Details and pass criteria: `loadtest/README.md`.
 ## Conventions when changing code
 - Bug fix: write the failing test first, then the change, then rerun the suite. Other changes need no new test.
 - Follow `AGENT.md`, `docs/FRONTEND.md` and `docs/BACKEND.md`.
-- Kafka access is read-only by default. The only writes are produce and delete group, behind Settings > Allow writes (default OFF): no commit or topic/offset changes.
+- Writes to Kafka are off by default. The only writes are produce and delete group, behind Settings > Allow writes (default OFF): no commit or topic/offset changes.
 
 ## Troubleshooting
 - `cargo` not found: add `%USERPROFILE%\.cargo\bin` to PATH.

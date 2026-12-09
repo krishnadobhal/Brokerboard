@@ -9,7 +9,14 @@ import { t, useLocale } from "../lib/i18n";
 import type { LocaleKey } from "../locales/index";
 
 /** i18n key for a broker refusal we know, null for anything else. */
-export const deleteErrorKey = (e: string): LocaleKey | null => (/NonEmptyGroup|NON_EMPTY_GROUP/i.test(e) ? "groupDelete.errNonEmpty" : null);
+const REFUSALS: [RegExp, LocaleKey][] = [
+  [/NonEmptyGroup|NON_EMPTY_GROUP/i, "groupDelete.errNonEmpty"],
+  [/GroupIdNotFound|GROUP_ID_NOT_FOUND/i, "groupDelete.errNotFound"],
+  [/GroupAuthorizationFailed|GROUP_AUTHORIZATION_FAILED/i, "groupDelete.errAuth"],
+  [/CoordinatorNotAvailable|NotCoordinator|COORDINATOR_NOT_AVAILABLE|NOT_COORDINATOR/i, "groupDelete.errCoordinator"],
+  [/Writes are disabled/i, "writes.off"],
+];
+export const deleteErrorKey = (e: string): LocaleKey | null => REFUSALS.find(([re]) => re.test(e))?.[1] ?? null;
 
 /** Confirm deleting a consumer group: Delete stays disabled until the exact group name is typed. */
 export default function DeleteGroupDialog({ group, onDeleted, onClose }: { group: string; onDeleted: () => void; onClose: () => void }) {

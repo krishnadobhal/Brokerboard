@@ -1,6 +1,6 @@
 # Brokerboard
 
-Desktop Kafka viewer (Windows), read-only by default. Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It only writes to Kafka when the user turns on Settings > Allow writes (`allowWrites`, default OFF, stored in the backend store `app.json`) and then starts the action themselves: produce (also replay) or delete a consumer group.
+Desktop Kafka viewer (Windows), writes off by default. Tauri 2 shell, React 19 + Vite frontend, Rust backend (`rdkafka`). Personal-use app. It only writes to Kafka when the user turns on Settings > Allow writes (`allowWrites`, default OFF, stored in the backend store `app.json`) and then starts the action themselves: produce (also replay) or delete a consumer group.
 
 ## Writes (required)
 Every write feature goes behind the `allowWrites` switch, default OFF: enforced in the `write()` helper in `src/lib/api.ts` and again in the Rust `produce` and `delete_group` commands, and hidden in the UI. A new write must use `write()` and be hidden when the switch is off. Never add a hidden or automatic write.

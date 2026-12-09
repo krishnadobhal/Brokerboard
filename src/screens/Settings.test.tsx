@@ -7,10 +7,12 @@ import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import { SettingsButton } from "./Settings";
 import { alerts, runAlerts } from "../utils/alerts";
+import { sileo } from "sileo";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("1.2.3") }));
+vi.mock("sileo", () => ({ sileo: { error: vi.fn() }, Toaster: () => null }));
 const mock = vi.mocked(invoke);
 
 const open = () => {
@@ -265,4 +267,13 @@ it("Alerts: a new rule starts on the first group/topic so the picker shows a val
   expect(within(within(d).getByRole("group", { name: "Lag" })).getByRole("combobox", { name: "Consumer group" }).textContent).toContain("billing");
   fireEvent.click(within(d).getByRole("button", { name: "Add no-messages rule" }));
   expect(alerts.get()[1]).toMatchObject({ topic: "orders" });
+});
+
+it("shows an error toast and keeps the switch off when saving Allow writes fails", async () => {
+  mock.mockImplementation((cmd) => (cmd === "set_allow_writes" ? Promise.reject(new Error("disk")) : Promise.resolve(undefined)));
+  const d = open();
+  fireEvent.click(within(d).getByRole("button", { name: "Advanced" }));
+  fireEvent.click(within(d).getByRole("switch", { name: "Allow writes" }));
+  await waitFor(() => expect(sileo.error).toHaveBeenCalledWith(expect.objectContaining({ title: "Could not save Allow writes. Try again.", description: "disk" })));
+  expect(within(d).getByRole("switch", { name: "Allow writes" }).getAttribute("aria-checked")).toBe("false");
 });

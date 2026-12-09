@@ -1,3 +1,4 @@
+import { toastError } from "../lib/toast";
 import { Dropdown } from "../components/Dropdown";
 import { Modal } from "../components/Modal";
 import { Switch } from "../components/Switch";
@@ -591,7 +592,7 @@ function AdvancedGroup({ d, set, onReset }: P & { onReset: () => void }) {
         <Switch label={t("settings.fpsOverlay")} on={d.fpsOverlay} onChange={(v) => set("fpsOverlay", v)} />
       </Row>
       <Row label={t("settings.allowWrites")} hint={t("settings.allowWritesHint")}>
-        <Switch label={t("settings.allowWrites")} on={allowWrites} onChange={(v) => void api.changeAllowWrites(v)} />
+        <Switch label={t("settings.allowWrites")} on={allowWrites} onChange={(v) => api.changeAllowWrites(v).catch((e) => toastError({ title: t("settings.allowWritesFailed"), description: e instanceof Error ? e.message : String(e) }))} />
       </Row>
       <Row label={t("settings.resetAll")} hint={t("settings.resetAllHint")}>
         {ask ? (

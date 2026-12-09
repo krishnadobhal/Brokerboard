@@ -187,7 +187,7 @@ pub fn read_with(
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
 }
 
-/// Blocking: one describe-configs round trip. Read-only.
+/// Blocking: one describe-configs round trip. Changes nothing.
 pub fn topic_configs(state: &Shared, topic: &str) -> Result<Vec<RawConfig>, String> {
     // Step 1: clone reader, release lock
     let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();

@@ -34,7 +34,7 @@ copy the three files + `fixtures/` next to that `node_modules`).
 | flow-loaded (variants) | Open demo cluster; wait for Flow graph |
 | flow-skeleton | `snapshot` never answered -> "Loading cluster" skeleton |
 | flow-hover-topic | flow-loaded + hover heading `orders` (edge highlight/dim) |
-| badge-flow | flow-loaded (fixed bottom-left "Read-only" badge; kept as a separate file) |
+| badge-flow | flow-loaded (fixed bottom-left badge; kept as a separate file) |
 | clusterswitch-focused | flow-loaded + focus on the Cluster `<select>` (native popup not capturable) |
 | messages-loaded | `kv.last`=orders/0 remembered, 200 rows loaded |
 | messages-skeleton | snapshot hung, "Loading…" skeleton rows |

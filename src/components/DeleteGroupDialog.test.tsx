@@ -60,3 +60,12 @@ it("deleteErrorKey recognises NonEmptyGroup in both spellings", () => {
   expect(deleteErrorKey("NON_EMPTY_GROUP")).toBe("groupDelete.errNonEmpty");
   expect(deleteErrorKey("other")).toBeNull();
 });
+
+it("deleteErrorKey maps the other known broker refusals and the Allow writes refusal", () => {
+  expect(deleteErrorKey("g: GroupIdNotFound")).toBe("groupDelete.errNotFound");
+  expect(deleteErrorKey("g: GROUP_ID_NOT_FOUND")).toBe("groupDelete.errNotFound");
+  expect(deleteErrorKey("g: GroupAuthorizationFailed")).toBe("groupDelete.errAuth");
+  expect(deleteErrorKey("g: CoordinatorNotAvailable")).toBe("groupDelete.errCoordinator");
+  expect(deleteErrorKey("g: NotCoordinator")).toBe("groupDelete.errCoordinator");
+  expect(deleteErrorKey("Error: Writes are disabled. Turn on Allow writes in Settings.")).toBe("writes.off");
+});

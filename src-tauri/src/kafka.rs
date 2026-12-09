@@ -1,4 +1,4 @@
-//! Real cluster access through librdkafka. Read-only (metadata, watermarks, group listing,
+//! Real cluster access through librdkafka. Reads (metadata, watermarks, group listing,
 //! committed-offset fetch, topic config describe, group-less consumers that are only ever assigned)
 //! except `produce` (one explicit user-initiated record) and `delete_group`; the UI gates both behind Allow writes.
 use crate::model::*;
@@ -205,7 +205,7 @@ impl ClusterReader for RdkafkaReader {
         let mut c = client_config(&self.cfg);
         c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
         let admin: AdminClient<DefaultClientContext> = c.create()?;
-        // Step 2: one DescribeConfigs request (read-only); the future only waits on the admin thread's reply
+        // Step 2: one DescribeConfigs request (changes nothing); the future only waits on the admin thread's reply
         let opts = AdminOptions::new().request_timeout(Some(self.timeout));
         let spec = ResourceSpecifier::Topic(topic);
         let res = tauri::async_runtime::block_on(admin.describe_configs([&spec], &opts))?;

@@ -7,7 +7,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 pub trait ClusterReader: Send + Sync {
     fn snapshot(&self) -> Result<RawSnapshot>;
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>>;
-    /// Every config of `topic`, sorted by name. Read-only; sensitive values come back as `None`.
+    /// Every config of `topic`, sorted by name. Changes nothing; sensitive values come back as `None`.
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>>;
     /// A write, gated by Allow writes in the UI: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
