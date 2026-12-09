@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import * as api from "../lib/api";
 import type { Snapshot, Topic } from "../lib/api";
 import { t } from "../lib/i18n";
+import { toastError } from "../lib/toast";
 import { Card } from "../components/Card";
 import { Search } from "../components/Search";
 import { Dropdown } from "../components/Dropdown";
@@ -26,7 +27,7 @@ export default function Cluster({ snap, onOpenPartition, onOpenTopic }: { snap: 
   const [topics, setTopics] = useState<Topic[]>([]);
   useEffect(() => {
     let live = true; // drop stale answers when filters change mid-flight
-    api.clusterTopics({ query: q, broker: broker ? +broker : null, onlyUrp: only }).then((r) => live && setTopics(r), () => {});
+    api.clusterTopics({ query: q, broker: broker ? +broker : null, onlyUrp: only }).then((r) => live && setTopics(r), (e) => live && toastError({ title: t("toast.topicsFailed"), description: String(e) }));
     return () => { live = false; };
   }, [snap, q, broker, only]);
   return (

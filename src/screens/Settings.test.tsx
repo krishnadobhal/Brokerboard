@@ -12,7 +12,7 @@ import { sileo } from "sileo";
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@tauri-apps/api/app", () => ({ getVersion: () => Promise.resolve("1.2.3") }));
-vi.mock("sileo", () => ({ sileo: { error: vi.fn() }, Toaster: () => null }));
+vi.mock("sileo", () => ({ sileo: { error: vi.fn(), warning: vi.fn(), success: vi.fn(), info: vi.fn() }, Toaster: () => null }));
 const mock = vi.mocked(invoke);
 
 const open = () => {

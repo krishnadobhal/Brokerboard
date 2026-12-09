@@ -12,7 +12,8 @@ import Topics from "./screens/Topics";
 import Consumers from "./screens/Consumers";
 import { useLagHistory } from "./lib/useLagHistory";
 import { getSettings } from "./lib/settings";
-import { useLocale } from "./lib/i18n";
+import { t, useLocale } from "./lib/i18n";
+import { toastError } from "./lib/toast";
 import { useNav } from "./lib/nav";
 
 const ls = {
@@ -38,7 +39,6 @@ export default function App() {
   const first = useRef(true);
   useEffect(() => void api.loadAllowWrites(), []);
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
-  const openGroup = (id: string) => (nav.reset(), setPickedGroup(id), setView("consumers"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
   useEffect(() => {
     if (open && getSettings().rememberLast) ls.set("kv.last", JSON.stringify({ topic: open.topic, partition: open.partition }));
@@ -53,10 +53,10 @@ export default function App() {
     first.current = false; // only at launch, never after Disconnect
     const { autoConnect: a, requestTimeoutSec: r, connectTimeoutSec: c } = getSettings();
     const id = a === "last" ? ls.get("kv.lastCluster") : a;
-    if (id) api.connect(id, r, c).then(connect, () => {});
+    if (id) api.connect(id, r, c).then(connect, (e) => toastError({ title: t("toast.autoConnectFailed"), description: String(e) }));
   }, []);
   const disconnect = () => {
-    api.disconnect().catch(() => {});
+    api.disconnect().catch((e) => toastError({ title: t("toast.disconnectFailed"), description: String(e) }));
     setConnected(null);
     nav.reset();
     setPicked(null);
@@ -83,13 +83,11 @@ export default function App() {
           onSnapshot={setSnap}
           onOpenPartition={openPartition}
           onOpenTopic={openTopic}
-          onOpenGroup={openGroup}
-          hist={hist.groups}
         />
       </div>
       {!open && view === "cluster" && snap && <Cluster snap={snap} onOpenPartition={openPartition} onOpenTopic={openTopic} />}
       {!open && view === "topics" && snap && <Topics snap={snap} selected={picked} onSelect={setPicked} onPartition={(partition) => picked && nav.push({ kind: "messages", topic: picked, partition })} />}
-      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
+      {!open && view === "consumers" && snap && <Consumers snap={snap} hist={hist} selected={pickedGroup} onSelect={setPickedGroup} onReload={() => api.snapshot(getSettings().hideInternal).then(setSnap, () => {})} onOpen={(topic, partition, committed) => nav.push({ kind: "messages", topic, partition, at: committed ?? undefined })} />}
       {open && (
         <Messages
           key={open.topic}

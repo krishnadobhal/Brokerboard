@@ -7,6 +7,7 @@ import { exportRows, gapText, groupsFor, fmtSize, fmtTime, isPending, keyText, l
 import { useSettings, type Settings as S } from "../lib/settings";
 import { useAllowWrites } from "../lib/writes";
 import { t, useLocale } from "../lib/i18n";
+import { toast, toastError } from "../lib/toast";
 import ReplayDialog from "../components/ReplayDialog";
 import ProduceDialog from "../components/ProduceDialog";
 import SavedBar, { BookmarkToggle } from "./SavedBar";
@@ -45,6 +46,7 @@ function download(rows: Row[], format: S["exportFormat"], name: string) {
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([exportRows(rows, format)], { type })), download: `${name}.${format}` });
   a.click();
   URL.revokeObjectURL(a.href);
+  toast.success({ title: t("toast.exportDone", { format }) });
 }
 
 const lastEnd = (rows: Row[]) => {
@@ -444,7 +446,7 @@ function Detail({ m, partition, low, groups, view, binaryAs, time }: { view: S["
           </ul>
         </div>
       )}
-      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).catch(() => {})}>
+      <button className="copy justify-self-start px-[12px] py-[6px] [border:var(--pill-border)] rounded-pill bg-transparent text-text font-ui font-semibold text-base leading-[normal] cursor-pointer hover:border-accent" onClick={() => navigator.clipboard?.writeText(m.value).then(() => toast.success({ title: t("toast.copied") }), (e) => toastError({ title: t("toast.copyFailed"), description: String(e) }))}>
         {t("msg.copyValue")}
       </button>
     </>

@@ -5,6 +5,7 @@ import { Button } from "../components/Button";
 import { Dropdown, pageZoom } from "../components/Dropdown";
 import { bookmarks, queries, type Bookmark } from "../utils/saved";
 import { t, useLocale } from "../lib/i18n";
+import { toast } from "../lib/toast";
 
 
 /** Star toggle for the selected message (shown in the detail pane). */
@@ -93,7 +94,7 @@ export default function SavedBar({ filter, setFilter, onOpenBookmark }: { filter
       {/* value stays "" so picking the same query twice still fires onChange */}
       <Dropdown label={t("saved.pick")} value="" options={[{ value: "", label: t("saved.pick") }, ...qs.map((q) => ({ value: q.id, label: q.name }))]} onChange={(id) => setFilter(qs.find((q) => q.id === id)?.filter ?? filter)} />
       <MenuButton label={t("saved.queries")}>
-        <Button type="button" disabled={!filter.trim()} onClick={() => queries.add({ name: filter.trim(), filter })}>{t("saved.save")}</Button>
+        <Button type="button" disabled={!filter.trim()} onClick={() => (queries.add({ name: filter.trim(), filter }), toast.success({ title: t("toast.filterSaved") }))}>{t("saved.save")}</Button>
         <Items items={qs} empty={t("saved.noQueries")} onOpen={(id) => setFilter(qs.find((q) => q.id === id)!.filter)} onRename={queries.rename} onRemove={queries.remove} />
       </MenuButton>
       <MenuButton label={t("saved.bookmarks")}>

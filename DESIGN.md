@@ -39,7 +39,7 @@ file is the look and the behaviour. Several rules are enforced by tests;
 
 The app has a title bar, a 48px icon sidebar (Flow, Cluster, Topics, Consumers), the
 screens (Connect, Flow, Cluster, Topics, Consumers, Messages) and one Settings
-dialog. Consumers is the single home for group details and delete; Flow lag cards open it. Put new things
+dialog. Consumers is the single home for group details and delete. Put new things
 where they belong instead of adding new places.
 
 - **A new top-level view is a sidebar icon.** Add it to `View` and `ICONS` in
@@ -204,6 +204,14 @@ the element's job; don't invent a value.
 - **Banners are inline.** An error banner is a `bad` tint
   (`color-mix(in srgb, var(--bad) 10%, var(--bg))`) with a `bad` text line
   and a matching border, directly above what failed.
+- **Toasts report what happened off-screen.** Use `toast.error / warning /
+  success / info` from `src/lib/toast.tsx` (sileo, top-centre, tinted dark fill)
+  when an action finishes or fails somewhere the user is not looking: a
+  background call that fails, a copy, export, save, delete or replay result.
+  Title says what happened (a `toast.*` key), description carries the error.
+  Errors that belong to a form or panel stay inline; a toast adds to them, never
+  replaces them. A repeating failure (a poll) toasts once per streak. No toast
+  for something the screen already shows changing.
 
 ## 9. Components
 
@@ -225,6 +233,7 @@ Reuse what exists. If something is missing, add it once to
 | A hover hint | `Tooltip`, `TooltipTrigger`, `TooltipContent` |
 | An empty message | `EmptyState` |
 | An inline error | `ErrorText` |
+| A toast | `toast.*` in `src/lib/toast.tsx` |
 | Loading placeholder | `Skeleton` |
 | Settings rows | `Row`, `Pick`, `Num`, `Seg` in `src/screens/Settings.tsx` |
 | Cluster picker | `ClusterSwitch` |
@@ -290,7 +299,8 @@ Before a UI change is done, it handles each of these:
 - **Empty.** One line from `EmptyState`.
 - **Error.** Inline, next to what failed, with `role="alert"`, and a way to
   retry or disconnect. A lost connection keeps the last data on screen and
-  says it is retrying.
+  says it is retrying. Failures the user cannot see (background calls) also
+  get a toast.
 - **Long and odd content.** A 60-character topic name, 2,000 partitions, a
   binary or empty payload, a null key, a very large message. Virtualize or
   truncate; never freeze the UI.

@@ -1,4 +1,3 @@
-import { toastError } from "../lib/toast";
 import { Dropdown } from "../components/Dropdown";
 import { Modal } from "../components/Modal";
 import { Switch } from "../components/Switch";
@@ -10,6 +9,7 @@ import { localeChoices, type LocaleKey } from "../locales";
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import * as api from "../lib/api";
 import licenses from "../licenses.json";
+import { toast, toastError } from "../lib/toast";
 import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
 import { useAllowWrites } from "../lib/writes";
 import { checkForUpdate } from "../utils/update";
@@ -117,7 +117,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 {g === "Connection" && <ConnectionGroup d={draft} set={set} />}
                 {g === "Alerts" && <AlertsGroup />}
                 {g === "Keybindings" && <KeysGroup />}
-                {g === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), onClose())} />}
+                {g === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), toast.success({ title: t("toast.settingsReset") }), onClose())} />}
                 {g === "About" && <About d={draft} />}
               </section>
             ))}
@@ -632,7 +632,7 @@ function About({ d }: { d: Settings }) {
   const copy = () => {
     const { customThemes, ...rest } = d;
     const text = `Brokerboard ${version}\n${navigator.userAgent}\nsettings: ${JSON.stringify({ ...rest, customThemes: customThemes.length })}`;
-    navigator.clipboard.writeText(text).then(() => setCopied(true), () => { });
+    navigator.clipboard.writeText(text).then(() => setCopied(true), (e) => toastError({ title: t("toast.diagnosticsFailed"), description: String(e) }));
   };
   return (
     <>

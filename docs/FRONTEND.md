@@ -12,7 +12,7 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 - No new dependency if the platform or an installed package does it.
 
 ## Structure
-- `App.tsx`: Connect, then Flow (kept mounted, hidden) and Messages. Screens in `src/screens/`. Consumers is the single home for group details and delete; Flow lag cards open it.
+- `App.tsx`: Connect, then Flow (kept mounted, hidden) and Messages. Screens in `src/screens/`. Consumers is the single home for group details and delete;
 - New file only when no existing module fits. Match the neighbouring naming and structure.
 
 ## Styling
