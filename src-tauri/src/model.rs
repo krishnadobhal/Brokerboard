@@ -96,13 +96,21 @@ pub fn parse_assignment(b: &[u8]) -> Vec<MemberPartition> {
         };
         let int = |s: &[u8]| s.iter().fold(0i64, |a, &x| (a << 8) | x as i64);
         let mut out = Vec::new();
-        for _ in 0..int(take(4)?) as i32 {
+        let topics = int(take(4)?) as i32;
+        if topics < 0 {
+            return None;
+        }
+        for _ in 0..topics {
             let n = int(take(2)?) as usize;
             if n > MAX_TOPIC_LEN {
                 return None;
             }
             let topic = String::from_utf8(take(n)?.to_vec()).ok()?;
-            for _ in 0..int(take(4)?) as i32 {
+            let parts = int(take(4)?) as i32;
+            if parts < 0 {
+                return None;
+            }
+            for _ in 0..parts {
                 if out.len() >= MAX_ASSIGNED {
                     return None;
                 }

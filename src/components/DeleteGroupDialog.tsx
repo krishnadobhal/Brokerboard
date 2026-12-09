@@ -16,7 +16,11 @@ const REFUSALS: [RegExp, LocaleKey][] = [
   [/CoordinatorNotAvailable|NotCoordinator|COORDINATOR_NOT_AVAILABLE|NOT_COORDINATOR/i, "groupDelete.errCoordinator"],
   [/Writes are disabled/i, "writes.off"],
 ];
-export const deleteErrorKey = (e: string): LocaleKey | null => REFUSALS.find(([re]) => re.test(e))?.[1] ?? null;
+/** The backend sends "{group}: {code}"; classify on the code only, a group name must not steer it. */
+export const deleteErrorKey = (e: string): LocaleKey | null => {
+  const code = e.slice(e.lastIndexOf(": ") + 1).replace(/^ /, "");
+  return REFUSALS.find(([re]) => re.test(code))?.[1] ?? null;
+};
 
 /** Confirm deleting a consumer group: Delete stays disabled until the exact group name is typed. */
 export default function DeleteGroupDialog({ group, onDeleted, onClose }: { group: string; onDeleted: () => void; onClose: () => void }) {

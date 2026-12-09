@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Group, Snapshot } from "../lib/api";
 import { t, useLocale } from "../lib/i18n";
 import { toast } from "../lib/toast";
@@ -40,6 +40,8 @@ export default function Consumers({ snap, hist, selected, onSelect, onOpen, onRe
   const all = [...snap.groups].sort((a, b) => groupLag(b) - groupLag(a) || a.id.localeCompare(b.id));
   const list = all.filter((g) => g.id.toLowerCase().includes(needle));
   const group = all.find((g) => g.id === selected) ?? all[0] ?? null;
+  // Pin the fallback so a later lag reorder keeps the same panel (and its open delete dialog).
+  useEffect(() => { if (group && group.id !== selected) onSelect(group.id); }, [group?.id, selected]);
   return (
     <div className="flex items-start">
       <aside style={{ width }} className="shrink-0 sticky top-[96px] max-h-[calc(100vh-96px)] overflow-y-auto flex flex-col gap-[8px] p-[12px]">

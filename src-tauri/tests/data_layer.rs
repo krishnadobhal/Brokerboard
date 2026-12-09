@@ -436,6 +436,9 @@ fn assignment_parser_bounds_broker_supplied_sizes() {
     let mut many = vec![0, 0, 0, 0, 0, 1, 0, 1, b'x', 0, 1, 0x86, 0xa1];
     many.extend(std::iter::repeat(0u8).take(4 * 100_001));
     assert!(parse_assignment(&many).is_empty());
+    // a valid topic followed by a negative partition count: all-or-nothing, no partial result
+    let neg = [0, 0, 0, 0, 0, 2, 0, 1, b'a', 0, 0, 0, 1, 0, 0, 0, 7, 0, 1, b'b', 0xff, 0xff, 0xff, 0xff];
+    assert!(parse_assignment(&neg).is_empty());
 }
 
 #[test]

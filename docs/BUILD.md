@@ -38,7 +38,7 @@ Details and pass criteria: `loadtest/README.md`.
 ## Conventions when changing code
 - Bug fix: write the failing test first, then the change, then rerun the suite. Other changes need no new test.
 - Follow `AGENT.md`, `docs/FRONTEND.md` and `docs/BACKEND.md`.
-- Writes to Kafka are off by default. The only writes are produce and delete group, behind Settings > Allow writes (default OFF): no commit or topic/offset changes.
+- Writes to Kafka are off by default. The only writes are produce and delete group, behind Settings > Allow writes (default OFF). The app never commits or resets offsets, but deleting a group removes that group's committed offsets.
 
 ## Troubleshooting
 - `cargo` not found: add `%USERPROFILE%\.cargo\bin` to PATH.

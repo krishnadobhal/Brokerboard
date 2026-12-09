@@ -55,6 +55,10 @@ it("shows the raw English text under a generic message for unknown errors", asyn
   expect((await screen.findByRole("alert")).textContent).toMatch(/boom: Weird/);
 });
 
+it("deleteErrorKey ignores the group name when classifying", () => {
+  expect(deleteErrorKey("NonEmptyGroup-workers: GroupAuthorizationFailed")).toBe("groupDelete.errAuth");
+});
+
 it("deleteErrorKey recognises NonEmptyGroup in both spellings", () => {
   expect(deleteErrorKey("g: NonEmptyGroup")).toBe("groupDelete.errNonEmpty");
   expect(deleteErrorKey("NON_EMPTY_GROUP")).toBe("groupDelete.errNonEmpty");

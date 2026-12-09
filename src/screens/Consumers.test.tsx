@@ -27,6 +27,12 @@ it("shows assignor, log end and opens messages at the committed offset", () => {
   expect(onOpen).toHaveBeenCalledWith("orders", 0, 5);
 });
 
+it("records the fallback group as selected so a later lag reorder keeps the panel", () => {
+  const onSelect = vi.fn();
+  render(<Consumers snap={snap} hist={{ groups: {}, parts: {} }} selected={null} onSelect={onSelect} onOpen={vi.fn()} onReload={vi.fn()} />);
+  expect(onSelect).toHaveBeenCalledWith("billing");
+});
+
 it("offers Delete group only when writes are allowed", () => {
   setup();
   expect(screen.queryByRole("button", { name: "Delete group" })).toBeNull();
