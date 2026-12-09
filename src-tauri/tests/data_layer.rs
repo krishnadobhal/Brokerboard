@@ -322,7 +322,7 @@ fn fake_read_clamps_and_bounds() {
     assert!(r.read_messages("orders", 9, 0, 5).is_err());
 }
 
-// ---- produce (the one user-initiated write) ----
+// ---- produce (a user-initiated write, gated by Allow writes) ----
 
 #[test]
 fn fake_produce_routes_and_validates() {
@@ -339,7 +339,7 @@ fn fake_produce_routes_and_validates() {
     assert!(r.produce("orders", Some(9), None, &[], "x").is_err());
 }
 
-// ---- 8. read-only guard (only the producer is allowed) ----
+// ---- 8. write guard (only the producer and the delete-group admin call are allowed) ----
 // `AdminClient` is allowed in kafka.rs alone, for `describe_configs` and the delete-group action; every other mutating admin call and its argument types stay banned below.
 
 const FORBIDDEN: &[&str] = &[

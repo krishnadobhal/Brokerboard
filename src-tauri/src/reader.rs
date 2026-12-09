@@ -9,9 +9,9 @@ pub trait ClusterReader: Send + Sync {
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>>;
     /// Every config of `topic`, sorted by name. Read-only; sensitive values come back as `None`.
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>>;
-    /// The one write: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
+    /// A write, gated by Allow writes in the UI: a single user-initiated record. `partition: None` lets the key (or the broker) pick.
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
-    /// The other write, opt-in in the UI: delete one consumer group. A broker refusal (e.g. NON_EMPTY_GROUP) comes back as the error.
+    /// The other write, gated by Allow writes in the UI: delete one consumer group. A broker refusal (e.g. NON_EMPTY_GROUP) comes back as the error.
     fn delete_group(&self, group: &str) -> Result<()>;
 }
 

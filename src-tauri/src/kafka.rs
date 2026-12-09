@@ -1,6 +1,6 @@
 //! Real cluster access through librdkafka. Read-only (metadata, watermarks, group listing,
 //! committed-offset fetch, topic config describe, group-less consumers that are only ever assigned)
-//! except `produce`, which sends one explicit user-initiated record.
+//! except `produce` (one explicit user-initiated record) and `delete_group`; the UI gates both behind Allow writes.
 use crate::model::*;
 use crate::reader::ClusterReader;
 use anyhow::{anyhow, Result};
