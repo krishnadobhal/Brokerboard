@@ -169,6 +169,7 @@ describe("cluster switcher in the top bar", () => {
 });
 
 it("drops a reload that answers for another cluster than the one on screen", async () => {
+  setSettings({ pollSec: 0 });
   const user = userEvent.setup();
   render(<App />);
   await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
@@ -176,10 +177,12 @@ it("drops a reload that answers for another cluster than the one on screen", asy
   act(() => setAllowWritesCache(true));
   const other = { ...snap, cluster: "other", groups: [{ ...snap.groups[0], id: "stranger" }] };
   mock.mockImplementation(async (cmd: string) => (cmd === "snapshot" ? other : undefined));
+  mock.mockClear();
   await user.click(await screen.findByRole("button", { name: "Delete group" }));
   await user.type(screen.getByLabelText(/Type the group name/), "billing");
   await user.click(screen.getAllByRole("button", { name: "Delete group" }).at(-1)!);
   await waitFor(() => expect(mock).toHaveBeenCalledWith("delete_group", { cluster: "demo", group: "billing" }));
   await waitFor(() => expect(mock).toHaveBeenCalledWith("snapshot", { hideInternal: true }));
+  await act(async () => {});
   expect(screen.queryByText("stranger")).not.toBeInTheDocument();
 });
