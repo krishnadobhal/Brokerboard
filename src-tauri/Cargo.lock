@@ -3,6 +3,23 @@
 version = 4
 
 [[package]]
+name = "BrokerBoard"
+version = "0.3.0"
+dependencies = [
+ "anyhow",
+ "base64 0.22.1",
+ "keyring",
+ "memory-stats",
+ "rdkafka",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+]
+
+[[package]]
 name = "adler2"
 version = "2.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2011,23 +2028,6 @@ checksum = "72c22d99362c7aac7d77efab6b49c2181674b165d7e6e7c755b3432ded64bf51"
 dependencies = [
  "serde",
  "serde_json",
-]
-
-[[package]]
-name = "kafka-visualizer"
-version = "0.2.1"
-dependencies = [
- "anyhow",
- "base64 0.22.1",
- "keyring",
- "memory-stats",
- "rdkafka",
- "serde",
- "serde_json",
- "tauri",
- "tauri-build",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
 ]
 
 [[package]]

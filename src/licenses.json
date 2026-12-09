@@ -2040,6 +2040,12 @@
   "source": "crates.io"
  },
  {
+  "name": "sileo",
+  "version": "0.1.6",
+  "license": "MIT",
+  "source": "npm"
+ },
+ {
   "name": "simd-adler32",
   "version": "0.3.10",
   "license": "MIT",
