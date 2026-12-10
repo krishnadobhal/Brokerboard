@@ -179,3 +179,11 @@ describe("language", () => {
     expect(languageTag("fr", "de-DE")).toBe("fr");
   });
 });
+
+it("assistant defaults and sanitising", async () => {
+  const { sanitize, DEFAULTS, ASSISTANT_COMMANDS } = await import("./settings");
+  expect(DEFAULTS).toMatchObject({ assistantEnabled: true, assistantAgent: "claude", assistantOffsetAtTime: true, assistantPayloadsDefault: false, assistantCommands: ASSISTANT_COMMANDS });
+  const s = sanitize({ assistantAgent: "nope", assistantCommands: { claude: "x", codex: 5 } });
+  expect(s.assistantAgent).toBe("claude");
+  expect(s.assistantCommands).toEqual({ claude: "x", codex: ASSISTANT_COMMANDS.codex });
+});

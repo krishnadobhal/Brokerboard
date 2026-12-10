@@ -40,6 +40,9 @@ impl ClusterReader for ScaleReader {
     fn topic_configs(&self, _: &str) -> Result<Vec<RawConfig>> {
         Ok(vec![])
     }
+    fn offsets_for_times(&self, _: &str, _: &[i32], _: i64) -> Result<Vec<(i32, Option<i64>)>> {
+        Err(anyhow::anyhow!("not supported"))
+    }
     fn snapshot(&self) -> Result<RawSnapshot> {
         let t = self.tick.fetch_add(1, Ordering::SeqCst);
         let per = PARTITIONS / self.topics;

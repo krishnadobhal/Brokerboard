@@ -1,5 +1,6 @@
 // Typed wrappers over the Tauri commands. Types mirror the Rust JSON (camelCase).
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { getAllowWritesCache, setAllowWritesCache } from "./writes";
 
 export type Security = "plaintext" | "ssl" | "saslPlaintext" | "saslSsl";
@@ -129,3 +130,22 @@ export const produce = (topic: string, partition: number | null, key: string | n
   write<{ partition: number; offset: number }>("produce", { topic, partition, key, headers, payload });
 /** Write. Deletes a consumer group from `cluster` (the backend refuses if another is active); the broker refuses while it has members (NonEmptyGroup). */
 export const deleteGroup = (cluster: string, group: string) => write<void>("delete_group", { cluster, group });
+
+// Chat assistant (read-only, not a write): contract in docs/chat/contract.md.
+export type ChatErrorCode = "agent_not_found" | "agent_start_failed" | "agent_auth_required" | "agent_crashed" | "agent_timeout" | "not_connected" | "cluster_mismatch" | "chat_not_found" | "busy" | "internal";
+export type ChatContext = { screen: "flow" | "topics" | "consumers" | "messages" | "settings"; topic?: string; group?: string; partition?: number };
+export type ChatEvent =
+  | { kind: "status"; state: "starting" | "ready" | "busy" | "idle" }
+  | { kind: "delta"; text: string }
+  | { kind: "tool"; id: string; name: string; state: "running" | "done" | "failed" }
+  | { kind: "done"; stopReason: "end_turn" | "cancelled" }
+  | { kind: "error"; code: ChatErrorCode; message: string }
+  | { kind: "ended"; reason: "user" | "cluster_switch" | "disconnect" | "exit" | "crashed" | "cancel_timeout" };
+export type ChatEventMsg = { chatId: string } & ChatEvent;
+export const chatStart = (cluster: string, agent: "claude" | "codex", command: string, offsetAtTime: boolean) =>
+  invoke<{ chatId: string }>("chat_start", { cluster, agent, command, offsetAtTime });
+export const chatSend = (chatId: string, text: string, context: ChatContext) => invoke<void>("chat_send", { chatId, text, context });
+export const chatCancel = (chatId: string) => invoke<void>("chat_cancel", { chatId });
+export const chatPayloads = (chatId: string, on: boolean) => invoke<void>("chat_payloads", { chatId, on });
+export const chatEnd = (chatId: string) => invoke<void>("chat_end", { chatId });
+export const onChatEvent = (cb: (e: ChatEventMsg) => void): Promise<UnlistenFn> => listen<ChatEventMsg>("chat-event", (e) => cb(e.payload));
