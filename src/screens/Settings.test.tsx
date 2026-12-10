@@ -38,7 +38,7 @@ it("renders the sidebar and heading from a loaded de pack", async () => {
 
 it("lists every group in the sidebar and opens on Appearance", () => {
   const d = open();
-  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Advanced", "About"]) {
+  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Assistant", "Advanced", "About"]) {
     expect(within(d).getByRole("button", { name: g })).toBeTruthy();
   }
   expect(within(d).getByText("Color scheme")).toBeTruthy();
