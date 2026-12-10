@@ -3,6 +3,7 @@ import { setAllowWritesCache } from "../lib/writes";
 import { useState } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import type { MessageRow, MessagePage, Row, Snapshot } from "../lib/api";
 import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
@@ -12,7 +13,10 @@ import { bookmarks } from "../utils/saved";
 import { resetSettings, setSettings } from "../lib/settings";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 const mock = vi.mocked(invoke);
+// live search-event listeners; unlisten removes one
+let listeners: { fn: (e: { payload: unknown }) => void; off: ReturnType<typeof vi.fn> }[] = [];
 
 const snap: Snapshot = {
   brokerList: [],
@@ -57,6 +61,12 @@ beforeEach(() => {
   vi.useFakeTimers();
   mock.mockReset();
   mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : undefined));
+  listeners = [];
+  vi.mocked(listen).mockImplementation(async (_n, fn) => {
+    const l = { fn: fn as (e: { payload: unknown }) => void, off: vi.fn(() => void (listeners = listeners.filter((x) => x !== l))) };
+    listeners.push(l);
+    return l.off;
+  });
   setAllowWritesCache(true); // Produce and Replay write, so they only show with writes allowed
 });
 afterEach(() => {
@@ -394,4 +404,161 @@ it("with nothing checked, Replay sends the detail-selected message", async () =>
   pick("Target topic", "orders");
   fireEvent.click(screen.getByRole("button", { name: "Review" }));
   expect(screen.getByText("Replay 1 message to topic orders?")).toBeInTheDocument();
+});
+
+// Seek: time button opens the calendar, Apply seeks this partition
+const seeks = () => mock.mock.calls.filter((c) => c[0] === "seek_time").map((c) => c[1] as { topic: string; partition: number; tsMs: number });
+const seekApply = async (to: number | null) => {
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : cmd === "seek_time" ? to : undefined));
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Pick date and time" })).getByRole("button", { name: "Apply" }));
+  await tick(0);
+};
+
+it("seek Apply calls seek_time for the selected partition, then reads from the returned offset", async () => {
+  await seekApply(420);
+  expect(seeks()).toEqual([{ topic: "orders", partition: 0, tsMs: expect.any(Number) }]);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 420, limit: 200 });
+  expect(screen.queryByRole("dialog", { name: "Pick date and time" })).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("seek clamps the offset to the partition low", async () => {
+  await seekApply(-5);
+  expect(reads().at(-1)?.from).toBe(0);
+});
+
+it("seek null loads the newest page and shows the notice", async () => {
+  await seekApply(null);
+  expect(reads().at(-1)).toEqual({ topic: "orders", partition: 0, from: 800, limit: 200 });
+  expect(screen.getByRole("status")).toHaveTextContent("No message at or after that time");
+});
+
+it("seek uses the selected partition and an outside click closes the calendar", async () => {
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : cmd === "seek_time" ? 10 : undefined));
+  await setup();
+  fireEvent.click(screen.getByRole("tab", { name: "P1" }));
+  await tick(0);
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  fireEvent.mouseDown(document.body);
+  expect(screen.queryByRole("dialog", { name: "Pick date and time" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+  await tick(0);
+  expect(seeks()[0].partition).toBe(1);
+});
+
+// Search partition: scan events stream into the list
+const emit = (payload: object) => act(() => listeners.forEach((l) => l.fn({ payload })));
+const starts = () => mock.mock.calls.filter((c) => c[0] === "search_start").map((c) => c[1]);
+const cancels = () => mock.mock.calls.filter((c) => c[0] === "search_cancel").map((c) => c[1]);
+const startSearch = async (q = "") => {
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : cmd === "search_start" ? "j1" : undefined));
+  const r = await setup();
+  if (q) fireEvent.change(screen.getByLabelText("Filter"), { target: { value: q } });
+  fireEvent.click(screen.getByRole("button", { name: "Search partition" }));
+  await tick(0);
+  return r;
+};
+
+it("search starts a scan with the filter query and streams matches with progress", async () => {
+  await startSearch("order");
+  expect(starts()).toEqual([{ topic: "orders", partition: 0, query: "order" }]);
+  await emit({ jobId: "j1", type: "matches", rows: [msg(900), msg(890)] });
+  await emit({ jobId: "j1", type: "progress", scanned: 1500, matches: 2 });
+  expect(screen.getByText("order-900")).toBeInTheDocument();
+  expect(screen.queryByText("order-999")).toBeNull(); // page rows are gone
+  expect(screen.getByRole("status", { name: "Search status" })).toHaveTextContent("Scanned 1,500 messages, 2 matches");
+  await emit({ jobId: "j1", type: "matches", rows: [msg(800)] });
+  expect(screen.getByText("order-800")).toBeInTheDocument();
+  expect(screen.getByText("order-890")).toBeInTheDocument();
+});
+
+it("search ignores events of another job", async () => {
+  await startSearch();
+  await emit({ jobId: "other", type: "matches", rows: [msg(1)] });
+  expect(screen.queryByText("order-1")).toBeNull();
+});
+
+it("search mode pauses the live tail", async () => {
+  await startSearch();
+  expect(screen.getByRole("checkbox", { name: "Live tail" })).toBeDisabled();
+});
+
+it("Stop cancels the job, keeps rows and shows the reason", async () => {
+  await startSearch();
+  await emit({ jobId: "j1", type: "matches", rows: [msg(900)] });
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(cancels()).toEqual([{ jobId: "j1" }]);
+  await emit({ jobId: "j1", type: "done", reason: "cancelled", next: 850 });
+  expect(screen.getByText("order-900")).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "Search status" })).toHaveTextContent("Stopped");
+  expect(screen.queryByRole("button", { name: "Stop" })).toBeNull();
+});
+
+it("Continue resumes below the next offset and keeps earlier rows", async () => {
+  await startSearch("order");
+  await emit({ jobId: "j1", type: "matches", rows: [msg(900)] });
+  await emit({ jobId: "j1", type: "done", reason: "scanCap", next: 700 });
+  expect(screen.getByRole("status", { name: "Search status" })).toHaveTextContent("scan limit");
+  mock.mockImplementation(async (cmd: string) => (cmd === "search_start" ? "j2" : undefined));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await tick(0);
+  expect(starts().at(-1)).toEqual({ topic: "orders", partition: 0, query: "order", before: 700 });
+  await emit({ jobId: "j2", type: "matches", rows: [msg(600)] });
+  expect(screen.getByText("order-900")).toBeInTheDocument();
+  expect(screen.getByText("order-600")).toBeInTheDocument();
+});
+
+it("a finished scan offers no Continue", async () => {
+  await startSearch();
+  await emit({ jobId: "j1", type: "done", reason: "finished", next: null });
+  expect(screen.queryByRole("button", { name: "Continue" })).toBeNull();
+  expect(screen.getByRole("button", { name: "Clear" })).toBeInTheDocument();
+});
+
+it("matches that arrive before the job id is known are kept", async () => {
+  let id!: (v: string) => void;
+  mock.mockImplementation((cmd: string) => (cmd === "read_messages" ? Promise.resolve(lastPage) : cmd === "search_start" ? new Promise((r) => (id = r as (v: string) => void)) : Promise.resolve(undefined)));
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Search partition" }));
+  await emit({ jobId: "j1", type: "matches", rows: [msg(900)] });
+  await act(async () => id("j1"));
+  expect(screen.getByText("order-900")).toBeInTheDocument();
+});
+
+it("Clear cancels a running job and returns to the normal page", async () => {
+  await startSearch();
+  await emit({ jobId: "j1", type: "matches", rows: [msg(900)] });
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  await tick(0);
+  expect(cancels()).toEqual([{ jobId: "j1" }]);
+  expect(screen.queryByRole("status", { name: "Search status" })).toBeNull();
+  expect(screen.getByText("order-999")).toBeInTheDocument();
+  expect(screen.queryByText("order-900")).toBeNull();
+  expect(screen.getByRole("checkbox", { name: "Live tail" })).toBeEnabled();
+});
+
+it("the page filter still reloads the page when no search runs", async () => {
+  await setup();
+  fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "x" } });
+  await tick(300);
+  expect(reads().at(-1)).toMatchObject({ from: 800 });
+  expect(reads().length).toBe(2);
+});
+
+it("the search listener is removed on unmount and on partition change, cancelling the job", async () => {
+  const r = await startSearch();
+  expect(listeners.length).toBe(1);
+  const first = listeners[0];
+  fireEvent.click(screen.getByRole("tab", { name: "P1" }));
+  await tick(0);
+  expect(first.off).toHaveBeenCalled();
+  expect(cancels()).toEqual([{ jobId: "j1" }]);
+  expect(screen.queryByRole("status", { name: "Search status" })).toBeNull();
+  expect(listeners.length).toBe(1);
+  const second = listeners[0];
+  r.unmount();
+  expect(second.off).toHaveBeenCalled();
 });
