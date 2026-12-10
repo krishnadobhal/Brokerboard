@@ -2,6 +2,7 @@ pub mod chat;
 pub mod kafka;
 pub mod model;
 pub mod reader;
+pub mod search;
 pub mod store;
 
 pub use kafka::RdkafkaReader;
@@ -182,11 +183,76 @@ pub fn read_with(
     let raw = reader
         .read_messages(topic, partition, from, limit.min(MAX_PAGE))
         .map_err(err)?;
-    // filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
+    // filters this page only; whole-partition search is `search::scan`.
     // Step 3: decode messages, mark offset gaps
     let page = to_page_with(raw, from, key_as);
     // Step 4: filter rows by search text
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
+}
+
+/// Blocking. First offset at or after `ts_ms`; None when no message is that new.
+pub fn seek_time(state: &Shared, topic: &str, partition: i32, ts_ms: i64) -> Result<Option<i64>, String> {
+    // Step 1: clone reader, release lock
+    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 2: ask the broker for the offset
+    let got = reader.offsets_for_times(topic, &[partition], ts_ms).map_err(err)?;
+    Ok(got.into_iter().find(|(p, _)| *p == partition).and_then(|(_, o)| o))
+}
+
+/// Running partition searches, by job id.
+#[derive(Default)]
+pub struct SearchState {
+    jobs: Arc<Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+pub type SearchEmit = Arc<dyn Fn(search::Envelope) + Send + Sync>;
+
+impl SearchState {
+    /// Cancel any running job, then scan on a blocking thread; returns the job id.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(&self, state: &Shared, topic: &str, partition: i32, query: &str, key_as: KeyAs, before: Option<i64>, emit: SearchEmit) -> Result<String, String> {
+        use std::sync::atomic::Ordering;
+        // Step 1: bounds from the last snapshot, like the chat tools
+        let (reader, low, high) = {
+            let g = state.lock().unwrap();
+            let c = g.as_ref().ok_or(NOT_CONNECTED)?;
+            let t = c.last.as_ref().ok_or("no snapshot yet")?.topics.iter().find(|t| t.name == topic).ok_or_else(|| format!("unknown topic {topic}"))?;
+            let p = t.partitions.iter().find(|x| x.id == partition).ok_or_else(|| format!("{topic} has no partition {partition}"))?;
+            (c.reader.clone(), p.low, p.high)
+        };
+        // Step 2: one job at a time
+        self.cancel_all();
+        let id = format!("s{}", self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.jobs.lock().unwrap().insert(id.clone(), flag.clone());
+        // Step 3: scan off the caller's thread
+        let (jobs, job, topic, query) = (self.jobs.clone(), id.clone(), topic.to_string(), query.to_string());
+        spawn_blocking(move || {
+            let mut send = |event| emit(search::Envelope { job_id: job.clone(), event });
+            if let Err(e) = search::scan(reader.as_ref(), &topic, partition, low, high, &query, key_as, before, &flag, &mut send, &search::Caps::default()) {
+                // a failed read still ends the job
+                send(search::SearchEvent::Done { reason: search::Stop::Finished, next: None });
+                eprintln!("search failed: {e:#}");
+            }
+            jobs.lock().unwrap().remove(&job);
+        });
+        Ok(id)
+    }
+
+    /// Unknown ids are ignored.
+    pub fn cancel(&self, id: &str) {
+        if let Some(f) = self.jobs.lock().unwrap().get(id) {
+            f.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Cluster switch, disconnect.
+    pub fn cancel_all(&self) {
+        for f in self.jobs.lock().unwrap().values() {
+            f.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
 }
 
 /// Blocking: one describe-configs round trip. Changes nothing.
@@ -288,6 +354,7 @@ mod commands {
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
         chats: tauri::State<'_, chat::ChatState>,
+        searches: tauri::State<'_, super::SearchState>,
         id: String,
         request_timeout_secs: Option<u64>,
         connect_timeout_secs: Option<u64>,
@@ -320,6 +387,7 @@ mod commands {
         // Step 6: end chats on cluster switch; a new connection replaces the cluster the chats were bound to
         if opened.is_ok() {
             chats.end_all(chat::EndReason::ClusterSwitch);
+            searches.cancel_all();
         }
         opened
     }
@@ -331,23 +399,60 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn connect_demo(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>) -> Result<ClusterInfo, String> {
+    pub async fn connect_demo(
+        state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
+        searches: tauri::State<'_, super::SearchState>,
+    ) -> Result<ClusterInfo, String> {
         let state = state.inner().clone();
         // Step 1: open demo cluster
         let opened = spawn_blocking(move || super::connect_demo(&state)).await.map_err(err)?;
         // Step 2: end chats on switch
         if opened.is_ok() {
             chats.end_all(chat::EndReason::ClusterSwitch);
+            searches.cancel_all();
         }
         opened
     }
 
     #[tauri::command]
-    pub fn disconnect(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>) {
+    pub fn disconnect(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>, searches: tauri::State<'_, super::SearchState>) {
         // Step 1: drop connection
         super::disconnect(&state);
-        // Step 2: end all chats
+        // Step 2: end all chats and searches
+        searches.cancel_all();
         chats.end_all(chat::EndReason::Disconnect)
+    }
+
+    /// First offset at or after a time; None if none that new.
+    #[tauri::command]
+    pub async fn seek_time(state: tauri::State<'_, Shared>, topic: String, partition: i32, ts_ms: i64) -> Result<Option<i64>, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::seek_time(&state, &topic, partition, ts_ms)).await.map_err(err)?
+    }
+
+    /// Start a partition search; events arrive as `search-event`.
+    #[tauri::command]
+    pub fn search_start(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        searches: tauri::State<'_, super::SearchState>,
+        topic: String,
+        partition: i32,
+        query: String,
+        key_as: Option<KeyAs>,
+        before: Option<i64>,
+    ) -> Result<String, String> {
+        use tauri::Emitter;
+        let emit: super::SearchEmit = Arc::new(move |e| {
+            let _ = app.emit("search-event", e);
+        });
+        searches.start(&state, &topic, partition, &query, key_as.unwrap_or_default(), before, emit)
+    }
+
+    #[tauri::command]
+    pub fn search_cancel(searches: tauri::State<'_, super::SearchState>, job_id: String) {
+        searches.cancel(&job_id)
     }
 
     #[tauri::command]
@@ -486,6 +591,7 @@ pub fn run() {
         // Step 3: add empty shared connection state
         .manage(Shared::default())
         .manage(chat::ChatState::default())
+        .manage(SearchState::default())
         // Step 4: expose commands to the frontend
         .invoke_handler(tauri::generate_handler![
             commands::list_clusters,
@@ -508,7 +614,10 @@ pub fn run() {
             commands::chat_send,
             commands::chat_cancel,
             commands::chat_payloads,
-            commands::chat_end
+            commands::chat_end,
+            commands::seek_time,
+            commands::search_start,
+            commands::search_cancel
         ])
         // Step 5: embed assets, start the window
         .build(tauri::generate_context!())
