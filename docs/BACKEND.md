@@ -25,6 +25,11 @@ Interface: `docs/chat/contract.md`. Agent notes: `docs/chat/agents.md`.
 - Message payloads only flow when the per-chat toggle is on (cap 50 messages of 4 KB). `offset_at_time` is metadata, gated by the Settings switch (`tool_disabled`).
 - Chats end on cluster switch, disconnect and app exit; the whole agent process tree is killed.
 
+## Seek and partition search (`src-tauri/src/search.rs`, read-only)
+- `scan()` reads one partition newest-first in `WINDOW` (500) offset windows, filters with `filter_rows`, and emits `SearchEvent` (`Matches`, `Progress`, `Done { reason: Stop, next }`). Caps: `MAX_MATCHES` 200, `MAX_SCANNED` 200_000, `BUDGET_SECS` 60, bundled in `Caps` (default from the constants, tests shrink them). `Stop` = Finished, MatchCap, ScanCap, Budget, Cancelled; `next` is the offset to resume from (pass as `before`).
+- `Envelope` tags each event with the job id. Commands: `seek_time` (first offset at or after a timestamp), `search_start` (returns the job id, emits `search-event`), `search_cancel`. `SearchState` holds the running jobs and their cancel flags.
+- `connect`, `connect_demo` and `disconnect` cancel all searches (`cancel_all`).
+
 ## Tests
 - Test first. Integration tests in `src-tauri/tests` (`app.rs`, `data_layer.rs`), load tests are `#[ignore]` (`load.rs`, `scale.rs`).
 - Run `cargo test` in `src-tauri`. Add `%USERPROFILE%\.cargo\bin` to PATH and redirect output to a file: linker warnings flood the console.
