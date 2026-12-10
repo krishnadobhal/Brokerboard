@@ -284,6 +284,17 @@ impl ClusterReader for RdkafkaReader {
             taken_at_ms, topics, groups })
     }
 
+    fn offsets_for_times(&self, topic: &str, partitions: &[i32], ts_ms: i64) -> Result<Vec<(i32, Option<i64>)>> {
+        // Step 1: one timestamp per partition
+        let mut tpl = TopicPartitionList::new();
+        for &p in partitions {
+            tpl.add_partition_offset(topic, p, Offset::Offset(ts_ms))?;
+        }
+        // Step 2: ask the broker; End means no message that new
+        let got = self.consumer(None)?.offsets_for_times(tpl, self.timeout)?;
+        Ok(got.elements().iter().map(|e| (e.partition(), if let Offset::Offset(o) = e.offset() { Some(o) } else { None })).collect())
+    }
+
     /// Group-less consumer, manual `assign` at `from`, polled until `limit`, the high watermark,
     /// or a short time budget.
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
