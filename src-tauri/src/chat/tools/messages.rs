@@ -1,7 +1,7 @@
 //! read_messages, search_messages, offset_at_time, sample_topic. Read-only; the first three need the chat's payload toggle.
 
 use super::{arg_str, arg_usize, def, find_topic, iso, req_str, view};
-use crate::chat::mcp::{ToolCtx, ToolDef, ToolError, MESSAGES_TIMEOUT};
+use crate::chat::mcp::{deadline, ToolCtx, ToolDef, ToolError, MESSAGES_TIMEOUT};
 use crate::{filter_rows, to_page_with, KeyAs, MessageRow, RawMessage, Row};
 use serde_json::{json, Value};
 use std::sync::{atomic::Ordering, Mutex};
@@ -77,9 +77,30 @@ fn msg(p: i32, m: &MessageRow) -> Value {
     json!({ "partition": p, "offset": m.offset, "timestamp": m.timestamp_ms.map(iso), "key": key, "value": value, "headers": headers, "truncated": vt || kt })
 }
 
-/// Take the single message slot; a second call waits its turn.
-fn one_at_a_time() -> std::sync::MutexGuard<'static, ()> {
-    ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner())
+fn timed_out() -> ToolError {
+    ToolError::new("timeout", "the call ran out of time")
+}
+
+/// The call's time budget is spent (always false outside the MCP server).
+fn expired() -> bool {
+    deadline().is_some_and(|d| std::time::Instant::now() >= d)
+}
+
+/// Take the single message slot; a second call waits its turn, but not past its own deadline (a timed-out call must not keep queueing).
+fn one_at_a_time() -> Result<std::sync::MutexGuard<'static, ()>, ToolError> {
+    loop {
+        match ONE_AT_A_TIME.try_lock() {
+            Ok(g) => return Ok(g),
+            Err(std::sync::TryLockError::Poisoned(e)) => return Ok(e.into_inner()),
+            Err(_) if expired() => return Err(timed_out()),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(5)),
+        }
+    }
+}
+
+/// Last look before results leave: the user may have turned payloads off while the call waited or read.
+fn release(ctx: &ToolCtx, v: Value) -> Result<Value, ToolError> {
+    gate(ctx).map(|_| v)
 }
 
 fn read_messages(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
@@ -93,11 +114,11 @@ fn read_messages(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
     let n = count_arg(&args)?;
     let from = arg_usize(&args, "offset")?.map_or((high - n as i64).max(0), |o| o as i64);
     // Step 2: read from the broker
-    let _slot = one_at_a_time();
+    let _slot = one_at_a_time()?;
     let raw = ctx.reader()?.read_messages(&name, p, from, n).map_err(reader_err)?;
     // Step 3: shape
     let out: Vec<Value> = rows(raw, from, KeyAs::Text).iter().map(|m| msg(p, m)).collect();
-    Ok(json!({ "topic": name, "messages": out, "asOf": v.as_of }))
+    release(ctx, json!({ "topic": name, "messages": out, "asOf": v.as_of }))
 }
 
 fn search_messages(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
@@ -125,17 +146,17 @@ fn search_messages(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
     };
     // Step 2: scan the tail of each partition in chunks, newest range only
     let reader = ctx.reader()?;
-    let _slot = one_at_a_time();
+    // stop 2 s before the tool timeout so the caller gets partial matches, not an error; queueing counts against it
+    let scan_end = deadline().map_or_else(|| std::time::Instant::now() + MESSAGES_TIMEOUT.saturating_sub(std::time::Duration::from_secs(2)), |d| d.checked_sub(std::time::Duration::from_secs(2)).unwrap_or(d));
+    let _slot = one_at_a_time()?;
     let q = text.to_lowercase();
     let has = |x: &str| x.to_lowercase().contains(&q);
     let (mut matches, mut scanned, mut partial) = (vec![], 0usize, false);
-    // stop 2 s before the tool timeout so the caller gets partial matches, not an error
-    let deadline = std::time::Instant::now() + MESSAGES_TIMEOUT.saturating_sub(std::time::Duration::from_secs(2));
     'parts: for p in parts {
         let (low, high) = bounds(t, p)?;
         let mut from = low.max(high - MAX_SCAN);
         while from < high {
-            if std::time::Instant::now() >= deadline {
+            if std::time::Instant::now() >= scan_end {
                 partial = true;
                 break 'parts;
             }
@@ -160,7 +181,7 @@ fn search_messages(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
             }
         }
     }
-    Ok(json!({ "topic": name, "matches": matches, "scanned": scanned, "partial": partial, "asOf": v.as_of }))
+    release(ctx, json!({ "topic": name, "matches": matches, "scanned": scanned, "partial": partial, "asOf": v.as_of }))
 }
 
 /// `YYYY-MM-DDTHH:MM:SS[.fff](Z|+hh:mm|-hh:mm)` to epoch milliseconds.
@@ -209,7 +230,7 @@ fn offset_at_time(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
     let t = find_topic(&v.snap, &name)?;
     // Step 2: ask the broker; no message that new -> the end offset
     let ids: Vec<i32> = t.partitions.iter().map(|p| p.id).collect();
-    let _slot = one_at_a_time();
+    let _slot = one_at_a_time()?;
     let got = ctx.reader()?.offsets_for_times(&name, &ids, ts).map_err(reader_err)?;
     let offsets: Vec<Value> = got.into_iter().map(|(p, o)| json!({ "partition": p, "offset": o.or_else(|| bounds(t, p).ok().map(|b| b.1)) })).collect();
     Ok(json!({ "topic": name, "offsets": offsets, "asOf": v.as_of }))
@@ -224,9 +245,12 @@ fn sample_topic(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
     let n = count_arg(&args)?;
     // Step 2: the last `n` of every partition
     let reader = ctx.reader()?;
-    let _slot = one_at_a_time();
+    let _slot = one_at_a_time()?;
     let mut all = vec![];
     for p in &t.partitions {
+        if expired() {
+            return Err(timed_out());
+        }
         let from = p.low.max(p.high - n as i64);
         let raw = reader.read_messages(&name, p.id, from, n).map_err(reader_err)?;
         all.extend(rows(raw, from, KeyAs::Text).into_iter().map(|m| (p.id, m)));
@@ -234,5 +258,5 @@ fn sample_topic(ctx: &ToolCtx, args: Value) -> Result<Value, ToolError> {
     // Step 3: newest first across partitions
     all.sort_by_key(|(_, m)| std::cmp::Reverse(m.timestamp_ms));
     let out: Vec<Value> = all.iter().take(n).map(|(p, m)| msg(*p, m)).collect();
-    Ok(json!({ "topic": name, "messages": out, "asOf": v.as_of }))
+    release(ctx, json!({ "topic": name, "messages": out, "asOf": v.as_of }))
 }

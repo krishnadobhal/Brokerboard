@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
-    sync::{atomic::AtomicBool, atomic::Ordering, Arc, Mutex},
+    sync::{atomic::AtomicBool, atomic::AtomicU64, atomic::Ordering, Arc, Mutex},
     time::Duration,
 };
 use tokio::sync::{mpsc, oneshot};
@@ -207,6 +207,8 @@ struct Chat {
     payloads: Arc<AtomicBool>,
     offset_at_time: bool,
     busy: Arc<AtomicBool>,
+    /// bumped by every `send`; a cancel watchdog only acts on the turn it was started for
+    turn: AtomicU64,
     ended: AtomicBool,
     live: Mutex<Option<Live>>,
     /// serialises the lazy start
@@ -282,7 +284,16 @@ impl Chat {
             busy: self.busy.clone(),
         };
         let live = Live { tx: tx.clone(), pid, cwd: cwd.clone(), mcp, stopped: stopped.clone() };
-        *self.live.lock().unwrap_or_else(|e| e.into_inner()) = Some(live);
+        {
+            // `terminate` sets `ended` before it takes `live`, so checking under the lock leaves no gap
+            let mut slot = self.live.lock().unwrap_or_else(|e| e.into_inner());
+            if self.ended.load(Ordering::SeqCst) {
+                drop(slot);
+                live.teardown();
+                return Err(ChatError::new("agent_crashed", "the chat ended while starting"));
+            }
+            *slot = Some(live);
+        }
         tokio::spawn(acp::run(stdin, stdout, params));
         // Step 5: watch for crash
         let me = self.clone();
@@ -355,6 +366,7 @@ impl ChatState {
             payloads: Arc::new(AtomicBool::new(false)),
             offset_at_time: offset_at_time.unwrap_or(true),
             busy: Arc::new(AtomicBool::new(false)),
+            turn: AtomicU64::new(0),
             ended: AtomicBool::new(false),
             live: Mutex::new(None),
             starting: tokio::sync::Mutex::new(()),
@@ -375,6 +387,7 @@ impl ChatState {
         if chat.busy.swap(true, Ordering::SeqCst) {
             return Err(ChatError::new("busy", "a prompt is already running"));
         }
+        chat.turn.fetch_add(1, Ordering::SeqCst);
         let sent = async {
             // Step 3: start agent if needed
             let tx = chat.ensure_live().await?;
@@ -395,10 +408,11 @@ impl ChatState {
         if let Some(tx) = chat.sender() {
             // Step 1: ask agent to cancel
             let _ = tx.send(Cmd::Cancel);
-            // Step 2: kill after grace
+            // Step 2: kill after grace, unless that turn ended (a newer turn is not ours to kill)
+            let turn = chat.turn.load(Ordering::SeqCst);
             tokio::spawn(async move {
                 tokio::time::sleep(CANCEL_GRACE).await;
-                if chat.busy.load(Ordering::SeqCst) && !chat.ended.load(Ordering::SeqCst) {
+                if chat.turn.load(Ordering::SeqCst) == turn && chat.busy.load(Ordering::SeqCst) && !chat.ended.load(Ordering::SeqCst) {
                     chat.say(ChatEvent::Error { code: "agent_timeout", message: "the agent did not stop after cancel".into() });
                     chat.terminate(EndReason::CancelTimeout);
                 }

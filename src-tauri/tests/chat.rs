@@ -321,6 +321,42 @@ async fn cancel_that_is_ignored_kills_the_agent_after_the_grace_period() {
     assert!(gone(pid).await);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_cancel_watchdog_does_not_kill_the_next_turn() {
+    let r = rig();
+    let id = r.start();
+    r.state.send(&id, "slow", &CTX()).await.unwrap();
+    r.state.cancel(&id).unwrap();
+    r.wait("cancelled", |e| e.contains(&ChatEvent::Done { stop_reason: "cancelled" })).await;
+    // turn B starts inside turn A's 5 s grace and is still running when A's watchdog fires
+    r.state.send(&id, "slow", &CTX()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(5600)).await;
+    assert!(!r.events().iter().any(|e| matches!(e, ChatEvent::Error { code: "agent_timeout", .. } | ChatEvent::Ended { .. })), "{:?}", r.events());
+    r.state.end(&id, EndReason::User);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn ending_the_chat_while_it_starts_leaves_no_agent_behind() {
+    let mut r = rig();
+    let state = Arc::new(ChatState::default());
+    let (st, ev) = (state.clone(), r.events.clone());
+    // end the chat from inside the first "starting" event, i.e. before the agent exists
+    r.emit = Arc::new(move |id, e| {
+        let starting = matches!(e, ChatEvent::Status { state: "starting" });
+        ev.lock().unwrap().push((id.to_string(), e));
+        if starting {
+            st.end(id, EndReason::Disconnect);
+        }
+    });
+    let cmd = format!("\"{}\" \"{}\"", mock_path().display(), r.pid_file.display());
+    let id = state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
+    assert!(state.send(&id, "hi", &CTX()).await.is_err());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    if let Ok(s) = std::fs::read_to_string(&r.pid_file) {
+        assert!(gone(s.trim().parse().unwrap()).await, "agent still running after the chat ended");
+    }
+}
+
 // ---- cluster guard ----
 
 #[tokio::test(flavor = "multi_thread")]

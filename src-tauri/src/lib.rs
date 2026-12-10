@@ -126,7 +126,8 @@ pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
     s.cluster = name;
     // Step 4: save as prev and last
     // overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
-    if let Some(c) = state.lock().unwrap().as_mut() {
+    // a poll that finished after the connection was replaced (same reader = same connection) is dropped.
+    if let Some(c) = state.lock().unwrap().as_mut().filter(|c| Arc::ptr_eq(&c.reader, &reader)) {
         c.history.record(raw.taken_at_ms, &s.groups);
         c.prev = Some(raw);
         c.last = Some(s.clone());

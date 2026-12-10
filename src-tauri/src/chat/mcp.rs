@@ -29,6 +29,24 @@ pub const ALLOWED: &[&str] = &[
 pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MESSAGES_TIMEOUT: Duration = Duration::from_secs(20);
 
+thread_local! {
+    static DEADLINE: std::cell::Cell<Option<std::time::Instant>> = const { std::cell::Cell::new(None) };
+}
+
+/// The end of the running tool call's time budget. Dropping the join handle on timeout does not stop a blocking tool, so tools check this themselves.
+/// `None` outside the MCP server (direct calls in tests).
+pub fn deadline() -> Option<std::time::Instant> {
+    DEADLINE.with(|d| d.get())
+}
+
+/// Run `f` on this thread with `deadline()` set to `end`.
+pub fn with_deadline<T>(end: std::time::Instant, f: impl FnOnce() -> T) -> T {
+    let prev = DEADLINE.with(|d| d.replace(Some(end)));
+    let out = f();
+    DEADLINE.with(|d| d.set(prev));
+    out
+}
+
 /// What a tool sees. One per chat, bound to the cluster the chat was started on.
 pub struct ToolCtx {
     pub shared: Shared,
@@ -150,7 +168,8 @@ impl ServerHandler for Bridge {
             // Step 2: run on blocking thread
             let (run, timeout) = (def.run, def.timeout);
             let args = Value::Object(req.arguments.unwrap_or_default());
-            let job = tokio::task::spawn_blocking(move || run(&ctx, args));
+            let end = std::time::Instant::now() + timeout;
+            let job = tokio::task::spawn_blocking(move || with_deadline(end, || run(&ctx, args)));
             // Step 3: apply timeout, map errors
             let out = match tokio::time::timeout(timeout, job).await {
                 Ok(Ok(r)) => r,

@@ -65,3 +65,54 @@ it("stop cancels the running turn", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(api.chatCancel).toHaveBeenCalledWith("c1");
 });
+
+it("closed drawer is not displayed as flex", () => {
+  const { container } = render(<ChatDrawer cluster="k" context={{ screen: "flow" }} hidden={true} onLink={vi.fn()} />);
+  const aside = container.querySelector("aside")!;
+  expect(aside).toHaveClass("hidden");
+  expect(aside).not.toHaveClass("flex");
+});
+
+it("markdown images render alt text, never an img", async () => {
+  setup();
+  await ask();
+  ev({ kind: "delta", text: "see ![pixel](https://evil.test/x.png)" });
+  expect(screen.queryByRole("img")).toBeNull();
+  expect(document.querySelector("img")).toBeNull();
+  expect(screen.getByText("pixel")).toBeInTheDocument();
+});
+
+it("Retry resends the prompt that failed, not the latest one", async () => {
+  setup();
+  await ask("q1");
+  ev({ kind: "error", code: "agent_timeout", message: "x" });
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "q2{Enter}");
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalledTimes(2));
+  ev({ kind: "error", code: "agent_timeout", message: "x" });
+  await userEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalledTimes(3));
+  expect(vi.mocked(api.chatSend).mock.calls[2][1]).toBe("q1");
+});
+
+it("payload toggle flipped while the chat is starting is synced before send", async () => {
+  let resolve: (v: { chatId: string }) => void = () => {};
+  vi.mocked(api.chatStart).mockReturnValue(new Promise((r) => (resolve = r)));
+  setup();
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  await userEvent.click(screen.getByRole("switch", { name: "Include message contents" }));
+  resolve({ chatId: "c1" });
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalled());
+  expect(api.chatPayloads).toHaveBeenCalledWith("c1", true);
+});
+
+it("payload toggle turned off while the chat is starting is synced as off", async () => {
+  let resolve: (v: { chatId: string }) => void = () => {};
+  vi.mocked(api.chatStart).mockReturnValue(new Promise((r) => (resolve = r)));
+  setup();
+  await userEvent.click(screen.getByRole("switch", { name: "Include message contents" }));
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  await userEvent.click(screen.getByRole("switch", { name: "Include message contents" }));
+  resolve({ chatId: "c1" });
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalled());
+  expect(api.chatPayloads).toHaveBeenLastCalledWith("c1", false);
+});

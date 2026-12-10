@@ -2,7 +2,8 @@
 use kafka_visualizer::chat::mcp::{self, ToolCtx, ToolError};
 use kafka_visualizer::{connect_demo, open, ClusterReader, FakeReader, Produced, RawConfig, RawMessage, RawSnapshot, Shared};
 use serde_json::{json, Value};
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{atomic::{AtomicBool, AtomicUsize, Ordering}, Arc};
+use std::time::{Duration, Instant};
 
 fn ctx_with(payloads: bool) -> ToolCtx {
     let shared = Shared::default();
@@ -155,4 +156,92 @@ fn values_are_cut_at_4kb_with_marker_and_flag() {
     // a short message is untouched
     let small = ok(&ctx_with(true), "read_messages", json!({ "topic": "orders", "partition": 0, "count": 1 }));
     assert_eq!(small["messages"][0]["truncated"], false);
+}
+
+/// Demo cluster with a hook around every message read: `delay` per read, `reads` counted, `flip` switched off after the read (the user turning payloads off mid-call).
+struct Hooked {
+    inner: FakeReader,
+    delay: Duration,
+    reads: Arc<AtomicUsize>,
+    flip: Option<Arc<AtomicBool>>,
+}
+impl ClusterReader for Hooked {
+    fn snapshot(&self) -> anyhow::Result<RawSnapshot> {
+        self.inner.snapshot()
+    }
+    fn read_messages(&self, t: &str, p: i32, from: i64, limit: usize) -> anyhow::Result<Vec<RawMessage>> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        std::thread::sleep(self.delay);
+        let m = self.inner.read_messages(t, p, from, limit)?;
+        if let Some(f) = &self.flip {
+            f.store(false, Ordering::SeqCst);
+        }
+        Ok(m)
+    }
+    fn topic_configs(&self, t: &str) -> anyhow::Result<Vec<RawConfig>> {
+        self.inner.topic_configs(t)
+    }
+    fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> {
+        self.inner.produce(t, p, k, h, v)
+    }
+    fn delete_group(&self, g: &str) -> anyhow::Result<()> {
+        self.inner.delete_group(g)
+    }
+    fn offsets_for_times(&self, t: &str, p: &[i32], ts: i64) -> anyhow::Result<Vec<(i32, Option<i64>)>> {
+        self.inner.offsets_for_times(t, p, ts)
+    }
+}
+
+fn hooked_ctx(delay_ms: u64, flip: bool) -> (ToolCtx, Arc<AtomicUsize>) {
+    let shared = Shared::default();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let payloads = Arc::new(AtomicBool::new(true));
+    let r = Hooked { inner: FakeReader::new(), delay: Duration::from_millis(delay_ms), reads: reads.clone(), flip: flip.then(|| payloads.clone()) };
+    let cluster = open(&shared, Arc::new(r), None).unwrap().cluster;
+    (ToolCtx { shared, cluster, payloads, offset_at_time: true }, reads)
+}
+
+#[test]
+fn payloads_turned_off_during_a_message_call_discard_the_result() {
+    for (t, a) in [
+        ("read_messages", json!({ "topic": "orders", "partition": 0 })),
+        ("search_messages", json!({ "topic": "orders", "partition": 0, "text": "x", "count": 1 })),
+        ("sample_topic", json!({ "topic": "orders" })),
+    ] {
+        let (c, _) = hooked_ctx(0, true);
+        assert_eq!(call(&c, t, a).unwrap_err().code, "payloads_disabled", "{t}");
+    }
+}
+
+#[test]
+fn sample_topic_stops_at_the_deadline_instead_of_reading_every_partition() {
+    let (c, reads) = hooked_ctx(150, false);
+    let r = mcp::with_deadline(Instant::now() + Duration::from_millis(200), || call(&c, "sample_topic", json!({ "topic": "orders" })));
+    assert_eq!(r.unwrap_err().code, "timeout");
+    assert!(reads.load(Ordering::SeqCst) < 3, "read all {} partitions past the deadline", reads.load(Ordering::SeqCst));
+}
+
+#[test]
+fn a_timed_out_call_waiting_for_the_slot_gives_up_at_its_deadline() {
+    let (c, _) = hooked_ctx(150, false);
+    let c = Arc::new(c);
+    let holder = { let c = c.clone(); std::thread::spawn(move || call(&c, "sample_topic", json!({ "topic": "orders" }))) }; // holds the slot ~450 ms
+    std::thread::sleep(Duration::from_millis(50));
+    let t = Instant::now();
+    let r = mcp::with_deadline(Instant::now() + Duration::from_millis(100), || call(&c, "read_messages", json!({ "topic": "orders", "partition": 0 })));
+    assert_eq!(r.unwrap_err().code, "timeout");
+    assert!(t.elapsed() < Duration::from_millis(300), "waited {:?}", t.elapsed());
+    holder.join().unwrap().unwrap();
+}
+
+#[test]
+fn search_queued_behind_another_call_returns_partial_not_timeout() {
+    let (c, _) = hooked_ctx(150, false);
+    let c = Arc::new(c);
+    let holder = { let c = c.clone(); std::thread::spawn(move || call(&c, "sample_topic", json!({ "topic": "orders" }))) }; // holds the slot ~450 ms
+    std::thread::sleep(Duration::from_millis(50));
+    // outer budget 2.25 s -> scan budget 0.25 s, all spent waiting in the queue
+    let r = mcp::with_deadline(Instant::now() + Duration::from_millis(2250), || call(&c, "search_messages", json!({ "topic": "orders", "text": "no-such-text-zzz" })));
+    assert_eq!(r.unwrap()["partial"], true);
+    holder.join().unwrap().unwrap();
 }
