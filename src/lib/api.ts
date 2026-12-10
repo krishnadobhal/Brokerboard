@@ -149,3 +149,18 @@ export const chatCancel = (chatId: string) => invoke<void>("chat_cancel", { chat
 export const chatPayloads = (chatId: string, on: boolean) => invoke<void>("chat_payloads", { chatId, on });
 export const chatEnd = (chatId: string) => invoke<void>("chat_end", { chatId });
 export const onChatEvent = (cb: (e: ChatEventMsg) => void): Promise<UnlistenFn> => listen<ChatEventMsg>("chat-event", (e) => cb(e.payload));
+
+// ---- seek and partition search (read-only: no write()) ----
+export type SearchStop = "finished" | "matchCap" | "scanCap" | "budget" | "cancelled";
+export type SearchEvent =
+  | { type: "matches"; rows: Row[] }
+  | { type: "progress"; scanned: number; matches: number }
+  | { type: "done"; reason: SearchStop; next: number | null };
+export type SearchEnvelope = { jobId: string } & SearchEvent;
+/** First offset at or after the time; null when no message is that new. */
+export const seekTime = (topic: string, partition: number, tsMs: number) => invoke<number | null>("seek_time", { topic, partition, tsMs });
+/** Newest-first scan of one partition; resolves to the job id. `before` resumes below an offset. */
+export const searchStart = (topic: string, partition: number, query: string, keyAs: KeyAs = "text", before?: number) =>
+  invoke<string>("search_start", { topic, partition, query, ...(keyAs !== "text" ? { keyAs } : {}), ...(before != null ? { before } : {}) });
+export const searchCancel = (jobId: string) => invoke<void>("search_cancel", { jobId });
+export const onSearchEvent = (cb: (e: SearchEnvelope) => void): Promise<UnlistenFn> => listen<SearchEnvelope>("search-event", (e) => cb(e.payload));

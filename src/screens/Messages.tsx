@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/Button";
+import { Calendar } from "../components/Calendar";
 import * as api from "../lib/api";
 import type { ClusterInfo, MessageRow, Row, Snapshot } from "../lib/api";
 import { fmt, fmtRate } from "../utils/flow";
@@ -26,6 +27,10 @@ interface Props {
   /** a bookmark in another topic/partition was chosen: App switches the open partition */
   onOpen?: (o: { topic: string; partition: number; at: number }) => void;
 }
+
+// Banner text per stop reason
+const REASON = { finished: "msg.searchFinished", matchCap: "msg.searchMatchCap", scanCap: "msg.searchScanCap", budget: "msg.searchBudget", cancelled: "msg.searchCancelled" } as const;
+type Search = { running: boolean; scanned: number; matches: number; reason: api.SearchStop | null; next: number | null };
 
 const PREVIEW = 200;
 const HIGHLIGHT_MAX = 50_000;
@@ -64,7 +69,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [goto, setGoto] = useState("");
+  const [cal, setCal] = useState<{ left: number; top: number } | null>(null); // seek calendar anchor
+  const [notice, setNotice] = useState(""); // seek found nothing
+  const seekBtn = useRef<HTMLButtonElement>(null);
   const [tail, setTail] = useState(false);
+  const [search, setSearch] = useState<Search | null>(null); // search mode when set
+  const searchRef = useRef(search);
+  searchRef.current = search;
+  const job = useRef<string | null>(null); // running job id
+  const run = useRef(0); // bumped per start and end
+  const early = useRef<api.SearchEnvelope[] | null>(null); // events before the id arrives
+  const base = useRef({ scanned: 0, matches: 0 }); // totals before a Continue
   const [producing, setProducing] = useState(false);
   const [replaying, setReplaying] = useState(false);
   const [checked, setChecked] = useState<Set<number>>(new Set());
@@ -86,10 +101,20 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const stick = useRef(true); // keep the newest rows in view
   const box = useRef<HTMLDivElement>(null);
 
+  // Leave search mode, cancel a running job
+  const endSearch = () => {
+    run.current++;
+    if (job.current && searchRef.current?.running) api.searchCancel(job.current).catch(() => {});
+    job.current = early.current = null;
+    setSearch(null);
+  };
+
   const load = (from: number, toBottom: boolean) => {
+    endSearch();
     const mine = ++seq.current;
     nextFrom.current = from;
     stick.current = toBottom;
+    setNotice("");
     api.readMessages(topic, partition, from, stRef.current.pageSize, filterRef.current, stRef.current.keyAs).then(
       (p) => {
         if (mine !== seq.current) return;
@@ -120,7 +145,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   useEffect(() => {
     if (firstFilter.current) return void (firstFilter.current = false);
     const p = partRef.current;
-    if (!p) return;
+    if (!p || searchRef.current) return; // search mode keeps its rows
     const timer = setTimeout(() => load(Math.max(p.low, startFrom(p, st.startAt, st.startN, st.pageSize)), true), 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -128,7 +153,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
 
   // Live tail: every second read what follows the last loaded offset. Shows at most TAIL_CAP new rows per tick.
   useEffect(() => {
-    if (!tail) return;
+    if (!tail || search) return;
     const timer = setInterval(() => {
       // Hover only pauses once you have scrolled away from the bottom; while pinned, new rows should keep arriving.
       if ((hover.current && !stick.current) || busy.current) return;
@@ -154,7 +179,69 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
         .finally(() => (busy.current = false));
     }, st.tailMs);
     return () => clearInterval(timer);
-  }, [tail, topic, partition, st.tailMs]);
+  }, [tail, !!search, topic, partition, st.tailMs]);
+
+  // Fold one scan event into the list and banner
+  const apply = (e: api.SearchEvent) => {
+    if (e.type === "matches") setRows((r) => [...r, ...e.rows]);
+    else if (e.type === "progress") setSearch((s) => s && { ...s, scanned: base.current.scanned + e.scanned, matches: base.current.matches + e.matches });
+    else setSearch((s) => s && { ...s, running: false, reason: e.reason, next: e.next });
+  };
+
+  // Listen for scan events; drop the listener and job on unmount or partition change
+  useEffect(() => {
+    let gone = false;
+    let off: (() => void) | undefined;
+    api
+      .onSearchEvent((e) => {
+        if (early.current) early.current.push(e);
+        else if (e.jobId === job.current) apply(e);
+      })
+      .then((fn) => (gone ? fn() : (off = fn)));
+    return () => {
+      gone = true;
+      off?.();
+      endSearch();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topic, partition]);
+
+  // Start a scan; before resumes a stopped one
+  const runSearch = (before?: number) => {
+    const s = searchRef.current;
+    const mine = ++run.current;
+    job.current = null;
+    early.current = [];
+    base.current = before !== undefined && s ? { scanned: s.scanned, matches: s.matches } : { scanned: 0, matches: 0 };
+    setSearch({ running: true, ...base.current, reason: null, next: null });
+    if (before === undefined) {
+      seq.current++; // drop page replies
+      stick.current = false;
+      setRows([]);
+      setSelected(null);
+      setChecked(new Set());
+      setNotice("");
+      setError("");
+    }
+    api.searchStart(topic, partition, filterRef.current, stRef.current.keyAs, before).then(
+      (id) => {
+        if (mine !== run.current) return void api.searchCancel(id).catch(() => {});
+        const held = early.current ?? [];
+        job.current = id;
+        early.current = null;
+        held.filter((e) => e.jobId === id).forEach(apply);
+      },
+      (e) => {
+        if (mine !== run.current) return;
+        early.current = null;
+        setSearch(null);
+        setError(String(e));
+      },
+    );
+  };
+
+  // Back to the normal latest page
+  const clearSearch = () => (part ? load(Math.max(part.low, startFrom(part, st.startAt, st.startN, st.pageSize)), true) : endSearch());
 
   useLayoutEffect(() => {
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -166,6 +253,31 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     if (goto.trim() === "" || !Number.isInteger(n) || n < 0) return;
     load(Math.max(n, part?.low ?? 0), false);
     setSelected(null);
+  };
+
+  // Outside click closes the calendar
+  useEffect(() => {
+    if (!cal) return;
+    const away = (e: MouseEvent) => {
+      const n = e.target as Node;
+      if (!seekBtn.current?.contains(n) && !(n instanceof Element && n.closest('[role="dialog"]'))) setCal(null);
+    };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [cal]);
+
+  // Seek to first offset at time
+  const seek = (ms: number) => {
+    setCal(null);
+    setSelected(null);
+    api.seekTime(topic, partition, ms).then(
+      (off) => {
+        if (off !== null) return load(Math.max(off, part?.low ?? 0), false);
+        if (part) load(startFrom(part, "latest", 0, stRef.current.pageSize), true);
+        setNotice(t("msg.seekNone")); // after load, which clears it
+      },
+      (e) => setError(String(e)),
+    );
   };
 
   const openBookmark = (b: Bookmark) => {
@@ -254,10 +366,17 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           <form className="tools flex flex-col gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
             <div className="flex items-center gap-[10px]">
               <input className="search w-[220px] px-[16px] py-[10px] text-lg rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")} value={filter} onChange={(e) => setFilter(e.target.value)} />
+              <Button type="button" disabled={!part || !!search?.running} onClick={() => runSearch()}>
+                {t("msg.searchButton")}
+              </Button>
               <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
             </div>
             <div className="flex items-center gap-[10px]">
               <input className="search w-[220px] px-[12px] py-[6px] rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-none !w-[140px] !font-mono" placeholder={t("msg.gotoPlaceholder")} aria-label={t("msg.gotoAria")} inputMode="numeric" value={goto} onChange={(e) => setGoto(e.target.value)} />
+              <Button type="button" ref={seekBtn} onClick={() => { const r = seekBtn.current!.getBoundingClientRect(); setCal(cal ? null : { left: r.left, top: r.bottom + 4 }); }}>
+                {t("msg.seekButton")}
+              </Button>
+              {cal && <Calendar at={cal} onApply={seek} onClose={() => setCal(null)} />}
               <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
               <div className="ml-auto flex items-center gap-[10px]">
                 <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>
@@ -274,15 +393,42 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                   </>
                 )}
                 <label className="tail inline-flex items-center gap-[8px] text-base text-text whitespace-nowrap cursor-pointer">
-                  <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} onChange={(e) => setTail(e.target.checked)} />
+                  <input type="checkbox" className="sr peer absolute w-[1px] h-[1px] opacity-0" checked={tail} disabled={!!search} onChange={(e) => setTail(e.target.checked)} />
                   <span className="sw w-[34px] h-[20px] rounded-[99px] bg-track relative [transition:background_0.15s] peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-solid peer-focus-visible:outline-accent peer-focus-visible:outline-offset-2 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:w-[16px] after:h-[16px] after:rounded-[50%] after:bg-on-accent after:[box-shadow:0_1px_2px_var(--knob-shadow)] after:[transition:transform_0.15s] peer-checked:after:[transform:translateX(14px)]" />
                   {t("msg.liveTail")}
                 </label>
               </div>
             </div>
           </form>
+          {search && (
+            <div className="pad flex items-center gap-[12px] px-[16px] py-[10px] text-muted text-base [border-bottom:var(--bar-border)]" role="status" aria-label={t("msg.searchAria")}>
+              <span>{t("msg.searchProgress", { scanned: fmt(search.scanned), matches: fmt(search.matches) })}</span>
+              {search.reason && <span>{t(REASON[search.reason])}</span>}
+              <div className="ml-auto flex items-center gap-[10px]">
+                {search.running ? (
+                  <Button type="button" onClick={() => job.current && api.searchCancel(job.current).catch(() => {})}>
+                    {t("msg.searchStop")}
+                  </Button>
+                ) : (
+                  search.next !== null && (
+                    <Button type="button" onClick={() => runSearch(search.next!)}>
+                      {t("msg.searchContinue")}
+                    </Button>
+                  )
+                )}
+                <Button type="button" onClick={clearSearch}>
+                  {t("msg.searchClear")}
+                </Button>
+              </div>
+            </div>
+          )}
           {allowWrites && producing && <ProduceDialog topic={topic} partition={partition} onClose={() => setProducing(false)} />}
           {allowWrites && replaying && <ReplayDialog topics={snap?.topics.map((x) => x.name) ?? []} partition={partition} messages={toReplay} onClose={() => setReplaying(false)} />}
+          {notice && (
+            <p className="pad px-[16px] py-[12px] text-muted text-base" role="status">
+              {notice}
+            </p>
+          )}
           {error && (
             <p className="error pad px-[16px] py-[12px] text-bad text-base [overflow-wrap:anywhere]" role="alert">
               {error}
@@ -318,7 +464,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
                 ),
               )}
             </ul>
-            {rows.length === 0 && !error && known && <p className="empty pad px-[16px] py-[12px] text-muted">{t("msg.noMessages")}</p>}
+            {rows.length === 0 && !error && known && !search?.running && <p className="empty pad px-[16px] py-[12px] text-muted">{t("msg.noMessages")}</p>}
             {rows.length === 0 && !error && !known && (
               <div aria-busy="true">
                 <p className="sr-only absolute w-[1px] h-[1px] overflow-hidden [clip-path:inset(50%)] whitespace-nowrap" role="status">{t("msg.loading")}</p>
