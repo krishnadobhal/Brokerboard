@@ -18,6 +18,7 @@ Before implementing anything, ask the user about every decision (design, archite
 - `docs/FRONTEND.md` components, styling tokens, frontend tests.
 - `docs/BACKEND.md` Rust and Tauri rules, `ClusterReader`, secrets, tests.
 - `docs/PHASES.md` original phase plan and ground rules.
+- `docs/chat/` chat assistant: `contract.md` (interface), `agents.md` (agent spike notes).
 - `loadtest/README.md` load test and fps check.
 
 ## Layout

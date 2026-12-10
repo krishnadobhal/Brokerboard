@@ -1,6 +1,8 @@
+pub mod chat;
 pub mod kafka;
 pub mod model;
 pub mod reader;
+pub mod search;
 pub mod store;
 
 pub use kafka::RdkafkaReader;
@@ -22,6 +24,8 @@ pub struct Conn {
     prev: Option<RawSnapshot>,
     /// last built snapshot (with rates), what backend searches filter
     last: Option<Snapshot>,
+    /// lag samples for the assistant's `lag_trend`; dies with the connection
+    history: chat::history::History,
 }
 
 /// One cluster at a time; `None` = on the connect screen.
@@ -93,12 +97,10 @@ pub fn open(
         brokers: raw.brokers,
     };
     // Step 3: store connection as current one
-    *state.lock().unwrap() = Some(Conn {
-        name: info.cluster.clone(),
-        reader,
-        last: Some(Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) }),
-        prev: Some(raw),
-    });
+    let last = Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) };
+    let mut history = chat::history::History::default();
+    history.record(raw.taken_at_ms, &last.groups);
+    *state.lock().unwrap() = Some(Conn { name: info.cluster.clone(), reader, last: Some(last), prev: Some(raw), history });
     Ok(info)
 }
 
@@ -126,6 +128,7 @@ pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
     // Step 4: save as prev and last
     // overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
     if let Some(c) = state.lock().unwrap().as_mut() {
+        c.history.record(raw.taken_at_ms, &s.groups);
         c.prev = Some(raw);
         c.last = Some(s.clone());
     }
@@ -180,11 +183,76 @@ pub fn read_with(
     let raw = reader
         .read_messages(topic, partition, from, limit.min(MAX_PAGE))
         .map_err(err)?;
-    // filters the page just read, not the whole partition; a full-partition search needs a server-side scan.
+    // filters this page only; whole-partition search is `search::scan`.
     // Step 3: decode messages, mark offset gaps
     let page = to_page_with(raw, from, key_as);
     // Step 4: filter rows by search text
     Ok(MessagePage { rows: filter_rows(page.rows, query) })
+}
+
+/// Blocking. First offset at or after `ts_ms`; None when no message is that new.
+pub fn seek_time(state: &Shared, topic: &str, partition: i32, ts_ms: i64) -> Result<Option<i64>, String> {
+    // Step 1: clone reader, release lock
+    let reader = state.lock().unwrap().as_ref().ok_or(NOT_CONNECTED)?.reader.clone();
+    // Step 2: ask the broker for the offset
+    let got = reader.offsets_for_times(topic, &[partition], ts_ms).map_err(err)?;
+    Ok(got.into_iter().find(|(p, _)| *p == partition).and_then(|(_, o)| o))
+}
+
+/// Running partition searches, by job id.
+#[derive(Default)]
+pub struct SearchState {
+    jobs: Arc<Mutex<std::collections::HashMap<String, Arc<std::sync::atomic::AtomicBool>>>>,
+    next: std::sync::atomic::AtomicU64,
+}
+
+pub type SearchEmit = Arc<dyn Fn(search::Envelope) + Send + Sync>;
+
+impl SearchState {
+    /// Cancel any running job, then scan on a blocking thread; returns the job id.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start(&self, state: &Shared, topic: &str, partition: i32, query: &str, key_as: KeyAs, before: Option<i64>, emit: SearchEmit) -> Result<String, String> {
+        use std::sync::atomic::Ordering;
+        // Step 1: bounds from the last snapshot, like the chat tools
+        let (reader, low, high) = {
+            let g = state.lock().unwrap();
+            let c = g.as_ref().ok_or(NOT_CONNECTED)?;
+            let t = c.last.as_ref().ok_or("no snapshot yet")?.topics.iter().find(|t| t.name == topic).ok_or_else(|| format!("unknown topic {topic}"))?;
+            let p = t.partitions.iter().find(|x| x.id == partition).ok_or_else(|| format!("{topic} has no partition {partition}"))?;
+            (c.reader.clone(), p.low, p.high)
+        };
+        // Step 2: one job at a time
+        self.cancel_all();
+        let id = format!("s{}", self.next.fetch_add(1, Ordering::SeqCst) + 1);
+        let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        self.jobs.lock().unwrap().insert(id.clone(), flag.clone());
+        // Step 3: scan off the caller's thread
+        let (jobs, job, topic, query) = (self.jobs.clone(), id.clone(), topic.to_string(), query.to_string());
+        spawn_blocking(move || {
+            let mut send = |event| emit(search::Envelope { job_id: job.clone(), event });
+            if let Err(e) = search::scan(reader.as_ref(), &topic, partition, low, high, &query, key_as, before, &flag, &mut send, &search::Caps::default()) {
+                // a failed read still ends the job
+                send(search::SearchEvent::Done { reason: search::Stop::Finished, next: None });
+                eprintln!("search failed: {e:#}");
+            }
+            jobs.lock().unwrap().remove(&job);
+        });
+        Ok(id)
+    }
+
+    /// Unknown ids are ignored.
+    pub fn cancel(&self, id: &str) {
+        if let Some(f) = self.jobs.lock().unwrap().get(id) {
+            f.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
+
+    /// Cluster switch, disconnect.
+    pub fn cancel_all(&self) {
+        for f in self.jobs.lock().unwrap().values() {
+            f.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+    }
 }
 
 /// Blocking: one describe-configs round trip. Changes nothing.
@@ -285,6 +353,8 @@ mod commands {
     pub async fn connect(
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
+        searches: tauri::State<'_, super::SearchState>,
         id: String,
         request_timeout_secs: Option<u64>,
         connect_timeout_secs: Option<u64>,
@@ -293,7 +363,7 @@ mod commands {
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
         // Step 2: move work off async thread
-        spawn_blocking(move || {
+        let opened = spawn_blocking(move || {
             // Step 3: look up saved cluster by id
             let saved = store::list(&dir)
                 .map_err(err)?
@@ -313,7 +383,13 @@ mod commands {
             )
         })
         .await
-        .map_err(err)?
+        .map_err(err)?;
+        // Step 6: end chats on cluster switch; a new connection replaces the cluster the chats were bound to
+        if opened.is_ok() {
+            chats.end_all(chat::EndReason::ClusterSwitch);
+            searches.cancel_all();
+        }
+        opened
     }
 
     /// Remove every saved password from the OS keychain. Returns how many were stored.
@@ -323,16 +399,60 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn connect_demo(state: tauri::State<'_, Shared>) -> Result<ClusterInfo, String> {
+    pub async fn connect_demo(
+        state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
+        searches: tauri::State<'_, super::SearchState>,
+    ) -> Result<ClusterInfo, String> {
         let state = state.inner().clone();
-        spawn_blocking(move || super::connect_demo(&state))
-            .await
-            .map_err(err)?
+        // Step 1: open demo cluster
+        let opened = spawn_blocking(move || super::connect_demo(&state)).await.map_err(err)?;
+        // Step 2: end chats on switch
+        if opened.is_ok() {
+            chats.end_all(chat::EndReason::ClusterSwitch);
+            searches.cancel_all();
+        }
+        opened
     }
 
     #[tauri::command]
-    pub fn disconnect(state: tauri::State<'_, Shared>) {
-        super::disconnect(&state)
+    pub fn disconnect(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>, searches: tauri::State<'_, super::SearchState>) {
+        // Step 1: drop connection
+        super::disconnect(&state);
+        // Step 2: end all chats and searches
+        searches.cancel_all();
+        chats.end_all(chat::EndReason::Disconnect)
+    }
+
+    /// First offset at or after a time; None if none that new.
+    #[tauri::command]
+    pub async fn seek_time(state: tauri::State<'_, Shared>, topic: String, partition: i32, ts_ms: i64) -> Result<Option<i64>, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::seek_time(&state, &topic, partition, ts_ms)).await.map_err(err)?
+    }
+
+    /// Start a partition search; events arrive as `search-event`.
+    #[tauri::command]
+    pub fn search_start(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        searches: tauri::State<'_, super::SearchState>,
+        topic: String,
+        partition: i32,
+        query: String,
+        key_as: Option<KeyAs>,
+        before: Option<i64>,
+    ) -> Result<String, String> {
+        use tauri::Emitter;
+        let emit: super::SearchEmit = Arc::new(move |e| {
+            let _ = app.emit("search-event", e);
+        });
+        searches.start(&state, &topic, partition, &query, key_as.unwrap_or_default(), before, emit)
+    }
+
+    #[tauri::command]
+    pub fn search_cancel(searches: tauri::State<'_, super::SearchState>, job_id: String) {
+        searches.cancel(&job_id)
     }
 
     #[tauri::command]
@@ -405,6 +525,61 @@ mod commands {
             .await
             .map_err(err)?
     }
+
+    // ---- chat assistant (docs/chat/contract.md). Read-only: no write(), no require_writes ----
+
+    fn chat_emit(app: &tauri::AppHandle) -> chat::EmitFn {
+        use tauri::Emitter;
+        let app = app.clone();
+        Arc::new(move |id: &str, event| {
+            let _ = app.emit("chat-event", chat::Envelope { chat_id: id, event });
+        })
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ChatStarted {
+        chat_id: String,
+    }
+
+    #[tauri::command]
+    pub fn chat_start(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
+        cluster: String,
+        agent: String,
+        command: String,
+        offset_at_time: Option<bool>,
+    ) -> Result<ChatStarted, chat::ChatError> {
+        chats.start(&state, chat_emit(&app), &cluster, &agent, &command, offset_at_time).map(|chat_id| ChatStarted { chat_id })
+    }
+
+    #[tauri::command]
+    pub async fn chat_send(
+        chats: tauri::State<'_, chat::ChatState>,
+        chat_id: String,
+        text: String,
+        context: chat::ChatContext,
+    ) -> Result<(), chat::ChatError> {
+        chats.send(&chat_id, &text, &context).await
+    }
+
+    #[tauri::command]
+    pub fn chat_cancel(chats: tauri::State<'_, chat::ChatState>, chat_id: String) -> Result<(), chat::ChatError> {
+        chats.cancel(&chat_id)
+    }
+
+    #[tauri::command]
+    pub fn chat_payloads(chats: tauri::State<'_, chat::ChatState>, chat_id: String, on: bool) -> Result<(), chat::ChatError> {
+        chats.payloads(&chat_id, on)
+    }
+
+    #[tauri::command]
+    pub fn chat_end(chats: tauri::State<'_, chat::ChatState>, chat_id: String) -> Result<(), chat::ChatError> {
+        chats.end(&chat_id, chat::EndReason::User);
+        Ok(())
+    }
 }
 
 pub fn run() {
@@ -415,6 +590,8 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Step 3: add empty shared connection state
         .manage(Shared::default())
+        .manage(chat::ChatState::default())
+        .manage(SearchState::default())
         // Step 4: expose commands to the frontend
         .invoke_handler(tauri::generate_handler![
             commands::list_clusters,
@@ -432,9 +609,23 @@ pub fn run() {
             commands::read_messages,
             commands::topic_configs,
             commands::produce,
-            commands::delete_group
+            commands::delete_group,
+            commands::chat_start,
+            commands::chat_send,
+            commands::chat_cancel,
+            commands::chat_payloads,
+            commands::chat_end,
+            commands::seek_time,
+            commands::search_start,
+            commands::search_cancel
         ])
         // Step 5: embed assets, start the window
-        .run(tauri::generate_context!())
-        .expect("error while running Brokerboard");
+        .build(tauri::generate_context!())
+        .expect("error while building Brokerboard")
+        .run(|app, event| {
+            // Step 6: on exit, stop agents
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<chat::ChatState>().end_all(chat::EndReason::Exit);
+            }
+        });
 }

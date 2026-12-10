@@ -1,7 +1,8 @@
 //! Phase 2: saved-cluster store, connection mapping, and the command layer (no Tauri runtime).
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
-use kafka_visualizer::{cluster_topics, search_snapshot, conn_config, connect_demo, delete_group, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
+use kafka_visualizer::search::{Envelope, SearchEvent};
+use kafka_visualizer::{seek_time, SearchState, cluster_topics, search_snapshot, conn_config, connect_demo, delete_group, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -403,4 +404,38 @@ fn produce_and_delete_group_refuse_when_writes_off() {
     store::set_allow_writes(&dir, true).unwrap();
     produce(&dir, &s, "orders", Some(0), None, &[], "x").unwrap();
     delete_group(&dir, &s, "demo", "billing").unwrap();
+}
+
+#[test]
+fn seek_time_past_gives_offset_future_gives_none() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    // orders p0 low is 1000
+    assert!(seek_time(&s, "orders", 0, now - 3_600_000).unwrap().unwrap() >= 1000);
+    assert_eq!(seek_time(&s, "orders", 0, now + 3_600_000).unwrap(), None);
+    assert!(seek_time(&s, "nope", 0, now).is_err());
+}
+
+#[test]
+fn search_start_emits_events_and_finishes_cancel_unknown_is_noop() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    snapshot(&s, false).unwrap();
+    let jobs = SearchState::default();
+    jobs.cancel("unknown");
+    let (tx, rx) = std::sync::mpsc::channel::<Envelope>();
+    let tx = std::sync::Mutex::new(tx);
+    let id = jobs.start(&s, "orders", 0, "", KeyAs::Text, None, std::sync::Arc::new(move |e| { let _ = tx.lock().unwrap().send(e); })).unwrap();
+    let mut got = vec![];
+    while let Ok(e) = rx.recv_timeout(std::time::Duration::from_secs(30)) {
+        let done = matches!(e.event, SearchEvent::Done { .. });
+        got.push(e);
+        if done { break; }
+    }
+    assert!(got.iter().all(|e| e.job_id == id));
+    assert!(matches!(got.last().unwrap().event, SearchEvent::Done { .. }));
+    assert!(got.iter().any(|e| matches!(e.event, SearchEvent::Matches { .. })));
+    // before connecting there is nothing to search
+    assert!(jobs.start(&Shared::default(), "orders", 0, "", KeyAs::Text, None, std::sync::Arc::new(|_| {})).is_err());
 }

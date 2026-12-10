@@ -10,14 +10,14 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import * as api from "../lib/api";
 import licenses from "../licenses.json";
 import { toast, toastError } from "../lib/toast";
-import { getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
+import { ASSISTANT_COMMANDS, getSettings, resetSettings, setSettings, type Settings } from "../lib/settings";
 import { useAllowWrites } from "../lib/writes";
 import { checkForUpdate } from "../utils/update";
 import { fuzzyMatch } from "../utils/fuzzy";
 import { alerts,lastSnapshot, type Rule } from "../utils/alerts";
 import { isHex, PALETTE_KEYS, PRESET_NAME_KEYS, PRESETS, themeById, type Mode, type Palette, type Theme } from "../utils/themes";
 
-const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Advanced", "About"] as const;
+const GROUPS = ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Assistant", "Advanced", "About"] as const;
 type Group = (typeof GROUPS)[number];
 const GROUP_KEY: Record<Group, LocaleKey> = {
   Appearance: "settings.group.appearance",
@@ -27,6 +27,7 @@ const GROUP_KEY: Record<Group, LocaleKey> = {
   Connection: "settings.group.connection",
   Alerts: "settings.group.alerts",
   Keybindings: "settings.group.keys",
+  Assistant: "settings.group.assistant",
   Advanced: "settings.group.advanced",
   About: "settings.group.about",
 };
@@ -38,12 +39,13 @@ const BLURB: Record<Group, LocaleKey> = {
   Connection: "settings.blurb.connection",
   Alerts: "settings.blurb.alerts",
   Keybindings: "settings.blurb.keys",
+  Assistant: "settings.blurb.assistant",
   Advanced: "settings.blurb.advanced",
   About: "settings.blurb.about",
 };
 const NAMES: Record<string, LocaleKey> = { bg: "settings.color.bg", panel: "settings.color.panel", text: "settings.color.text", muted: "settings.color.muted", accent: "settings.color.accent", ok: "settings.color.ok", warn: "settings.color.warn", bad: "settings.color.bad" };
 
-export function SettingsButton() {
+export function SettingsButton({ group }: { group?: Group } = {}) {
   useLocale();
   const [open, setOpen] = useState(false);
   return (
@@ -51,7 +53,7 @@ export function SettingsButton() {
       <Button aria-label={t("settings.title")} onClick={() => setOpen(true)}>
         {t("settings.title")}
       </Button>
-      {open && <SettingsModal onClose={() => setOpen(false)} />}
+      {open && <SettingsModal group={group} onClose={() => setOpen(false)} />}
     </>
   );
 }
@@ -60,10 +62,10 @@ const Query = createContext("");
 
 type Set = <K extends keyof Settings>(k: K, v: Settings[K]) => void;
 
-function SettingsModal({ onClose }: { onClose: () => void }) {
+function SettingsModal({ onClose, group: first = "Appearance" }: { onClose: () => void; group?: Group }) {
   useLocale();
   const [draft, setDraft] = useState<Settings>(getSettings);
-  const [group, setGroup] = useState<Group>("Appearance");
+  const [group, setGroup] = useState<Group>(first);
   const [query, setQuery] = useState("");
   const q = query.trim().toLowerCase();
   const search = useRef<HTMLInputElement>(null);
@@ -117,6 +119,7 @@ function SettingsModal({ onClose }: { onClose: () => void }) {
                 {g === "Connection" && <ConnectionGroup d={draft} set={set} />}
                 {g === "Alerts" && <AlertsGroup />}
                 {g === "Keybindings" && <KeysGroup />}
+                {g === "Assistant" && <AssistantGroup d={draft} set={set} />}
                 {g === "Advanced" && <AdvancedGroup d={draft} set={set} onReset={() => (resetSettings(), toast.success({ title: t("toast.settingsReset") }), onClose())} />}
                 {g === "About" && <About d={draft} />}
               </section>
@@ -536,6 +539,35 @@ const DisplayGroup = ({ d, set }: P) => {
   </>
   );
 };
+
+function AssistantGroup({ d, set }: P) {
+  useLocale();
+  const agent = d.assistantAgent;
+  return (
+    <>
+      <Row label={t("settings.assistant.enabled")} hint={t("settings.assistant.enabledHint")}>
+        <Switch label={t("settings.assistant.enabled")} on={d.assistantEnabled} onChange={(v) => set("assistantEnabled", v)} />
+      </Row>
+      <Row label={t("settings.assistant.agent")}>
+        <Dropdown label={t("settings.assistant.agent")} value={agent} options={[{ value: "claude", label: "Claude" }, { value: "codex", label: "Codex" }]} onChange={(v) => set("assistantAgent", v as typeof agent)} />
+      </Row>
+      {(["claude", "codex"] as const).map((a) => (
+        <Row key={a} label={t("settings.assistant.command", { agent: a === "claude" ? "Claude" : "Codex" })} hint={t("settings.assistant.commandHint")}>
+          <div className="flex gap-[8px]">
+            <Input aria-label={t("settings.assistant.command", { agent: a === "claude" ? "Claude" : "Codex" })} className="flex-1" value={d.assistantCommands[a]} onChange={(e) => set("assistantCommands", { ...d.assistantCommands, [a]: e.target.value })} />
+            <Button onClick={() => set("assistantCommands", { ...d.assistantCommands, [a]: ASSISTANT_COMMANDS[a] })}>{t("settings.assistant.reset")}</Button>
+          </div>
+        </Row>
+      ))}
+      <Row label={t("settings.assistant.offsetAtTime")} hint={t("settings.assistant.offsetAtTimeHint")}>
+        <Switch label={t("settings.assistant.offsetAtTime")} on={d.assistantOffsetAtTime} onChange={(v) => set("assistantOffsetAtTime", v)} />
+      </Row>
+      <Row label={t("settings.assistant.payloads")} hint={t("settings.assistant.payloadsHint")}>
+        <Switch label={t("settings.assistant.payloads")} on={d.assistantPayloadsDefault} onChange={(v) => set("assistantPayloadsDefault", v)} />
+      </Row>
+    </>
+  );
+}
 
 function ConnectionGroup({ d, set }: P) {
   useLocale();

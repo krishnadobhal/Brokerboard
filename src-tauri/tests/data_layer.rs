@@ -380,13 +380,19 @@ fn write_api_violation(files: &[(String, String)]) -> Option<String> {
 #[test]
 fn source_has_no_write_apis() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files: Vec<(String, String)> = std::fs::read_dir(&src)
-        .unwrap()
-        .map(|e| {
+    // recurse: src/chat/ and other sub folders count too
+    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        for e in std::fs::read_dir(dir).unwrap() {
             let path = e.unwrap().path();
-            (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap())
-        })
-        .collect();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push((path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&src, &mut files);
     assert_eq!(write_api_violation(&files), None);
     assert!(files.len() >= 3);
 }

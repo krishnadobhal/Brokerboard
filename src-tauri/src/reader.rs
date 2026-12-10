@@ -13,6 +13,8 @@ pub trait ClusterReader: Send + Sync {
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, headers: &[(String, String)], payload: &str) -> Result<Produced>;
     /// The other write, gated by Allow writes in the UI: delete one consumer group. A broker refusal (e.g. NON_EMPTY_GROUP) comes back as the error.
     fn delete_group(&self, group: &str) -> Result<()>;
+    /// First offset whose timestamp is >= `ts_ms`, per partition; `None` when no message is that new. Read-only.
+    fn offsets_for_times(&self, topic: &str, partitions: &[i32], ts_ms: i64) -> Result<Vec<(i32, Option<i64>)>>;
 }
 
 // ---- demo cluster (seeded from the UI mockup) ----
@@ -247,6 +249,19 @@ impl ClusterReader for FakeReader {
             o += 1;
         }
         Ok(out)
+    }
+
+    fn offsets_for_times(&self, topic: &str, partitions: &[i32], ts_ms: i64) -> Result<Vec<(i32, Option<i64>)>> {
+        // Step 1: per partition, offsets grow at the partition rate (see `message`)
+        partitions
+            .iter()
+            .map(|&p| {
+                let (low, high, per_part) = self.part(topic, p)?;
+                // Step 2: steps back from `high` = age / spacing, clamped to what is retained
+                let back = ((now_ms() - ts_ms) as f64 * per_part / 1000.0).ceil() as i64;
+                Ok((p, (back > 0).then(|| (high - back).max(low))))
+            })
+            .collect()
     }
 
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>> {

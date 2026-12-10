@@ -27,3 +27,14 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 - jsdom has no `matchMedia` or `showModal`: dialogs are `div role=dialog`, guard `matchMedia`.
 - Choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
 - Before finishing: `npx tsc --noEmit` and `pnpm test`.
+
+## Calendar and seek/search (read-only)
+- `src/components/Calendar.tsx`: `Calendar({ at: {left, top}; value?: number; onApply(ms); onClose() })`. A fixed `role="dialog"` panel at page coords `at`, local time, date grid plus hour and minute fields. `value` is the initial epoch ms (default now); `onApply` gets local epoch ms. It closes on Escape only (`onClose`): the parent closes it on Apply and on outside click. Strings are `cal.*`.
+- Messages seek button (`msg.seek*`) opens the Calendar under it and jumps the selected partition to the first offset at or after that time (`msg.seekNone` when there is none).
+- Messages search mode (`msg.search*`): the Search partition button scans the selected partition for the filter text via `api.searchStart` and the `search-event` stream (`onSearchEvent`). A banner shows progress with Stop, Continue (resumes below the last scanned offset) and Clear (back to the latest page). Live tail is off while searching; the list is the matches only.
+
+## Chat drawer
+- `src/components/ChatDrawer.tsx`: right-hand assistant, mounted in `App.tsx` while `assistantEnabled` and a cluster is connected (`key` = cluster, so a switch ends the chat). `hidden` keeps the chat alive while closed; unmounting calls `chatEnd`. Toggled by the TitleBar button (`onAssistant`).
+- Transcript logic is the pure reducer `src/utils/chat.ts`. Only `src/lib/api.ts` talks to Tauri (`chatStart/Send/Cancel/Payloads/End`, `onChatEvent`).
+- Answers render with `react-markdown` + `remark-gfm`, no raw HTML. `brokerboard://topic|group/...` links (`src/utils/chatLinks.ts`) become buttons calling `onLink`; any other link renders as plain text.
+- Payload toggle is per chat, resets to `assistantPayloadsDefault` on New chat. Width: `useResizableWidth(label, -1)` (-1 = right-hand panel).

@@ -8,6 +8,8 @@ import { setSettings } from "./lib/settings";
 import { setAllowWritesCache } from "./lib/writes";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+// search events: no-op listener
+vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(async () => () => {}) }));
 const mock = vi.mocked(invoke);
 
 const snap = {
