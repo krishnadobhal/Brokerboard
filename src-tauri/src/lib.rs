@@ -1,3 +1,4 @@
+pub mod chat;
 pub mod kafka;
 pub mod model;
 pub mod reader;
@@ -22,6 +23,8 @@ pub struct Conn {
     prev: Option<RawSnapshot>,
     /// last built snapshot (with rates), what backend searches filter
     last: Option<Snapshot>,
+    /// lag samples for the assistant's `lag_trend`; dies with the connection
+    history: chat::history::History,
 }
 
 /// One cluster at a time; `None` = on the connect screen.
@@ -93,12 +96,10 @@ pub fn open(
         brokers: raw.brokers,
     };
     // Step 3: store connection as current one
-    *state.lock().unwrap() = Some(Conn {
-        name: info.cluster.clone(),
-        reader,
-        last: Some(Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) }),
-        prev: Some(raw),
-    });
+    let last = Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) };
+    let mut history = chat::history::History::default();
+    history.record(raw.taken_at_ms, &last.groups);
+    *state.lock().unwrap() = Some(Conn { name: info.cluster.clone(), reader, last: Some(last), prev: Some(raw), history });
     Ok(info)
 }
 
@@ -125,7 +126,9 @@ pub fn snapshot(state: &Shared, hide: bool) -> Result<Snapshot, String> {
     s.cluster = name;
     // Step 4: save as prev and last
     // overlapping polls race on `prev`; last writer wins, rates stay >= 0 either way.
-    if let Some(c) = state.lock().unwrap().as_mut() {
+    // a poll that finished after the connection was replaced (same reader = same connection) is dropped.
+    if let Some(c) = state.lock().unwrap().as_mut().filter(|c| Arc::ptr_eq(&c.reader, &reader)) {
+        c.history.record(raw.taken_at_ms, &s.groups);
         c.prev = Some(raw);
         c.last = Some(s.clone());
     }
@@ -285,6 +288,7 @@ mod commands {
     pub async fn connect(
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
         id: String,
         request_timeout_secs: Option<u64>,
         connect_timeout_secs: Option<u64>,
@@ -293,7 +297,7 @@ mod commands {
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
         // Step 2: move work off async thread
-        spawn_blocking(move || {
+        let opened = spawn_blocking(move || {
             // Step 3: look up saved cluster by id
             let saved = store::list(&dir)
                 .map_err(err)?
@@ -313,7 +317,12 @@ mod commands {
             )
         })
         .await
-        .map_err(err)?
+        .map_err(err)?;
+        // Step 6: end chats on cluster switch; a new connection replaces the cluster the chats were bound to
+        if opened.is_ok() {
+            chats.end_all(chat::EndReason::ClusterSwitch);
+        }
+        opened
     }
 
     /// Remove every saved password from the OS keychain. Returns how many were stored.
@@ -323,16 +332,23 @@ mod commands {
     }
 
     #[tauri::command]
-    pub async fn connect_demo(state: tauri::State<'_, Shared>) -> Result<ClusterInfo, String> {
+    pub async fn connect_demo(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>) -> Result<ClusterInfo, String> {
         let state = state.inner().clone();
-        spawn_blocking(move || super::connect_demo(&state))
-            .await
-            .map_err(err)?
+        // Step 1: open demo cluster
+        let opened = spawn_blocking(move || super::connect_demo(&state)).await.map_err(err)?;
+        // Step 2: end chats on switch
+        if opened.is_ok() {
+            chats.end_all(chat::EndReason::ClusterSwitch);
+        }
+        opened
     }
 
     #[tauri::command]
-    pub fn disconnect(state: tauri::State<'_, Shared>) {
-        super::disconnect(&state)
+    pub fn disconnect(state: tauri::State<'_, Shared>, chats: tauri::State<'_, chat::ChatState>) {
+        // Step 1: drop connection
+        super::disconnect(&state);
+        // Step 2: end all chats
+        chats.end_all(chat::EndReason::Disconnect)
     }
 
     #[tauri::command]
@@ -405,6 +421,61 @@ mod commands {
             .await
             .map_err(err)?
     }
+
+    // ---- chat assistant (docs/chat/contract.md). Read-only: no write(), no require_writes ----
+
+    fn chat_emit(app: &tauri::AppHandle) -> chat::EmitFn {
+        use tauri::Emitter;
+        let app = app.clone();
+        Arc::new(move |id: &str, event| {
+            let _ = app.emit("chat-event", chat::Envelope { chat_id: id, event });
+        })
+    }
+
+    #[derive(Serialize)]
+    #[serde(rename_all = "camelCase")]
+    pub struct ChatStarted {
+        chat_id: String,
+    }
+
+    #[tauri::command]
+    pub fn chat_start(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        chats: tauri::State<'_, chat::ChatState>,
+        cluster: String,
+        agent: String,
+        command: String,
+        offset_at_time: Option<bool>,
+    ) -> Result<ChatStarted, chat::ChatError> {
+        chats.start(&state, chat_emit(&app), &cluster, &agent, &command, offset_at_time).map(|chat_id| ChatStarted { chat_id })
+    }
+
+    #[tauri::command]
+    pub async fn chat_send(
+        chats: tauri::State<'_, chat::ChatState>,
+        chat_id: String,
+        text: String,
+        context: chat::ChatContext,
+    ) -> Result<(), chat::ChatError> {
+        chats.send(&chat_id, &text, &context).await
+    }
+
+    #[tauri::command]
+    pub fn chat_cancel(chats: tauri::State<'_, chat::ChatState>, chat_id: String) -> Result<(), chat::ChatError> {
+        chats.cancel(&chat_id)
+    }
+
+    #[tauri::command]
+    pub fn chat_payloads(chats: tauri::State<'_, chat::ChatState>, chat_id: String, on: bool) -> Result<(), chat::ChatError> {
+        chats.payloads(&chat_id, on)
+    }
+
+    #[tauri::command]
+    pub fn chat_end(chats: tauri::State<'_, chat::ChatState>, chat_id: String) -> Result<(), chat::ChatError> {
+        chats.end(&chat_id, chat::EndReason::User);
+        Ok(())
+    }
 }
 
 pub fn run() {
@@ -415,6 +486,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         // Step 3: add empty shared connection state
         .manage(Shared::default())
+        .manage(chat::ChatState::default())
         // Step 4: expose commands to the frontend
         .invoke_handler(tauri::generate_handler![
             commands::list_clusters,
@@ -432,9 +504,20 @@ pub fn run() {
             commands::read_messages,
             commands::topic_configs,
             commands::produce,
-            commands::delete_group
+            commands::delete_group,
+            commands::chat_start,
+            commands::chat_send,
+            commands::chat_cancel,
+            commands::chat_payloads,
+            commands::chat_end
         ])
         // Step 5: embed assets, start the window
-        .run(tauri::generate_context!())
-        .expect("error while running Brokerboard");
+        .build(tauri::generate_context!())
+        .expect("error while building Brokerboard")
+        .run(|app, event| {
+            // Step 6: on exit, stop agents
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<chat::ChatState>().end_all(chat::EndReason::Exit);
+            }
+        });
 }

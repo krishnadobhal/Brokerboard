@@ -36,9 +36,21 @@ export interface Settings {
   requestTimeoutSec: number;
   connectTimeoutSec: number;
   autoConnect: string; // "" = never, "last" = last used, otherwise a saved cluster id
+  // Assistant
+  assistantEnabled: boolean;
+  assistantAgent: "claude" | "codex";
+  assistantCommands: { claude: string; codex: string };
+  assistantOffsetAtTime: boolean;
+  assistantPayloadsDefault: boolean;
   // Advanced
   fpsOverlay: boolean;
 }
+
+// TS copy of the pinned presets in src-tauri/src/chat/mod.rs preset(); they can go stale, keep in sync
+export const ASSISTANT_COMMANDS = {
+  claude: "npx -y @agentclientprotocol/claude-agent-acp@0.116.0",
+  codex: "npx -y @agentclientprotocol/codex-acp@2.13.0",
+};
 
 export const DEFAULTS: Settings = {
   scheme: "system",
@@ -68,11 +80,17 @@ export const DEFAULTS: Settings = {
   requestTimeoutSec: 10,
   connectTimeoutSec: 30,
   autoConnect: "",
+  assistantEnabled: true,
+  assistantAgent: "claude",
+  assistantCommands: { ...ASSISTANT_COMMANDS },
+  assistantOffsetAtTime: true,
+  assistantPayloadsDefault: false,
   fpsOverlay: false,
 };
 
 const ENUMS: Partial<Record<keyof Settings, readonly string[]>> = {
   scheme: ["system", "light", "dark"],
+  assistantAgent: ["claude", "codex"],
   uiFont: ["geist", "system"],
   monoFont: ["geist-mono", "consolas", "system"],
   startAt: ["latest", "earliest", "last"],
@@ -104,7 +122,10 @@ export function sanitize(raw: unknown): Settings {
       const v = r[k];
       const d = DEFAULTS[k];
       if (k === "customThemes") out[k] = Array.isArray(v) ? v.filter(validTheme) : [];
-      else if (k === "language") out[k] = v === "system" || localeChoices.some((c) => c.code === v) ? v : "system";
+      else if (k === "assistantCommands") {
+        const c = (v ?? {}) as Record<string, unknown>;
+        out[k] = Object.fromEntries((["claude", "codex"] as const).map((a) => [a, typeof c[a] === "string" ? c[a] : ASSISTANT_COMMANDS[a]]));
+      } else if (k === "language") out[k] = v === "system" || localeChoices.some((c) => c.code === v) ? v : "system";
       else if (ENUMS[k]) {
         if (ENUMS[k]!.includes(v as string)) out[k] = v;
       } else if (typeof d === "number") {

@@ -27,3 +27,9 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 - jsdom has no `matchMedia` or `showModal`: dialogs are `div role=dialog`, guard `matchMedia`.
 - Choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
 - Before finishing: `npx tsc --noEmit` and `pnpm test`.
+
+## Chat drawer
+- `src/components/ChatDrawer.tsx`: right-hand assistant, mounted in `App.tsx` while `assistantEnabled` and a cluster is connected (`key` = cluster, so a switch ends the chat). `hidden` keeps the chat alive while closed; unmounting calls `chatEnd`. Toggled by the TitleBar button (`onAssistant`).
+- Transcript logic is the pure reducer `src/utils/chat.ts`. Only `src/lib/api.ts` talks to Tauri (`chatStart/Send/Cancel/Payloads/End`, `onChatEvent`).
+- Answers render with `react-markdown` + `remark-gfm`, no raw HTML. `brokerboard://topic|group/...` links (`src/utils/chatLinks.ts`) become buttons calling `onLink`; any other link renders as plain text.
+- Payload toggle is per chat, resets to `assistantPayloadsDefault` on New chat. Width: `useResizableWidth(label, -1)` (-1 = right-hand panel).

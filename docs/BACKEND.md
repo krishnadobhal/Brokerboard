@@ -17,6 +17,14 @@ Rust, Tauri 2 commands, `rdkafka`. Code in `src-tauri/src`, tests in `src-tauri/
 - Cap anything the UI can request (see `MAX_PAGE` in `lib.rs`).
 - New command: add it to `generate_handler!` and a typed wrapper in `src/lib/api.ts`.
 
+## Chat assistant (`src-tauri/src/chat/`)
+Interface: `docs/chat/contract.md`. Agent notes: `docs/chat/agents.md`.
+- `acp.rs` spawns the user's agent (Claude or Codex) over ACP stdio in a temp cwd; `mcp.rs` serves read-only Kafka tools on `127.0.0.1` with a per-chat bearer token; `sandbox.rs` decides permission requests (strict: only the `brokerboard` server and a registered tool); `tools/*.rs` are the tools; `history.rs` keeps lag samples for `lag_trend`.
+- Tools are plain `fn(&ToolCtx, Value) -> Result<Value, ToolError>` run through `spawn_blocking` with a timeout. Add one in `tools/` and register it in `tools::register`; every tool must be `readOnlyHint` and not look like a write (a test enforces both).
+- No write path: never use `write()`, `require_writes` or the Kafka write APIs here. `tests/data_layer.rs` greps `src/` recursively for them.
+- Message payloads only flow when the per-chat toggle is on (cap 50 messages of 4 KB). `offset_at_time` is metadata, gated by the Settings switch (`tool_disabled`).
+- Chats end on cluster switch, disconnect and app exit; the whole agent process tree is killed.
+
 ## Tests
 - Test first. Integration tests in `src-tauri/tests` (`app.rs`, `data_layer.rs`), load tests are `#[ignore]` (`load.rs`, `scale.rs`).
 - Run `cargo test` in `src-tauri`. Add `%USERPROFILE%\.cargo\bin` to PATH and redirect output to a file: linker warnings flood the console.

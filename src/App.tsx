@@ -11,7 +11,8 @@ import Messages from "./screens/Messages";
 import Topics from "./screens/Topics";
 import Consumers from "./screens/Consumers";
 import { useLagHistory } from "./lib/useLagHistory";
-import { getSettings } from "./lib/settings";
+import { getSettings, useSettings } from "./lib/settings";
+import ChatDrawer from "./components/ChatDrawer";
 import { t, useLocale } from "./lib/i18n";
 import { toastError } from "./lib/toast";
 import { useNav } from "./lib/nav";
@@ -29,6 +30,8 @@ export default function App() {
   useLocale();
   const [connected, setConnected] = useState<ClusterInfo | null>(null);
   const nav = useNav();
+  const { assistantEnabled } = useSettings();
+  const [chatOpen, setChatOpen] = useState(false);
   const open = nav.screen;
   const [view, setView] = useState<View>("flow");
   const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
@@ -73,7 +76,16 @@ export default function App() {
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
-      <TitleBar />
+      <TitleBar onAssistant={assistantEnabled ? () => setChatOpen((o) => !o) : undefined} />
+      {assistantEnabled && (
+        <ChatDrawer
+          key={connected.cluster}
+          cluster={connected.cluster}
+          hidden={!chatOpen}
+          context={open ? { screen: "messages", topic: open.topic, partition: open.partition } : view === "topics" ? { screen: "topics", topic: picked ?? undefined } : view === "consumers" ? { screen: "consumers", group: pickedGroup ?? undefined } : { screen: "flow" }}
+          onLink={(l) => (l.kind === "topic" ? openTopic(l.name) : (nav.reset(), setPickedGroup(l.id), setView("consumers")))}
+        />
+      )}
       <Sidebar view={view} onView={(v) => (nav.reset(), setView(v))} />
       <div className="pl-[48px]">
       <TopBar info={connected} {...switchProps}>

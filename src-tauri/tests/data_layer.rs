@@ -380,13 +380,19 @@ fn write_api_violation(files: &[(String, String)]) -> Option<String> {
 #[test]
 fn source_has_no_write_apis() {
     let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let files: Vec<(String, String)> = std::fs::read_dir(&src)
-        .unwrap()
-        .map(|e| {
+    // recurse: src/chat/ and other sub folders count too
+    fn walk(dir: &std::path::Path, out: &mut Vec<(String, String)>) {
+        for e in std::fs::read_dir(dir).unwrap() {
             let path = e.unwrap().path();
-            (path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap())
-        })
-        .collect();
+            if path.is_dir() {
+                walk(&path, out);
+            } else if path.extension().is_some_and(|x| x == "rs") {
+                out.push((path.file_name().unwrap().to_string_lossy().into_owned(), std::fs::read_to_string(&path).unwrap()));
+            }
+        }
+    }
+    let mut files = Vec::new();
+    walk(&src, &mut files);
     assert_eq!(write_api_violation(&files), None);
     assert!(files.len() >= 3);
 }
@@ -628,4 +634,35 @@ fn filter_matches_header_name_value_and_name_equals_value() {
     assert_eq!(offsets("trace-id"), vec![0, 1]);
     assert_eq!(offsets("trace-id=nope"), Vec::<i64>::new());
     assert_eq!(offsets("client=abc123"), Vec::<i64>::new()); // name and value must belong to the same header
+}
+
+/// A reader whose first poll swaps the connection to another cluster while the poll is still in flight.
+struct SwapsDuringPoll {
+    inner: FakeReader,
+    state: Shared,
+    armed: std::sync::atomic::AtomicBool,
+}
+impl ClusterReader for SwapsDuringPoll {
+    fn snapshot(&self) -> anyhow::Result<RawSnapshot> {
+        let s = self.inner.snapshot();
+        if self.armed.swap(false, std::sync::atomic::Ordering::SeqCst) {
+            open(&self.state, std::sync::Arc::new(FakeReader::new()), Some("B")).unwrap();
+        }
+        s
+    }
+    fn read_messages(&self, t: &str, p: i32, f: i64, l: usize) -> anyhow::Result<Vec<RawMessage>> { self.inner.read_messages(t, p, f, l) }
+    fn topic_configs(&self, t: &str) -> anyhow::Result<Vec<RawConfig>> { self.inner.topic_configs(t) }
+    fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> { self.inner.produce(t, p, k, h, v) }
+    fn delete_group(&self, g: &str) -> anyhow::Result<()> { self.inner.delete_group(g) }
+    fn offsets_for_times(&self, t: &str, p: &[i32], ts: i64) -> anyhow::Result<Vec<(i32, Option<i64>)>> { self.inner.offsets_for_times(t, p, ts) }
+}
+
+#[test]
+fn a_poll_that_finishes_after_a_cluster_switch_does_not_touch_the_new_connection() {
+    let state = Shared::default();
+    let reader = std::sync::Arc::new(SwapsDuringPoll { inner: FakeReader::new(), state: state.clone(), armed: false.into() });
+    open(&state, reader.clone(), Some("A")).unwrap();
+    reader.armed.store(true, std::sync::atomic::Ordering::SeqCst);
+    snapshot(&state, false).unwrap(); // the poll for A finishes after B replaced it
+    assert_eq!(search_snapshot(&state, "", false).unwrap().cluster, "B");
 }
