@@ -5,11 +5,12 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     ClientCapabilities, ContentBlock, FileSystemCapabilities, HttpHeader, InitializeRequest, McpServer, McpServerHttp,
     NewSessionRequest, PromptRequest, ReadTextFileRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionNotification, SetSessionModeRequest, StopReason, TextContent,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionId, SessionNotification, SetSessionConfigOptionRequest, SetSessionModeRequest, StopReason, TextContent,
     WriteTextFileRequest, CancelNotification,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{Agent, ByteStreams, Client, Error};
+use serde::Serialize;
 use serde_json::Value;
 use std::{
     path::PathBuf,
@@ -22,6 +23,48 @@ use tokio_util::compat::{TokioAsyncReadCompatExt, TokioAsyncWriteCompatExt};
 pub enum Cmd {
     Prompt(String),
     Cancel,
+    /// `category` is `model` or `effort`
+    SetConfig { category: String, value: String },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Choice {
+    pub value: String,
+    pub name: String,
+}
+
+/// One dropdown the agent offers: its model or its reasoning effort.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Selector {
+    pub category: &'static str,
+    pub id: String,
+    pub current: String,
+    pub options: Vec<Choice>,
+}
+
+/// The model and effort selectors in an agent's `config_options` (other options and toggles are left out); option groups are flattened.
+pub fn pick_options(opts: &Value) -> Vec<Selector> {
+    opts.as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|o| {
+            let category = match o["category"].as_str()? {
+                "model" => "model",
+                "thought_level" => "effort",
+                _ => return None,
+            };
+            let flat = o["options"].as_array()?.iter().flat_map(|x| match x["options"].as_array() {
+                Some(group) => group.clone(),
+                None => vec![x.clone()],
+            });
+            Some(Selector {
+                category,
+                id: o["id"].as_str()?.into(),
+                current: o["currentValue"].as_str()?.into(),
+                options: flat.filter_map(|c| Some(Choice { value: c["value"].as_str()?.into(), name: c["name"].as_str()?.into() })).collect(),
+            })
+        })
+        .collect()
 }
 
 pub type Emit = Arc<dyn Fn(ChatEvent) + Send + Sync>;
@@ -34,6 +77,9 @@ pub struct Params {
     /// without it the agent may run tools without asking us.
     pub mode: Option<&'static str>,
     pub tools: Vec<&'static str>,
+    /// saved choices, applied after `session/new` when the agent offers them; a value it no longer knows is ignored
+    pub model: Option<String>,
+    pub effort: Option<String>,
     pub emit: Emit,
     pub rx: mpsc::UnboundedReceiver<Cmd>,
     pub ready: oneshot::Sender<Result<(), ChatError>>,
@@ -52,6 +98,13 @@ pub fn map_err(e: &Error) -> ChatError {
     }
 }
 
+/// `session/set_config_option` on the selector of `category`; the agent answers with its full option list.
+async fn choose(cx: &ConnectionTo<Agent>, sid: &SessionId, sels: &[Selector], category: &str, value: &str) -> Result<Vec<Selector>, Error> {
+    let s = sels.iter().find(|s| s.category == category).ok_or_else(Error::invalid_params)?;
+    let r = cx.send_request(SetSessionConfigOptionRequest::new(sid.clone(), s.id.clone(), value)).block_task().await?;
+    Ok(pick_options(&json(&r.config_options)))
+}
+
 fn json<T: serde::Serialize>(v: &T) -> Value {
     serde_json::to_value(v).unwrap_or(Value::Null)
 }
@@ -62,7 +115,7 @@ pub async fn run(
     stdout: tokio::process::ChildStdout,
     p: Params,
 ) -> Result<(), Error> {
-    let Params { cwd, mcp_url, token, mode, tools, emit, mut rx, ready, busy } = p;
+    let Params { cwd, mcp_url, token, mode, tools, model, effort, emit, mut rx, ready, busy } = p;
     let tracker = Arc::new(Mutex::new(sandbox::Tracker::default()));
     let (t1, t2, e1) = (tracker.clone(), tracker, emit.clone());
     let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
@@ -130,16 +183,26 @@ pub async fn run(
                 let server = McpServer::Http(
                     McpServerHttp::new(sandbox::SERVER, mcp_url).headers(vec![HttpHeader::new("Authorization", format!("Bearer {token}"))]),
                 );
-                let sid = cx.send_request(NewSessionRequest::new(cwd).mcp_servers(vec![server])).block_task().await?.session_id;
+                let made = cx.send_request(NewSessionRequest::new(cwd).mcp_servers(vec![server])).block_task().await?;
+                let (sid, mut sels) = (made.session_id, pick_options(&json(&made.config_options)));
                 // Step 6: force permission mode
                 if let Some(m) = mode {
                     cx.send_request(SetSessionModeRequest::new(sid.clone(), m)).block_task().await?;
                 }
-                Ok::<_, Error>(sid)
+                // Step 6b: apply saved model, then effort (the model decides which efforts exist); a failure keeps the agent's default
+                for (category, want) in [("model", &model), ("effort", &effort)] {
+                    let usable = want.as_deref().filter(|w| sels.iter().any(|s| s.category == category && s.current != *w && s.options.iter().any(|c| c.value == *w)));
+                    if let Some(w) = usable {
+                        if let Ok(next) = choose(&cx, &sid, &sels, category, w).await {
+                            sels = next;
+                        }
+                    }
+                }
+                Ok::<_, Error>((sid, sels))
             };
             // Step 7: report ready or failure
-            let sid = match tokio::time::timeout(HANDSHAKE, setup).await {
-                Ok(Ok(sid)) => sid,
+            let (sid, mut sels) = match tokio::time::timeout(HANDSHAKE, setup).await {
+                Ok(Ok(made)) => made,
                 Ok(Err(e)) => {
                     let _ = ready.send(Err(map_err(&e)));
                     return Err(e);
@@ -149,6 +212,9 @@ pub async fn run(
                     return Ok(());
                 }
             };
+            if !sels.is_empty() {
+                emit(ChatEvent::Config { selectors: sels.clone() });
+            }
             let _ = ready.send(Ok(()));
 
             // Step 8: serve prompts and cancel
@@ -162,6 +228,10 @@ pub async fn run(
                             prompt = Some(Box::pin(cx.send_request(req).block_task()));
                         }
                         Some(Cmd::Cancel) => { let _ = cx.send_notification(CancelNotification::new(sid.clone())); }
+                        Some(Cmd::SetConfig { category, value }) => match choose(&cx, &sid, &sels, &category, &value).await {
+                            Ok(next) => { sels = next; emit(ChatEvent::Config { selectors: sels.clone() }); }
+                            Err(e) => emit(ChatEvent::Error { code: "internal", message: e.to_string() }),
+                        },
                     },
                     res = async { prompt.as_mut().expect("guarded").await }, if prompt.is_some() => {
                         prompt = None;

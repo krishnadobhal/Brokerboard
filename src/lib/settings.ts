@@ -40,6 +40,9 @@ export interface Settings {
   assistantEnabled: boolean;
   assistantAgent: "claude" | "codex";
   assistantCommands: { claude: string; codex: string };
+  /** last chosen model and effort per agent: the agent's own option values; "" = the agent's default */
+  assistantModels: { claude: string; codex: string };
+  assistantEfforts: { claude: string; codex: string };
   assistantOffsetAtTime: boolean;
   assistantPayloadsDefault: boolean;
   // Advanced
@@ -83,6 +86,8 @@ export const DEFAULTS: Settings = {
   assistantEnabled: true,
   assistantAgent: "claude",
   assistantCommands: { ...ASSISTANT_COMMANDS },
+  assistantModels: { claude: "", codex: "" },
+  assistantEfforts: { claude: "", codex: "" },
   assistantOffsetAtTime: true,
   assistantPayloadsDefault: false,
   fpsOverlay: false,
@@ -122,9 +127,10 @@ export function sanitize(raw: unknown): Settings {
       const v = r[k];
       const d = DEFAULTS[k];
       if (k === "customThemes") out[k] = Array.isArray(v) ? v.filter(validTheme) : [];
-      else if (k === "assistantCommands") {
+      else if (k === "assistantCommands" || k === "assistantModels" || k === "assistantEfforts") {
         const c = (v ?? {}) as Record<string, unknown>;
-        out[k] = Object.fromEntries((["claude", "codex"] as const).map((a) => [a, typeof c[a] === "string" ? c[a] : ASSISTANT_COMMANDS[a]]));
+        const fallback = d as Record<string, string>;
+        out[k] = Object.fromEntries((["claude", "codex"] as const).map((a) => [a, typeof c[a] === "string" ? c[a] : fallback[a]]));
       } else if (k === "language") out[k] = v === "system" || localeChoices.some((c) => c.code === v) ? v : "system";
       else if (ENUMS[k]) {
         if (ENUMS[k]!.includes(v as string)) out[k] = v;

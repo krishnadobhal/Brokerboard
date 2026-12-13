@@ -102,6 +102,7 @@ small {
     box-shadow: 0 0 0 9px transparent;
   }
 }
+@keyframes dots { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 @keyframes extra-open {
   from { grid-template-rows: 0fr; opacity: 0; }
 }

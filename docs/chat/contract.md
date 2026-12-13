@@ -13,6 +13,8 @@ All return `Result<T, ChatError>`. The chat has no write path: none of these tou
 | Command | Args | Returns | Notes |
 |---|---|---|---|
 | `chat_start` | `cluster: string, agent: AgentId, command: string, offsetAtTime?: boolean` | `{ chatId: string }` | Cheap: validates and registers a chat. Spawns nothing. Refused with `cluster_mismatch` if `cluster` is not the connected one (same guard as `delete_group`), `not_connected` if nothing is connected. |
+| `chat_prepare` | `chatId, model?: string, effort?: string` | `()` | Starts the MCP server and the agent now (the first `chat_send` would otherwise), so the model and effort lists arrive as a `config` event. `model` and `effort` are the saved choices (the agent's own option values): applied after `session/new` when the agent offers them, ignored when it does not. The UI calls it when the Chat screen is first shown and after New chat. |
+| `chat_set_config` | `chatId, category: "model" \| "effort", value: string` | `()` | `session/set_config_option` on the running agent; the answer is a `config` event, a refusal an `error` event. `busy` while a prompt runs, `internal` if the agent has not started. |
 | `chat_send` | `chatId, text: string, context: ChatContext` | `()` | First send of a chat lazily starts the MCP server and the agent. Returns once the prompt is accepted; output arrives as events. One prompt at a time per chat (`busy` otherwise). |
 | `chat_cancel` | `chatId` | `()` | Sends `session/cancel`. |
 | `chat_payloads` | `chatId, on: boolean` | `()` | The per-chat "include message payloads" toggle. Default off. Reset by `chat_start`. |
@@ -35,6 +37,7 @@ One Tauri event name: `chat-event`. Payload is `{ chatId: string } & ChatEvent`,
 ```ts
 type ChatEvent =
   | { kind: "status"; state: "starting" | "ready" | "busy" | "idle" }
+  | { kind: "config"; selectors: { category: "model" | "effort"; id: string; current: string; options: { value: string; name: string }[] }[] } // the agent's model and effort dropdowns (its `config_options` with category model / thought_level, groups flattened); sent when it is ready and after each change
   | { kind: "delta"; text: string }                       // assistant text chunk, append to the current answer
   | { kind: "tool"; id: string; name: string; state: "running" | "done" | "failed" } // name = our tool name, e.g. "list_groups"
   | { kind: "done"; stopReason: "end_turn" | "cancelled" }

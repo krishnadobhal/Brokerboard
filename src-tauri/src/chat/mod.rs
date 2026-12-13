@@ -40,6 +40,8 @@ pub enum ChatEvent {
     Status { state: &'static str },
     Delta { text: String },
     Tool { id: String, name: String, state: &'static str },
+    /// the agent's model and effort dropdowns with their current values; sent when it is ready and after each change
+    Config { selectors: Vec<acp::Selector> },
     Done { stop_reason: &'static str },
     Error { code: &'static str, message: String },
     Ended { reason: EndReason },
@@ -119,13 +121,43 @@ pub fn split_command(s: &str) -> Vec<String> {
 }
 
 /// Windows spawns `npx` by bare name (`.cmd` / `.exe`), so look the program up on PATH ourselves.
-fn resolve(program: &str) -> Option<PathBuf> {
-    let exts: &[&str] = if cfg!(windows) { &["", ".exe", ".cmd", ".bat"] } else { &[""] };
+/// Windows tries the bare name last: npm leaves an extensionless `npx` shell script next to `npx.cmd`, and spawning it fails with os error 193.
+pub fn resolve(program: &str, path: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
     let try_in = |dir: &Path| exts.iter().map(|e| dir.join(format!("{program}{e}"))).find(|p| p.is_file());
     if program.contains(['/', '\\']) {
         return try_in(Path::new(""));
     }
-    std::env::split_paths(&std::env::var_os("PATH")?).find_map(|d| try_in(&d))
+    std::env::split_paths(&path?).find_map(|d| try_in(&d))
+}
+
+/// The Claude adapter run through `npx` lacks its native binary ("Claude native binary not found"), so point it at an installed one.
+/// Only a real executable counts (the npm `claude.cmd` shim is a script), and the newest wins: the adapter needs Claude Code 2.1.326+,
+/// while an old winget copy can sit earlier on PATH. The npm package keeps its native exe under `node_modules/@anthropic-ai/claude-code/bin`.
+pub fn claude_exe(command: &str, path: Option<std::ffi::OsString>, version: impl Fn(&Path) -> Option<(u32, u32, u32)>) -> Option<PathBuf> {
+    if !command.contains("claude") {
+        return None;
+    }
+    let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    let mut found = Vec::new();
+    for d in std::env::split_paths(&path?) {
+        found.push(d.join(name));
+        found.push(d.join("node_modules/@anthropic-ai/claude-code/bin").join(name));
+    }
+    found.into_iter().filter(|p| p.is_file()).max_by_key(|p| version(p))
+}
+
+pub fn parse_version(out: &str) -> Option<(u32, u32, u32)> {
+    let mut n = out.split_whitespace().next()?.split('.').map(|x| x.parse().ok());
+    Some((n.next()??, n.next()??, n.next()??))
+}
+
+fn claude_version(p: &Path) -> Option<(u32, u32, u32)> {
+    let mut c = std::process::Command::new(p);
+    c.arg("--version");
+    #[cfg(windows)]
+    std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
+    parse_version(&String::from_utf8_lossy(&c.output().ok()?.stdout))
 }
 
 /// Login files live under the home dir (agents.md: no env vars needed), so pass the system basics, nothing else (no API keys, no tokens).
@@ -138,7 +170,7 @@ const ENV_KEEP: &[&str] = &[
 fn spawn_agent(command: &str, cwd: &Path) -> Result<tokio::process::Child, ChatError> {
     let parts = split_command(command);
     let prog = parts.first().ok_or_else(|| ChatError::new("agent_not_found", "the agent command is empty"))?;
-    let path = resolve(prog).ok_or_else(|| ChatError::new("agent_not_found", format!("`{prog}` was not found on PATH")))?;
+    let path = resolve(prog, std::env::var_os("PATH")).ok_or_else(|| ChatError::new("agent_not_found", format!("`{prog}` was not found on PATH")))?;
     let mut c = tokio::process::Command::new(path);
     c.args(&parts[1..]).current_dir(cwd).env_clear();
     for k in ENV_KEEP {
@@ -148,6 +180,9 @@ fn spawn_agent(command: &str, cwd: &Path) -> Result<tokio::process::Child, ChatE
     }
     // Claude loads our 16 tools up front instead of searching for them, so its ToolSearch never hits the strict permission gate (unverified with the adapter)
     c.env("ENABLE_TOOL_SEARCH", "false");
+    if let Some(exe) = claude_exe(command, std::env::var_os("PATH"), claude_version) {
+        c.env("CLAUDE_CODE_EXECUTABLE", exe);
+    }
     c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
@@ -215,6 +250,8 @@ struct Chat {
     stop_asked: AtomicBool,
     ended: AtomicBool,
     live: Mutex<Option<Live>>,
+    /// saved model and effort, set by `prepare` before the agent starts
+    initial: Mutex<(Option<String>, Option<String>)>,
     /// serialises the lazy start
     starting: tokio::sync::Mutex<()>,
 }
@@ -285,12 +322,15 @@ impl Chat {
             let stopped = Arc::new(AtomicBool::new(false));
             let me = self.clone();
             let emit: acp::Emit = Arc::new(move |e| me.say(e));
+            let (model, effort) = self.initial.lock().unwrap_or_else(|e| e.into_inner()).clone();
             let params = acp::Params {
                 cwd: cwd.clone(),
                 mcp_url: mcp.url(),
                 token: mcp.token.clone(),
                 mode: self.mode,
                 tools: names,
+                model,
+                effort,
                 emit,
                 rx,
                 ready: ready_tx,
@@ -378,6 +418,7 @@ impl ChatState {
             stop_asked: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             live: Mutex::new(None),
+            initial: Mutex::new((None, None)),
             starting: tokio::sync::Mutex::new(()),
         });
         self.chats.lock().unwrap_or_else(|e| e.into_inner()).insert(id.clone(), chat);
@@ -418,6 +459,24 @@ impl ChatState {
             chat.busy.store(false, Ordering::SeqCst);
         }
         sent
+    }
+
+    /// `chat_prepare`: start the agent now (instead of at the first send) so its model and effort lists are known; `model` and `effort` are the saved choices.
+    pub async fn prepare(&self, id: &str, model: Option<String>, effort: Option<String>) -> Result<(), ChatError> {
+        let chat = self.get(id)?;
+        chat.check_cluster()?;
+        *chat.initial.lock().unwrap_or_else(|e| e.into_inner()) = (model, effort);
+        chat.ensure_live().await.map(|_| ())
+    }
+
+    /// `chat_set_config`: change the model or effort (`category`) of the running agent; the answer is a `Config` event. Not while a prompt runs.
+    pub fn set_config(&self, id: &str, category: &str, value: &str) -> Result<(), ChatError> {
+        let chat = self.get(id)?;
+        if chat.busy.load(Ordering::SeqCst) {
+            return Err(ChatError::new("busy", "a prompt is running"));
+        }
+        let tx = chat.sender().ok_or_else(|| ChatError::new("internal", "the agent is not running"))?;
+        tx.send(Cmd::SetConfig { category: category.into(), value: value.into() }).map_err(|_| ChatError::new("agent_crashed", "the agent is gone"))
     }
 
     /// `chat_cancel`: `session/cancel`; if the turn is still running 5 s later, kill the agent.

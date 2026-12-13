@@ -452,6 +452,21 @@ mod commands {
     }
 
     #[tauri::command]
+    pub async fn chat_prepare(
+        chats: tauri::State<'_, chat::ChatState>,
+        chat_id: String,
+        model: Option<String>,
+        effort: Option<String>,
+    ) -> Result<(), chat::ChatError> {
+        chats.prepare(&chat_id, model, effort).await
+    }
+
+    #[tauri::command]
+    pub fn chat_set_config(chats: tauri::State<'_, chat::ChatState>, chat_id: String, category: String, value: String) -> Result<(), chat::ChatError> {
+        chats.set_config(&chat_id, &category, &value)
+    }
+
+    #[tauri::command]
     pub async fn chat_send(
         chats: tauri::State<'_, chat::ChatState>,
         chat_id: String,
@@ -506,6 +521,8 @@ pub fn run() {
             commands::produce,
             commands::delete_group,
             commands::chat_start,
+            commands::chat_prepare,
+            commands::chat_set_config,
             commands::chat_send,
             commands::chat_cancel,
             commands::chat_payloads,
