@@ -220,6 +220,7 @@
   "msg.searchCancelled": "已停止。",
   "msg.searchClear": "清除",
   "msg.searchContinue": "繼續",
+  "msg.searchFailed": "已停止：讀取 broker 失敗。請按「繼續」以重試。",
   "msg.searchFinished": "已完成：已到達 partition 的開頭。",
   "msg.searchMatchCap": "已停止：已達符合項目上限。",
   "msg.searchProgress": "已掃描 {scanned} 則訊息，{matches} 筆符合",

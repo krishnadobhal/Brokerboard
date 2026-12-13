@@ -220,6 +220,7 @@
   "msg.searchCancelled": "停止しました。",
   "msg.searchClear": "クリア",
   "msg.searchContinue": "続行",
+  "msg.searchFailed": "停止しました: broker の読み取りに失敗しました。続行すると再試行します。",
   "msg.searchFinished": "完了：partition の先頭に到達しました。",
   "msg.searchMatchCap": "停止しました：一致件数の上限に達しました。",
   "msg.searchProgress": "{scanned} 件のメッセージをスキャン、{matches} 件一致",

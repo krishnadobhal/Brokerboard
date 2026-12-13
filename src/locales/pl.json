@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Zatrzymano.",
   "msg.searchClear": "Wyczyść",
   "msg.searchContinue": "Kontynuuj",
+  "msg.searchFailed": "Zatrzymano: odczyt z brokera nie powiódł się. Kontynuuj, aby ponowić próbę.",
   "msg.searchFinished": "Zakończono: osiągnięto początek partition.",
   "msg.searchMatchCap": "Zatrzymano: osiągnięto limit dopasowań.",
   "msg.searchProgress": "Przeskanowano wiadomości: {scanned}, dopasowania: {matches}",

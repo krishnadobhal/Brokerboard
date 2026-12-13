@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Durduruldu.",
   "msg.searchClear": "Temizle",
   "msg.searchContinue": "Devam et",
+  "msg.searchFailed": "Durduruldu: Bir broker okuması başarısız oldu. Yeniden denemek için devam edin.",
   "msg.searchFinished": "Tamamlandı: partition'ın başına ulaşıldı.",
   "msg.searchMatchCap": "Durduruldu: eşleşme sınırına ulaşıldı.",
   "msg.searchProgress": "{scanned} mesaj tarandı, {matches} eşleşme",

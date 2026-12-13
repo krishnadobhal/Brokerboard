@@ -220,6 +220,7 @@
   "msg.searchCancelled": "रोका गया।",
   "msg.searchClear": "साफ़ करें",
   "msg.searchContinue": "जारी रखें",
+  "msg.searchFailed": "रोका गया: एक broker से पढ़ना विफल रहा। पुनः प्रयास करने के लिए जारी रखें।",
   "msg.searchFinished": "पूरा हुआ: partition की शुरुआत तक पहुँच गए।",
   "msg.searchMatchCap": "रोका गया: मिलानों की सीमा पूरी हो गई।",
   "msg.searchProgress": "{scanned} संदेश स्कैन किए गए, {matches} मिलान मिले",

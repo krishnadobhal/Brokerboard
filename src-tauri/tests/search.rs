@@ -38,7 +38,8 @@ impl ClusterReader for Spy {
 }
 
 fn caps(window: i64) -> Caps {
-    Caps { window, ..Caps::default() }
+    // exhaustive scans need room for every match; tests that check the cap override it
+    Caps { window, max_matches: usize::MAX, ..Caps::default() }
 }
 
 struct Run {
@@ -186,4 +187,61 @@ fn short_pages_still_scan_every_offset() {
     offs.dedup();
     assert_eq!(offs.len(), 500);
     assert_eq!(got.done(), (Stop::Finished, None));
+}
+
+/// Fails or returns nothing; cancels the scan on the first read when `cancel` is set.
+struct Odd<'a> {
+    inner: FakeReader,
+    fail: bool,
+    cancel: Option<&'a AtomicBool>,
+}
+impl ClusterReader for Odd<'_> {
+    fn snapshot(&self) -> anyhow::Result<RawSnapshot> {
+        self.inner.snapshot()
+    }
+    fn read_messages(&self, t: &str, p: i32, from: i64, limit: usize) -> anyhow::Result<Vec<RawMessage>> {
+        if let Some(c) = self.cancel {
+            c.store(true, Ordering::SeqCst);
+            return self.inner.read_messages(t, p, from, 1);
+        }
+        if self.fail {
+            anyhow::bail!("broker down");
+        }
+        let _ = limit;
+        Ok(vec![])
+    }
+    fn topic_configs(&self, t: &str) -> anyhow::Result<Vec<RawConfig>> {
+        self.inner.topic_configs(t)
+    }
+    fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> {
+        self.inner.produce(t, p, k, h, v)
+    }
+    fn delete_group(&self, g: &str) -> anyhow::Result<()> {
+        self.inner.delete_group(g)
+    }
+    fn offsets_for_times(&self, t: &str, p: &[i32], ts: i64) -> anyhow::Result<Vec<(i32, Option<i64>)>> {
+        self.inner.offsets_for_times(t, p, ts)
+    }
+}
+
+#[test]
+fn failed_read_is_not_finished_and_keeps_position() {
+    let r = Odd { inner: FakeReader::new(), fail: true, cancel: None };
+    let got = run(&r, "orders", 1, 1000, 2000, "", None, &caps(100));
+    assert_eq!(got.done(), (Stop::Failed, Some(2000)));
+}
+
+#[test]
+fn empty_timed_read_is_not_a_finished_window() {
+    let r = Odd { inner: FakeReader::new(), fail: false, cancel: None };
+    let got = run(&r, "orders", 1, 1000, 2000, "", None, &caps(100));
+    assert_eq!(got.done(), (Stop::Failed, Some(2000)));
+}
+
+#[test]
+fn cancel_is_checked_between_page_reads() {
+    let flag = AtomicBool::new(false);
+    let r = Odd { inner: FakeReader::new(), fail: false, cancel: Some(&flag) };
+    let got = run_cancel(&r, "orders", 1, 1000, 2000, "", None, &caps(100), &flag, false);
+    assert_eq!(got.done(), (Stop::Cancelled, Some(2000)));
 }

@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Interrompido.",
   "msg.searchClear": "Limpar",
   "msg.searchContinue": "Continuar",
+  "msg.searchFailed": "Interrompido: uma leitura do broker falhou. Continue para tentar novamente.",
   "msg.searchFinished": "Concluído: o início da partition foi alcançado.",
   "msg.searchMatchCap": "Interrompido: limite de correspondências atingido.",
   "msg.searchProgress": "{scanned} mensagens verificadas, {matches} correspondências",

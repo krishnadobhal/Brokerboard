@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Остановлено.",
   "msg.searchClear": "Очистить",
   "msg.searchContinue": "Продолжить",
+  "msg.searchFailed": "Остановлено: не удалось выполнить чтение с broker. Нажмите «Продолжить», чтобы повторить попытку.",
   "msg.searchFinished": "Завершено: достигнуто начало partition.",
   "msg.searchMatchCap": "Остановлено: достигнут лимит совпадений.",
   "msg.searchProgress": "Просмотрено сообщений: {scanned}, совпадений: {matches}",

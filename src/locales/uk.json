@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Зупинено.",
   "msg.searchClear": "Очистити",
   "msg.searchContinue": "Продовжити",
+  "msg.searchFailed": "Зупинено: не вдалося виконати читання з broker. Натисніть «Продовжити», щоб повторити спробу.",
   "msg.searchFinished": "Завершено: досягнуто початку partition.",
   "msg.searchMatchCap": "Зупинено: досягнуто ліміту збігів.",
   "msg.searchProgress": "Переглянуто повідомлень: {scanned}, збігів: {matches}",

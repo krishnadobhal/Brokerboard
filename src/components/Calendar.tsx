@@ -15,7 +15,7 @@ export function Calendar({ at, value, onApply, onClose }: { at: { left: number; 
   const [min, setMin] = useState(init.getMinutes());
   const panel = useRef<HTMLDivElement>(null);
   // Focus follows keyboard moves
-  const moveFocus = useRef(false);
+  const moveFocus = useRef(true); // true on open too, so Escape lands in the dialog
   useEffect(() => {
     if (moveFocus.current) panel.current?.querySelector<HTMLElement>("[data-cur]")?.focus();
     moveFocus.current = false;

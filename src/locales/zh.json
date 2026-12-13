@@ -220,6 +220,7 @@
   "msg.searchCancelled": "已停止。",
   "msg.searchClear": "清除",
   "msg.searchContinue": "继续",
+  "msg.searchFailed": "已停止：broker 读取失败。点击“继续”以重试。",
   "msg.searchFinished": "已完成：已到达 partition 的起始位置。",
   "msg.searchMatchCap": "已停止：已达到匹配数上限。",
   "msg.searchProgress": "已扫描 {scanned} 条消息，找到 {matches} 个匹配项",

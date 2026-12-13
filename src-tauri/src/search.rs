@@ -18,6 +18,8 @@ pub enum Stop {
     ScanCap,
     Budget,
     Cancelled,
+    /// a broker read failed; `next` is where to retry
+    Failed,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -83,8 +85,28 @@ pub fn scan(
         let mut raw = Vec::new();
         let mut cur = start;
         while cur < top {
-            let got = reader.read_messages(topic, partition, cur, (top - cur) as usize)?;
-            let Some(last) = got.last().map(|m| m.offset) else { break };
+            // stop checks apply to short pages too; the window is dropped and `top` stays the retry point
+            if cancel.load(Ordering::SeqCst) {
+                return Ok(done(emit, Stop::Cancelled, Some(top)));
+            }
+            if started.elapsed() >= caps.budget {
+                return Ok(done(emit, Stop::Budget, Some(top)));
+            }
+            let got = match reader.read_messages(topic, partition, cur, (top - cur) as usize) {
+                Ok(g) => g,
+                Err(e) => {
+                    eprintln!("search read failed: {e:#}");
+                    return Ok(done(emit, Stop::Failed, Some(top)));
+                }
+            };
+            let Some(last) = got.last().map(|m| m.offset) else {
+                // ponytail: an empty read after progress is taken as the window's end (trailing markers or gaps);
+                // an empty first read is a timeout, so retry later instead of skipping the window.
+                if cur == start {
+                    return Ok(done(emit, Stop::Failed, Some(top)));
+                }
+                break;
+            };
             // always advance past the last offset
             cur = (last + 1).max(cur + 1);
             raw.extend(got.into_iter().filter(|m| m.offset < top));

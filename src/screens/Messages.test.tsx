@@ -562,3 +562,77 @@ it("the search listener is removed on unmount and on partition change, cancellin
   r.unmount();
   expect(second.off).toHaveBeenCalled();
 });
+
+// CodeRabbit review fixes
+it("a Search click within the filter debounce is not undone by the pending reload", async () => {
+  await startSearch();
+  mock.mockClear();
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : cmd === "search_start" ? "j2" : undefined));
+  await emit({ jobId: "j1", type: "done", reason: "finished", next: null });
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  await tick(0);
+  mock.mockClear();
+  fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "x" } });
+  fireEvent.click(screen.getByRole("button", { name: "Search partition" }));
+  await tick(400);
+  expect(reads()).toEqual([]);
+  expect(screen.getByRole("status", { name: "Search status" })).toBeInTheDocument();
+});
+
+it("Continue reuses the query the search started with", async () => {
+  await startSearch("order");
+  await emit({ jobId: "j1", type: "done", reason: "scanCap", next: 700 });
+  fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "other" } });
+  mock.mockImplementation(async (cmd: string) => (cmd === "search_start" ? "j2" : undefined));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+  await tick(0);
+  expect(starts().at(-1)).toEqual({ topic: "orders", partition: 0, query: "order", before: 700 });
+});
+
+it("Clear loads the latest page whatever the start setting is", async () => {
+  setSettings({ startAt: "earliest" });
+  await startSearch();
+  mock.mockClear();
+  fireEvent.click(screen.getByRole("button", { name: "Clear" }));
+  await tick(0);
+  expect(reads().at(-1)!.from).toBe(800);
+});
+
+it("Stop pressed before the job id arrives cancels the job once it does", async () => {
+  let id!: (v: string) => void;
+  mock.mockImplementation((cmd: string) => (cmd === "read_messages" ? Promise.resolve(lastPage) : cmd === "search_start" ? new Promise((r) => (id = r as (v: string) => void)) : Promise.resolve(undefined)));
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Search partition" }));
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  await act(async () => id("j1"));
+  expect(cancels()).toEqual([{ jobId: "j1" }]);
+});
+
+it("a failed scan says so and offers Continue to retry", async () => {
+  await startSearch();
+  await emit({ jobId: "j1", type: "done", reason: "failed", next: 700 });
+  expect(screen.getByRole("status", { name: "Search status" })).toHaveTextContent("read failed");
+  expect(screen.getByRole("button", { name: "Continue" })).toBeInTheDocument();
+});
+
+it("Search stays disabled until the event listener is registered", async () => {
+  let ready!: () => void;
+  vi.mocked(listen).mockImplementation(() => new Promise((r) => (ready = () => r(vi.fn() as unknown as () => void))));
+  await setup();
+  expect(screen.getByRole("button", { name: "Search partition" })).toBeDisabled();
+  await act(async () => ready());
+  expect(screen.getByRole("button", { name: "Search partition" })).toBeEnabled();
+});
+
+it("a seek reply that arrives after switching partition is ignored", async () => {
+  let to!: (v: number) => void;
+  mock.mockImplementation((cmd: string) => (cmd === "read_messages" ? Promise.resolve(lastPage) : cmd === "seek_time" ? new Promise((r) => (to = r as (v: number) => void)) : Promise.resolve(undefined)));
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  fireEvent.click(within(screen.getByRole("dialog", { name: "Pick date and time" })).getByRole("button", { name: "Apply" }));
+  fireEvent.click(screen.getByRole("tab", { name: "P1" }));
+  await tick(0);
+  mock.mockClear();
+  await act(async () => to(420));
+  expect(reads()).toEqual([]);
+});

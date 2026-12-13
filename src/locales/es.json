@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Detenida.",
   "msg.searchClear": "Borrar",
   "msg.searchContinue": "Continuar",
+  "msg.searchFailed": "Detenido: falló una lectura del broker. Continúe para reintentar.",
   "msg.searchFinished": "Finalizada: se alcanzó el inicio de la partition.",
   "msg.searchMatchCap": "Detenida: se alcanzó el límite de coincidencias.",
   "msg.searchProgress": "{scanned} mensajes analizados, {matches} coincidencias",

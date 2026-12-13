@@ -233,7 +233,7 @@ impl SearchState {
             let mut send = |event| emit(search::Envelope { job_id: job.clone(), event });
             if let Err(e) = search::scan(reader.as_ref(), &topic, partition, low, high, &query, key_as, before, &flag, &mut send, &search::Caps::default()) {
                 // a failed read still ends the job
-                send(search::SearchEvent::Done { reason: search::Stop::Finished, next: None });
+                send(search::SearchEvent::Done { reason: search::Stop::Failed, next: None });
                 eprintln!("search failed: {e:#}");
             }
             jobs.lock().unwrap().remove(&job);

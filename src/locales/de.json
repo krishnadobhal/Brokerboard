@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Angehalten.",
   "msg.searchClear": "Zurücksetzen",
   "msg.searchContinue": "Fortsetzen",
+  "msg.searchFailed": "Angehalten: Ein Lesevorgang auf einem Broker ist fehlgeschlagen. Wählen Sie „Fortsetzen“, um es erneut zu versuchen.",
   "msg.searchFinished": "Abgeschlossen: Anfang der Partition erreicht.",
   "msg.searchMatchCap": "Angehalten: Trefferlimit erreicht.",
   "msg.searchProgress": "{scanned} Nachrichten durchsucht, {matches} Treffer",

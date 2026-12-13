@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Stopped.",
   "msg.searchClear": "Clear",
   "msg.searchContinue": "Continue",
+  "msg.searchFailed": "Stopped: a broker read failed. Continue to retry.",
   "msg.searchFinished": "Finished: reached the start of the partition.",
   "msg.searchMatchCap": "Stopped: match limit reached.",
   "msg.searchProgress": "Scanned {scanned} messages, {matches} matches",

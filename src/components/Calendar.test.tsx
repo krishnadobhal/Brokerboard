@@ -16,6 +16,11 @@ const field = (name: string, v: string) => fireEvent.change(screen.getByRole("sp
 afterEach(() => vi.useRealTimers());
 
 describe("Calendar", () => {
+  it("moves focus to the selected day on open so Escape reaches the dialog", () => {
+    setup();
+    expect(day(10)).toHaveFocus();
+  });
+
   it("is a dialog and Apply returns the picked local epoch ms", () => {
     const { onApply } = setup();
     expect(screen.getByRole("dialog")).toBeTruthy();

@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Đã dừng.",
   "msg.searchClear": "Xóa",
   "msg.searchContinue": "Tiếp tục",
+  "msg.searchFailed": "Đã dừng: không đọc được dữ liệu từ broker. Chọn Tiếp tục để thử lại.",
   "msg.searchFinished": "Hoàn tất: đã đến đầu partition.",
   "msg.searchMatchCap": "Đã dừng: đạt giới hạn số kết quả khớp.",
   "msg.searchProgress": "Đã quét {scanned} tin nhắn, {matches} kết quả khớp",

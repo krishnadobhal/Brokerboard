@@ -29,8 +29,8 @@ interface Props {
 }
 
 // Banner text per stop reason
-const REASON = { finished: "msg.searchFinished", matchCap: "msg.searchMatchCap", scanCap: "msg.searchScanCap", budget: "msg.searchBudget", cancelled: "msg.searchCancelled" } as const;
-type Search = { running: boolean; scanned: number; matches: number; reason: api.SearchStop | null; next: number | null };
+const REASON = { finished: "msg.searchFinished", matchCap: "msg.searchMatchCap", scanCap: "msg.searchScanCap", budget: "msg.searchBudget", cancelled: "msg.searchCancelled", failed: "msg.searchFailed" } as const;
+type Search = { query: string; keyAs: S["keyAs"]; running: boolean; scanned: number; matches: number; reason: api.SearchStop | null; next: number | null };
 
 const PREVIEW = 200;
 const HIGHLIGHT_MAX = 50_000;
@@ -78,6 +78,8 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   searchRef.current = search;
   const job = useRef<string | null>(null); // running job id
   const run = useRef(0); // bumped per start and end
+  const stopAsked = useRef(false); // Stop pressed before the job id arrived
+  const [listening, setListening] = useState(false); // search events are subscribed
   const early = useRef<api.SearchEnvelope[] | null>(null); // events before the id arrives
   const base = useRef({ scanned: 0, matches: 0 }); // totals before a Continue
   const [producing, setProducing] = useState(false);
@@ -146,7 +148,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     if (firstFilter.current) return void (firstFilter.current = false);
     const p = partRef.current;
     if (!p || searchRef.current) return; // search mode keeps its rows
-    const timer = setTimeout(() => load(Math.max(p.low, startFrom(p, st.startAt, st.startN, st.pageSize)), true), 250);
+    const timer = setTimeout(() => !searchRef.current && load(Math.max(p.low, startFrom(p, st.startAt, st.startN, st.pageSize)), true), 250);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filter, st.keyAs]);
@@ -192,12 +194,13 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   useEffect(() => {
     let gone = false;
     let off: (() => void) | undefined;
+    setListening(false);
     api
       .onSearchEvent((e) => {
         if (early.current) early.current.push(e);
         else if (e.jobId === job.current) apply(e);
       })
-      .then((fn) => (gone ? fn() : (off = fn)));
+      .then((fn) => (gone ? fn() : ((off = fn), setListening(true))));
     return () => {
       gone = true;
       off?.();
@@ -213,7 +216,10 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
     job.current = null;
     early.current = [];
     base.current = before !== undefined && s ? { scanned: s.scanned, matches: s.matches } : { scanned: 0, matches: 0 };
-    setSearch({ running: true, ...base.current, reason: null, next: null });
+    stopAsked.current = false;
+    // Continue keeps the query it started with
+    const q = before !== undefined && s ? { query: s.query, keyAs: s.keyAs } : { query: filterRef.current, keyAs: stRef.current.keyAs };
+    setSearch({ ...q, running: true, ...base.current, reason: null, next: null });
     if (before === undefined) {
       seq.current++; // drop page replies
       stick.current = false;
@@ -223,12 +229,13 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
       setNotice("");
       setError("");
     }
-    api.searchStart(topic, partition, filterRef.current, stRef.current.keyAs, before).then(
+    api.searchStart(topic, partition, q.query, q.keyAs, before).then(
       (id) => {
         if (mine !== run.current) return void api.searchCancel(id).catch(() => {});
         const held = early.current ?? [];
         job.current = id;
         early.current = null;
+        if (stopAsked.current) api.searchCancel(id).catch(() => {});
         held.filter((e) => e.jobId === id).forEach(apply);
       },
       (e) => {
@@ -241,7 +248,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   };
 
   // Back to the normal latest page
-  const clearSearch = () => (part ? load(Math.max(part.low, startFrom(part, st.startAt, st.startN, st.pageSize)), true) : endSearch());
+  const clearSearch = () => (part ? load(Math.max(part.low, startFrom(part, "latest", 0, st.pageSize)), true) : endSearch());
 
   useLayoutEffect(() => {
     if (stick.current && box.current) box.current.scrollTop = box.current.scrollHeight;
@@ -270,13 +277,15 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const seek = (ms: number) => {
     setCal(null);
     setSelected(null);
+    const mine = ++seq.current; // a newer load, search or partition change makes this reply stale
     api.seekTime(topic, partition, ms).then(
       (off) => {
+        if (mine !== seq.current) return;
         if (off !== null) return load(Math.max(off, part?.low ?? 0), false);
         if (part) load(startFrom(part, "latest", 0, stRef.current.pageSize), true);
         setNotice(t("msg.seekNone")); // after load, which clears it
       },
-      (e) => setError(String(e)),
+      (e) => mine === seq.current && setError(String(e)),
     );
   };
 
@@ -366,7 +375,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
           <form className="tools flex flex-col gap-[10px] py-[12px] px-[14px] [border-bottom:var(--bar-border)]" onSubmit={submitGoto}>
             <div className="flex items-center gap-[10px]">
               <input className="search w-[220px] px-[16px] py-[10px] text-lg rounded-pill [border:var(--pill-border)] bg-panel text-text [font:inherit] placeholder:text-muted focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2 flex-1 !w-auto min-w-0" placeholder={t("msg.filterPlaceholder")} aria-label={t("msg.filterAria")} value={filter} onChange={(e) => setFilter(e.target.value)} />
-              <Button type="button" disabled={!part || !!search?.running} onClick={() => runSearch()}>
+              <Button type="button" disabled={!part || !listening || !!search?.running} onClick={() => runSearch()}>
                 {t("msg.searchButton")}
               </Button>
               <SavedBar filter={filter} setFilter={setFilter} onOpenBookmark={openBookmark} />
@@ -406,7 +415,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               {search.reason && <span>{t(REASON[search.reason])}</span>}
               <div className="ml-auto flex items-center gap-[10px]">
                 {search.running ? (
-                  <Button type="button" onClick={() => job.current && api.searchCancel(job.current).catch(() => {})}>
+                  <Button type="button" onClick={() => (job.current ? api.searchCancel(job.current).catch(() => {}) : (stopAsked.current = true))}>
                     {t("msg.searchStop")}
                   </Button>
                 ) : (

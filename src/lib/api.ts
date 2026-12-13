@@ -151,7 +151,7 @@ export const chatEnd = (chatId: string) => invoke<void>("chat_end", { chatId });
 export const onChatEvent = (cb: (e: ChatEventMsg) => void): Promise<UnlistenFn> => listen<ChatEventMsg>("chat-event", (e) => cb(e.payload));
 
 // ---- seek and partition search (read-only: no write()) ----
-export type SearchStop = "finished" | "matchCap" | "scanCap" | "budget" | "cancelled";
+export type SearchStop = "finished" | "matchCap" | "scanCap" | "budget" | "cancelled" | "failed";
 export type SearchEvent =
   | { type: "matches"; rows: Row[] }
   | { type: "progress"; scanned: number; matches: number }

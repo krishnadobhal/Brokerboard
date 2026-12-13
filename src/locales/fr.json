@@ -220,6 +220,7 @@
   "msg.searchCancelled": "Arrêtée.",
   "msg.searchClear": "Effacer",
   "msg.searchContinue": "Continuer",
+  "msg.searchFailed": "Arrêt : la lecture d'un broker a échoué. Continuez pour réessayer.",
   "msg.searchFinished": "Terminée : début de la partition atteint.",
   "msg.searchMatchCap": "Arrêtée : limite de correspondances atteinte.",
   "msg.searchProgress": "{scanned} messages analysés, {matches} correspondances",
