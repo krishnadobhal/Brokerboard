@@ -221,12 +221,31 @@ fn sample_topic_stops_at_the_deadline_instead_of_reading_every_partition() {
     assert!(reads.load(Ordering::SeqCst) < 3, "read all {} partitions past the deadline", reads.load(Ordering::SeqCst));
 }
 
+/// The holder has taken the message slot once its first read has started (bounded wait, no fixed sleep).
+fn wait_until_reading(reads: &AtomicUsize) {
+    let end = Instant::now() + Duration::from_secs(5);
+    while reads.load(Ordering::SeqCst) == 0 {
+        assert!(Instant::now() < end, "the holder never started reading");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
+#[test]
+fn broker_waits_are_cut_to_the_call_deadline() {
+    use kafka_visualizer::kafka::within_deadline;
+    let ten = Duration::from_secs(10);
+    assert_eq!(within_deadline(ten).unwrap(), ten); // no deadline outside the MCP server
+    let cut = mcp::with_deadline(Instant::now() + Duration::from_millis(300), || within_deadline(ten).unwrap());
+    assert!(cut <= Duration::from_millis(300), "{cut:?}");
+    assert!(mcp::with_deadline(Instant::now(), || within_deadline(ten)).is_err());
+}
+
 #[test]
 fn a_timed_out_call_waiting_for_the_slot_gives_up_at_its_deadline() {
-    let (c, _) = hooked_ctx(150, false);
+    let (c, reads) = hooked_ctx(150, false);
     let c = Arc::new(c);
     let holder = { let c = c.clone(); std::thread::spawn(move || call(&c, "sample_topic", json!({ "topic": "orders" }))) }; // holds the slot ~450 ms
-    std::thread::sleep(Duration::from_millis(50));
+    wait_until_reading(&reads);
     let t = Instant::now();
     let r = mcp::with_deadline(Instant::now() + Duration::from_millis(100), || call(&c, "read_messages", json!({ "topic": "orders", "partition": 0 })));
     assert_eq!(r.unwrap_err().code, "timeout");
@@ -236,10 +255,10 @@ fn a_timed_out_call_waiting_for_the_slot_gives_up_at_its_deadline() {
 
 #[test]
 fn search_queued_behind_another_call_returns_partial_not_timeout() {
-    let (c, _) = hooked_ctx(150, false);
+    let (c, reads) = hooked_ctx(150, false);
     let c = Arc::new(c);
     let holder = { let c = c.clone(); std::thread::spawn(move || call(&c, "sample_topic", json!({ "topic": "orders" }))) }; // holds the slot ~450 ms
-    std::thread::sleep(Duration::from_millis(50));
+    wait_until_reading(&reads);
     // outer budget 2.25 s -> scan budget 0.25 s, all spent waiting in the queue
     let r = mcp::with_deadline(Instant::now() + Duration::from_millis(2250), || call(&c, "search_messages", json!({ "topic": "orders", "text": "no-such-text-zzz" })));
     assert_eq!(r.unwrap()["partial"], true);

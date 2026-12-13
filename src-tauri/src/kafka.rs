@@ -94,6 +94,16 @@ impl ProducerContext for Delivery {
 
 const READ_BUDGET: Duration = Duration::from_millis(1500);
 
+/// `budget`, cut to what is left of the running MCP tool call's deadline (a dropped call must not keep a broker wait going); an error once it is spent.
+pub fn within_deadline(budget: Duration) -> Result<Duration> {
+    let Some(end) = crate::chat::mcp::deadline() else { return Ok(budget) };
+    let left = end.saturating_duration_since(Instant::now());
+    if left.is_zero() {
+        return Err(anyhow!("the call ran out of time"));
+    }
+    Ok(budget.min(left))
+}
+
 pub struct RdkafkaReader {
     cfg: ConnConfig,
     timeout: Duration,
@@ -300,7 +310,7 @@ impl ClusterReader for RdkafkaReader {
     fn read_messages(&self, topic: &str, partition: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
         // Step 1: get low/high offsets of partition
         let c = self.consumer(None)?;
-        let (low, high) = c.fetch_watermarks(topic, partition, self.timeout)?;
+        let (low, high) = c.fetch_watermarks(topic, partition, within_deadline(self.timeout)?)?;
         // Step 2: clamp start, bail if empty
         let start = from.max(low);
         if limit == 0 || start >= high {
@@ -312,7 +322,7 @@ impl ClusterReader for RdkafkaReader {
         c.assign(&tpl)?;
 
         // Step 4: poll until limit, end, or timeout
-        let deadline = Instant::now() + READ_BUDGET;
+        let deadline = Instant::now() + within_deadline(READ_BUDGET)?;
         let mut out = Vec::new();
         while out.len() < limit && Instant::now() < deadline {
             match c.poll(Duration::from_millis(100)) {

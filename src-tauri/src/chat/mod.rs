@@ -209,6 +209,8 @@ struct Chat {
     busy: Arc<AtomicBool>,
     /// bumped by every `send`; a cancel watchdog only acts on the turn it was started for
     turn: AtomicU64,
+    /// makes "become busy + bump turn" and the watchdog's "same turn and busy?" check atomic against each other
+    turn_gate: Mutex<()>,
     ended: AtomicBool,
     live: Mutex<Option<Live>>,
     /// serialises the lazy start
@@ -367,6 +369,7 @@ impl ChatState {
             offset_at_time: offset_at_time.unwrap_or(true),
             busy: Arc::new(AtomicBool::new(false)),
             turn: AtomicU64::new(0),
+            turn_gate: Mutex::new(()),
             ended: AtomicBool::new(false),
             live: Mutex::new(None),
             starting: tokio::sync::Mutex::new(()),
@@ -384,10 +387,13 @@ impl ChatState {
             return Err(e);
         }
         // Step 2: reject if busy
-        if chat.busy.swap(true, Ordering::SeqCst) {
-            return Err(ChatError::new("busy", "a prompt is already running"));
+        {
+            let _g = chat.turn_gate.lock().unwrap_or_else(|e| e.into_inner());
+            if chat.busy.swap(true, Ordering::SeqCst) {
+                return Err(ChatError::new("busy", "a prompt is already running"));
+            }
+            chat.turn.fetch_add(1, Ordering::SeqCst);
         }
-        chat.turn.fetch_add(1, Ordering::SeqCst);
         let sent = async {
             // Step 3: start agent if needed
             let tx = chat.ensure_live().await?;
@@ -412,7 +418,11 @@ impl ChatState {
             let turn = chat.turn.load(Ordering::SeqCst);
             tokio::spawn(async move {
                 tokio::time::sleep(CANCEL_GRACE).await;
-                if chat.turn.load(Ordering::SeqCst) == turn && chat.busy.load(Ordering::SeqCst) && !chat.ended.load(Ordering::SeqCst) {
+                let stuck = {
+                    let _g = chat.turn_gate.lock().unwrap_or_else(|e| e.into_inner());
+                    chat.turn.load(Ordering::SeqCst) == turn && chat.busy.load(Ordering::SeqCst) && !chat.ended.load(Ordering::SeqCst)
+                };
+                if stuck {
                     chat.say(ChatEvent::Error { code: "agent_timeout", message: "the agent did not stop after cancel".into() });
                     chat.terminate(EndReason::CancelTimeout);
                 }
