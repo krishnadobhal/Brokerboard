@@ -32,6 +32,36 @@ it("payload toggle warns, and resets on New chat", async () => {
   expect(screen.queryByRole("note")).toBeNull();
 });
 
+it("consent does not survive the chat ending (cluster switch)", async () => {
+  setup();
+  await userEvent.click(screen.getByRole("switch", { name: "Include message contents" }));
+  await ask();
+  ev({ kind: "ended", reason: "cluster_switch" });
+  expect(screen.queryByRole("note")).toBeNull();
+});
+
+it("New chat while the first start is pending ends the late chat and never sends", async () => {
+  let done: (v: { chatId: string }) => void = () => {};
+  vi.mocked(api.chatStart).mockReturnValue(new Promise((r) => (done = r)));
+  setup();
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "New chat" }));
+  await act(async () => done({ chatId: "late" }));
+  await waitFor(() => expect(api.chatEnd).toHaveBeenCalledWith("late"));
+  expect(api.chatSend).not.toHaveBeenCalled();
+});
+
+it("unmounting while the first start is pending ends the late chat", async () => {
+  let done: (v: { chatId: string }) => void = () => {};
+  vi.mocked(api.chatStart).mockReturnValue(new Promise((r) => (done = r)));
+  const { unmount } = setup();
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  unmount();
+  await act(async () => done({ chatId: "late" }));
+  await waitFor(() => expect(api.chatEnd).toHaveBeenCalledWith("late"));
+  expect(api.chatSend).not.toHaveBeenCalled();
+});
+
 it("streams deltas into one answer", async () => {
   setup();
   await ask();

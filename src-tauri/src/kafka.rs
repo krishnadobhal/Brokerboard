@@ -216,7 +216,7 @@ impl ClusterReader for RdkafkaReader {
         c.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
         let admin: AdminClient<DefaultClientContext> = c.create()?;
         // Step 2: one DescribeConfigs request (changes nothing); the future only waits on the admin thread's reply
-        let opts = AdminOptions::new().request_timeout(Some(self.timeout));
+        let opts = AdminOptions::new().request_timeout(Some(within_deadline(self.timeout)?));
         let spec = ResourceSpecifier::Topic(topic);
         let res = tauri::async_runtime::block_on(admin.describe_configs([&spec], &opts))?;
         let described = res.into_iter().next().ok_or_else(|| anyhow!("no config returned for {topic}"))?.map_err(|e| anyhow!("{topic}: {e}"))?;
@@ -301,7 +301,7 @@ impl ClusterReader for RdkafkaReader {
             tpl.add_partition_offset(topic, p, Offset::Offset(ts_ms))?;
         }
         // Step 2: ask the broker; End means no message that new
-        let got = self.consumer(None)?.offsets_for_times(tpl, self.timeout)?;
+        let got = self.consumer(None)?.offsets_for_times(tpl, within_deadline(self.timeout)?)?;
         Ok(got.elements().iter().map(|e| (e.partition(), if let Offset::Offset(o) = e.offset() { Some(o) } else { None })).collect())
     }
 

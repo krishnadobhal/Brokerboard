@@ -68,6 +68,12 @@ impl Rig {
         self.wait("done", |e| e[before..].iter().any(|x| matches!(x, ChatEvent::Done { .. } | ChatEvent::Ended { .. }))).await;
         self.events()[before..].iter().filter_map(|e| if let ChatEvent::Delta { text } = e { Some(text.clone()) } else { None }).collect()
     }
+    async fn ask_on(&self, state: &ChatState, id: &str, text: &str) -> String {
+        let before = self.events().len();
+        state.send(id, text, &CTX()).await.unwrap();
+        self.wait("done", |e| e[before..].iter().any(|x| matches!(x, ChatEvent::Done { .. } | ChatEvent::Ended { .. }))).await;
+        self.events()[before..].iter().filter_map(|e| if let ChatEvent::Delta { text } = e { Some(text.clone()) } else { None }).collect()
+    }
     fn pid(&self) -> u32 {
         std::fs::read_to_string(&self.pid_file).unwrap().trim().parse().unwrap()
     }
@@ -355,6 +361,30 @@ async fn ending_the_chat_while_it_starts_leaves_no_agent_behind() {
     if let Ok(s) = std::fs::read_to_string(&r.pid_file) {
         assert!(gone(s.trim().parse().unwrap()).await, "agent still running after the chat ended");
     }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn stop_during_startup_means_the_prompt_is_never_sent() {
+    let mut r = rig();
+    let state = Arc::new(ChatState::default());
+    let (st, ev) = (state.clone(), r.events.clone());
+    // press Stop from inside the first "starting" event, i.e. before the agent exists
+    r.emit = Arc::new(move |id, e| {
+        let starting = matches!(e, ChatEvent::Status { state: "starting" });
+        ev.lock().unwrap().push((id.to_string(), e));
+        if starting {
+            st.cancel(id).unwrap();
+        }
+    });
+    let cmd = format!("\"{}\" \"{}\"", mock_path().display(), r.pid_file.display());
+    let id = state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
+    state.send(&id, "hi", &CTX()).await.unwrap();
+    r.wait("cancelled", |e| e.contains(&ChatEvent::Done { stop_reason: "cancelled" })).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(r.text(), "", "the prompt was answered after Stop");
+    // the chat is free again
+    assert!(r.ask_on(&state, &id, "hi").await.starts_with("Hello"));
+    state.end(&id, EndReason::User);
 }
 
 // ---- cluster guard ----

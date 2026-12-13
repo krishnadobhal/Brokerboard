@@ -88,6 +88,9 @@ fn expired() -> bool {
 
 /// Take the single message slot; a second call waits its turn, but not past its own deadline (a timed-out call must not keep queueing).
 fn one_at_a_time() -> Result<std::sync::MutexGuard<'static, ()>, ToolError> {
+    if expired() {
+        return Err(timed_out());
+    }
     loop {
         match ONE_AT_A_TIME.try_lock() {
             Ok(g) => return Ok(g),

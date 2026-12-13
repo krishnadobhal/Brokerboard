@@ -211,6 +211,8 @@ struct Chat {
     turn: AtomicU64,
     /// makes "become busy + bump turn" and the watchdog's "same turn and busy?" check atomic against each other
     turn_gate: Mutex<()>,
+    /// Stop pressed during the current turn; a prompt still waiting for the agent to start is dropped instead of sent
+    stop_asked: AtomicBool,
     ended: AtomicBool,
     live: Mutex<Option<Live>>,
     /// serialises the lazy start
@@ -370,6 +372,7 @@ impl ChatState {
             busy: Arc::new(AtomicBool::new(false)),
             turn: AtomicU64::new(0),
             turn_gate: Mutex::new(()),
+            stop_asked: AtomicBool::new(false),
             ended: AtomicBool::new(false),
             live: Mutex::new(None),
             starting: tokio::sync::Mutex::new(()),
@@ -393,11 +396,17 @@ impl ChatState {
                 return Err(ChatError::new("busy", "a prompt is already running"));
             }
             chat.turn.fetch_add(1, Ordering::SeqCst);
+            chat.stop_asked.store(false, Ordering::SeqCst);
         }
         let sent = async {
             // Step 3: start agent if needed
             let tx = chat.ensure_live().await?;
-            // Step 4: send prompt
+            // Step 4: send prompt, unless Stop came in while the agent was starting
+            if chat.stop_asked.load(Ordering::SeqCst) {
+                chat.busy.store(false, Ordering::SeqCst);
+                chat.say(ChatEvent::Done { stop_reason: "cancelled" });
+                return Ok(());
+            }
             chat.say(ChatEvent::Status { state: "busy" });
             tx.send(Cmd::Prompt(format!("{}{text}", context_line(context)))).map_err(|_| ChatError::new("agent_crashed", "the agent is gone"))
         }
@@ -411,6 +420,7 @@ impl ChatState {
     /// `chat_cancel`: `session/cancel`; if the turn is still running 5 s later, kill the agent.
     pub fn cancel(&self, id: &str) -> Result<(), ChatError> {
         let chat = self.get(id)?;
+        chat.stop_asked.store(true, Ordering::SeqCst);
         if let Some(tx) = chat.sender() {
             // Step 1: ask agent to cancel
             let _ = tx.send(Cmd::Cancel);

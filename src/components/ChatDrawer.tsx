@@ -31,6 +31,9 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
   const [payloads, setPayloads] = useState(s.assistantPayloadsDefault);
   const [text, setText] = useState("");
   const id = useRef<string | null>(null);
+  const gen = useRef(0); // bumped by New chat and unmount: a start still pending then belongs to nobody
+  const dflt = useRef(s.assistantPayloadsDefault);
+  dflt.current = s.assistantPayloadsDefault;
   const live = useRef(payloads);
   live.current = payloads;
   const ctx = useRef(context);
@@ -41,9 +44,9 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
       if (m.chatId !== id.current) return;
       dispatch({ type: "event", e: m });
       if (m.kind === "done" || m.kind === "error") setBusy(false);
-      if (m.kind === "ended") (id.current = null, setBusy(false));
+      if (m.kind === "ended") (id.current = null, setBusy(false), setPayloads(dflt.current)); // consent is per chat
     }).catch(() => () => {});
-    return () => { void un.then((f) => f()); if (id.current) void api.chatEnd(id.current).catch(() => {}); };
+    return () => { gen.current++; void un.then((f) => f()); if (id.current) void api.chatEnd(id.current).catch(() => {}); };
   }, []);
 
   const send = async (msg: string, retry = false) => {
@@ -51,13 +54,18 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
     if (!retry) dispatch({ type: "user", text: msg });
     setText("");
     setBusy(true);
+    const mine = gen.current;
     try {
       if (!id.current) {
-        id.current = (await api.chatStart(cluster, s.assistantAgent, s.assistantCommands[s.assistantAgent], s.assistantOffsetAtTime)).chatId;
-        await api.chatPayloads(id.current, live.current); // read after the await: the toggle may have flipped while starting
+        const started = (await api.chatStart(cluster, s.assistantAgent, s.assistantCommands[s.assistantAgent], s.assistantOffsetAtTime)).chatId;
+        if (gen.current !== mine) return void api.chatEnd(started).catch(() => {}); // New chat or unmount came first
+        id.current = started;
+        await api.chatPayloads(started, live.current); // read after the await: the toggle may have flipped while starting
+        if (gen.current !== mine) return;
       }
       await api.chatSend(id.current, msg, ctx.current);
     } catch (e) {
+      if (gen.current !== mine) return;
       setBusy(false);
       dispatch({ type: "fail", code: (e as { code?: ChatErrorCode })?.code ?? "internal" });
     }
@@ -65,6 +73,7 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
   const newChat = () => {
     if (id.current) void api.chatEnd(id.current).catch(() => {});
     id.current = null;
+    gen.current++;
     dispatch({ type: "reset" });
     setBusy(false);
     setPayloads(s.assistantPayloadsDefault);
