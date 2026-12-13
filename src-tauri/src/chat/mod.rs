@@ -262,43 +262,46 @@ impl Chat {
             let _ = std::fs::remove_dir_all(cwd);
             e
         };
-        // Step 3: spawn agent process
-        let mut child = spawn_agent(&self.command, &cwd).map_err(|e| fail(e, &cwd))?;
-        let pid = child.id().unwrap_or_default();
-        let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
-        let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
-            kill_tree(pid);
-            return Err(fail(ChatError::new("agent_start_failed", "no stdio pipes"), &cwd));
-        };
-        // Step 4: run ACP handshake
-        let (tx, rx) = mpsc::unbounded_channel();
-        let (ready_tx, ready_rx) = oneshot::channel();
-        let stopped = Arc::new(AtomicBool::new(false));
-        let me = self.clone();
-        let emit: acp::Emit = Arc::new(move |e| me.say(e));
-        let params = acp::Params {
-            cwd: cwd.clone(),
-            mcp_url: mcp.url(),
-            token: mcp.token.clone(),
-            mode: self.mode,
-            tools: names,
-            emit,
-            rx,
-            ready: ready_tx,
-            busy: self.busy.clone(),
-        };
-        let live = Live { tx: tx.clone(), pid, cwd: cwd.clone(), mcp, stopped: stopped.clone() };
-        {
-            // `terminate` sets `ended` before it takes `live`, so checking under the lock leaves no gap
+        // Step 3: spawn agent process. The `live` lock is held from the `ended` check to the install below (no await in between),
+        // so `terminate` either ran first (nothing is launched) or waits and then tears down what we launched.
+        let (mut child, tx, ready_rx, stopped) = {
             let mut slot = self.live.lock().unwrap_or_else(|e| e.into_inner());
             if self.ended.load(Ordering::SeqCst) {
                 drop(slot);
-                live.teardown();
+                mcp.stop();
+                let _ = std::fs::remove_dir_all(&cwd);
                 return Err(ChatError::new("agent_crashed", "the chat ended while starting"));
             }
+            let mut child = spawn_agent(&self.command, &cwd).map_err(|e| fail(e, &cwd))?;
+            let pid = child.id().unwrap_or_default();
+            let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
+            let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
+                kill_tree(pid);
+                return Err(fail(ChatError::new("agent_start_failed", "no stdio pipes"), &cwd));
+            };
+            // Step 4: run ACP handshake
+            let (tx, rx) = mpsc::unbounded_channel();
+            let (ready_tx, ready_rx) = oneshot::channel();
+            let stopped = Arc::new(AtomicBool::new(false));
+            let me = self.clone();
+            let emit: acp::Emit = Arc::new(move |e| me.say(e));
+            let params = acp::Params {
+                cwd: cwd.clone(),
+                mcp_url: mcp.url(),
+                token: mcp.token.clone(),
+                mode: self.mode,
+                tools: names,
+                emit,
+                rx,
+                ready: ready_tx,
+                busy: self.busy.clone(),
+            };
+            let live = Live { tx: tx.clone(), pid, cwd: cwd.clone(), mcp, stopped: stopped.clone() };
             *slot = Some(live);
-        }
-        tokio::spawn(acp::run(stdin, stdout, params));
+            drop(slot);
+            tokio::spawn(acp::run(stdin, stdout, params));
+            (child, tx, ready_rx, stopped)
+        };
         // Step 5: watch for crash
         let me = self.clone();
         tokio::spawn(async move {

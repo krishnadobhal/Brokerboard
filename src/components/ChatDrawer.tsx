@@ -31,6 +31,7 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
   const [payloads, setPayloads] = useState(s.assistantPayloadsDefault);
   const [text, setText] = useState("");
   const id = useRef<string | null>(null);
+  const stop = useRef(false); // Stop pressed during the current send
   const gen = useRef(0); // bumped by New chat and unmount: a start still pending then belongs to nobody
   const dflt = useRef(s.assistantPayloadsDefault);
   dflt.current = s.assistantPayloadsDefault;
@@ -55,6 +56,7 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
     setText("");
     setBusy(true);
     const mine = gen.current;
+    stop.current = false;
     try {
       if (!id.current) {
         const started = (await api.chatStart(cluster, s.assistantAgent, s.assistantCommands[s.assistantAgent], s.assistantOffsetAtTime)).chatId;
@@ -63,7 +65,10 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
         await api.chatPayloads(started, live.current); // read after the await: the toggle may have flipped while starting
         if (gen.current !== mine) return;
       }
-      await api.chatSend(id.current, msg, ctx.current);
+      if (stop.current) return setBusy(false); // Stop came before the prompt could be sent
+      const sent = id.current;
+      await api.chatSend(sent, msg, ctx.current);
+      if (stop.current && gen.current === mine) void api.chatCancel(sent).catch(() => {}); // the first cancel may have overtaken the send
     } catch (e) {
       if (gen.current !== mine) return;
       setBusy(false);
@@ -116,7 +121,7 @@ export default function ChatDrawer({ cluster, context, hidden, onLink }: { clust
         </div>
         <form className="flex gap-[8px] p-[12px]" onSubmit={(e) => (e.preventDefault(), !busy && send(text))}>
           <Input className="flex-1 min-w-0" aria-label={t("chat.placeholder")} placeholder={t("chat.placeholder")} value={text} onChange={(e) => setText(e.target.value)} />
-          {busy ? <Button onClick={() => id.current && void api.chatCancel(id.current).catch(() => {})}>{t("chat.stop")}</Button> : <Button type="submit" variant="primary">{t("chat.send")}</Button>}
+          {busy ? <Button onClick={() => { stop.current = true; if (id.current) void api.chatCancel(id.current).catch(() => {}); }}>{t("chat.stop")}</Button> : <Button type="submit" variant="primary">{t("chat.send")}</Button>}
         </form>
       </div>
     </aside>

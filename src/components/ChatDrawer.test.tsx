@@ -62,6 +62,29 @@ it("unmounting while the first start is pending ends the late chat", async () =>
   expect(api.chatSend).not.toHaveBeenCalled();
 });
 
+it("Stop while the chat id is pending means the prompt is never sent", async () => {
+  let done: (v: { chatId: string }) => void = () => {};
+  vi.mocked(api.chatStart).mockReturnValue(new Promise((r) => (done = r)));
+  setup();
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+  await act(async () => done({ chatId: "c1" }));
+  expect(api.chatSend).not.toHaveBeenCalled();
+  expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+});
+
+it("Stop while the prompt is being accepted cancels again once it was accepted", async () => {
+  let accept: () => void = () => {};
+  vi.mocked(api.chatSend).mockReturnValue(new Promise<void>((r) => (accept = r)));
+  setup();
+  await userEvent.type(screen.getByRole("textbox", { name: "Ask about this cluster" }), "hi{Enter}");
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalled());
+  await userEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(api.chatCancel).toHaveBeenCalledTimes(1); // may overtake the send: cancel what is already known
+  await act(async () => accept());
+  await waitFor(() => expect(api.chatCancel).toHaveBeenCalledTimes(2)); // lands after the prompt was queued
+});
+
 it("streams deltas into one answer", async () => {
   setup();
   await ask();

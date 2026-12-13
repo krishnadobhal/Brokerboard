@@ -358,9 +358,7 @@ async fn ending_the_chat_while_it_starts_leaves_no_agent_behind() {
     let id = state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
     assert!(state.send(&id, "hi", &CTX()).await.is_err());
     tokio::time::sleep(Duration::from_millis(1500)).await;
-    if let Ok(s) = std::fs::read_to_string(&r.pid_file) {
-        assert!(gone(s.trim().parse().unwrap()).await, "agent still running after the chat ended");
-    }
+    assert!(!r.pid_file.exists(), "the agent was launched for a chat that had already ended");
 }
 
 #[tokio::test(flavor = "multi_thread")]
