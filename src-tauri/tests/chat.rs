@@ -492,6 +492,26 @@ fn an_explicit_path_keeps_exact_precedence_over_a_suffixed_sibling() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+#[test]
+fn a_hung_version_probe_is_killed_at_the_timeout_and_a_failed_one_is_not_picked() {
+    let dir = std::env::temp_dir().join(format!("bb-probe-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (hang, script) = if cfg!(windows) { ("hang.bat", "@echo off\r\nping -n 20 127.0.0.1 >nul\r\n") } else { ("hang.sh", "#!/bin/sh\nexec sleep 20\n") };
+    let hang = dir.join(hang);
+    std::fs::write(&hang, script).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&hang, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let t = std::time::Instant::now();
+    assert_eq!(chat::probe_version(&hang, Duration::from_millis(300)), None);
+    assert!(t.elapsed() < Duration::from_secs(5), "the probe waited for the hung process: {:?}", t.elapsed());
+    // a candidate whose probe fails is never chosen, even when it is the only one
+    let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    std::fs::write(dir.join(name), b"").unwrap();
+    let path = std::env::join_paths([&dir]).unwrap();
+    assert_eq!(chat::claude_exe("npx claude-agent-acp", Some(path), |_| None), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 // ---- model and effort ----
 
 fn config_of(events: &[ChatEvent]) -> Vec<chat::acp::Selector> {

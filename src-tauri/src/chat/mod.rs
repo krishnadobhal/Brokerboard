@@ -146,7 +146,7 @@ pub fn claude_exe(command: &str, path: Option<std::ffi::OsString>, version: impl
         found.push(d.join(name));
         found.push(d.join("node_modules/@anthropic-ai/claude-code/bin").join(name));
     }
-    found.into_iter().filter(|p| p.is_file()).max_by_key(|p| version(p))
+    found.into_iter().filter(|p| p.is_file()).filter_map(|p| version(&p).map(|v| (v, p))).max_by_key(|(v, _)| *v).map(|(_, p)| p)
 }
 
 pub fn parse_version(out: &str) -> Option<(u32, u32, u32)> {
@@ -154,12 +154,32 @@ pub fn parse_version(out: &str) -> Option<(u32, u32, u32)> {
     Some((n.next()??, n.next()??, n.next()??))
 }
 
-fn claude_version(p: &Path) -> Option<(u32, u32, u32)> {
+/// `<p> --version`, ready or not within `timeout`. A probe that does not exit in time is killed and reaped.
+pub fn probe_version(p: &Path, timeout: std::time::Duration) -> Option<(u32, u32, u32)> {
     let mut c = std::process::Command::new(p);
-    c.arg("--version");
+    c.arg("--version").stdin(std::process::Stdio::null()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null());
     #[cfg(windows)]
     std::os::windows::process::CommandExt::creation_flags(&mut c, 0x0800_0000);
-    parse_version(&String::from_utf8_lossy(&c.output().ok()?.stdout))
+    let mut child = c.spawn().ok()?;
+    let end = std::time::Instant::now() + timeout;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(s)) => break s,
+            Ok(None) if std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(20)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    };
+    let mut out = String::new();
+    std::io::Read::read_to_string(&mut child.stdout.take()?, &mut out).ok()?;
+    status.success().then(|| parse_version(&out)).flatten()
+}
+
+fn claude_version(p: &Path) -> Option<(u32, u32, u32)> {
+    probe_version(p, std::time::Duration::from_secs(3))
 }
 
 /// Login files live under the home dir (agents.md: no env vars needed), so pass the system basics, nothing else (no API keys, no tokens).
