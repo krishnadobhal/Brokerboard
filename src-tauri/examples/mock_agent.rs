@@ -98,6 +98,10 @@ fn main() {
     if let Some(f) = args.get(1) {
         let _ = std::fs::write(f, std::process::id().to_string());
     }
+    if args.get(2).map(String::as_str) == Some("fail") {
+        eprintln!("npm error ENOENT boom");
+        std::process::exit(1);
+    }
     let stdin: &'static std::io::Stdin = Box::leak(Box::new(std::io::stdin()));
     let mut io = Io { lines: stdin.lock().lines(), next: 0 };
     let (mut url, mut auth) = (String::new(), String::new());

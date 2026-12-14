@@ -52,7 +52,7 @@ To build from source instead, see [Getting started](#getting-started).
 
 A sidebar view (and the assistant button in the title bar) where you ask questions about the connected cluster, for example "which group is falling behind?". It is read-only: Brokerboard starts an agent you already have installed, Claude or Codex, over the Agent Client Protocol, and gives it a small set of read-only tools (topics, groups, lag, offsets, messages). It never gets a write tool, and shell and foreign tools are refused.
 
-- **Agent**: needs Node (the agent is started with `npx`) and a login for that agent. Turn the assistant on or off, pick the default agent and edit its command in Settings > Assistant.
+- **Agent**: needs a login for that agent, and either Node (the agent is started with `npx`, the first start downloads it) or the adapter installed globally (`npm i -g @agentclientprotocol/codex-acp` or `@agentclientprotocol/claude-agent-acp`), which is used when it is on PATH and starts faster. Turn the assistant on or off, pick the default agent and edit its command in Settings > Assistant.
 - **Provider, model and effort**: one picker at the top right. Model and effort come from the agent itself and are remembered per provider. Changing them applies to the running chat; changing the provider starts a new chat, after asking if the chat has messages.
 - **Message payloads are off by default.** Message keys and values are sent to your agent's provider only if you turn on the switch in the chat header (per chat; the default is in Settings > Assistant). The agent's tools only start answering after you send your first prompt.
 - The agent can link to topics and groups, and suggests a follow-up prompt when you pause. One prompt runs at a time, and Stop cancels it.

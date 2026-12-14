@@ -87,16 +87,66 @@ pub fn context_line(c: &ChatContext) -> String {
 pub struct Preset {
     /// pinned default; the user can edit the command in Settings (presets go stale)
     pub command: &'static str,
+    /// the adapter's installed binary (`npm i -g`); used when it is on PATH and the user kept the default command
+    pub bin: &'static str,
     /// `session/set_mode` after `session/new`, so the agent asks before every tool use
     pub mode: Option<&'static str>,
 }
 
 pub fn preset(agent: &str) -> Option<Preset> {
     Some(match agent {
-        "claude" => Preset { command: "npx -y @agentclientprotocol/claude-agent-acp@0.116.0", mode: Some("default") },
-        "codex" => Preset { command: "npx -y @agentclientprotocol/codex-acp@2.13.0", mode: Some("read-only") },
+        "claude" => Preset { command: "npx -y @agentclientprotocol/claude-agent-acp@0.116.0", bin: "claude-agent-acp", mode: Some("default") },
+        "codex" => Preset { command: "npx -y @agentclientprotocol/codex-acp@2.13.0", bin: "codex-acp", mode: Some("read-only") },
         _ => return None,
     })
+}
+
+/// The command to run. Empty or the unchanged pinned preset means automatic: an installed adapter if one is on PATH (no npx download, no npx cache),
+/// else the pinned npx command. Anything the user wrote is used as is.
+pub fn launch_command(p: &Preset, given: &str, path: Option<std::ffi::OsString>) -> String {
+    let given = given.trim();
+    if given.is_empty() || given == p.command {
+        return if resolve(p.bin, path).is_some() { p.bin } else { p.command }.to_string();
+    }
+    given.to_string()
+}
+
+/// The last `max` bytes of the agent's output (on a char boundary), trimmed: what shows in a start error.
+pub fn tail(s: &str, max: usize) -> String {
+    let s = s.trim();
+    let mut from = s.len().saturating_sub(max);
+    while !s.is_char_boundary(from) {
+        from += 1;
+    }
+    s[from..].to_string()
+}
+
+fn with_output(mut e: ChatError, out: &str) -> ChatError {
+    let out = tail(out, 300);
+    if !out.is_empty() {
+        e.message = format!("{}\n{out}", e.message);
+    }
+    e
+}
+
+/// Keeps the last 2 KB of the agent's stderr, read to the end so the pipe never fills.
+fn watch_stderr(err: tokio::process::ChildStderr) -> (Arc<Mutex<String>>, tokio::task::JoinHandle<()>) {
+    use tokio::io::AsyncReadExt;
+    let buf = Arc::new(Mutex::new(String::new()));
+    let b = buf.clone();
+    let h = tokio::spawn(async move {
+        let (mut err, mut chunk) = (err, [0u8; 1024]);
+        while let Ok(n) = err.read(&mut chunk).await {
+            if n == 0 {
+                break;
+            }
+            let mut g = b.lock().unwrap_or_else(|e| e.into_inner());
+            g.push_str(&String::from_utf8_lossy(&chunk[..n]));
+            let t = tail(&g, 2000);
+            *g = t;
+        }
+    });
+    (buf, h)
 }
 
 /// Split on spaces; a "double quoted" part keeps its spaces (Windows paths).
@@ -206,7 +256,7 @@ fn spawn_agent(command: &str, cwd: &Path, claude: Option<PathBuf>) -> Result<tok
     if let Some(exe) = claude {
         c.env("CLAUDE_CODE_EXECUTABLE", exe);
     }
-    c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
+    c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).kill_on_drop(true);
     #[cfg(windows)]
     c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     #[cfg(unix)]
@@ -215,6 +265,14 @@ fn spawn_agent(command: &str, cwd: &Path, claude: Option<PathBuf>) -> Result<tok
         std::io::ErrorKind::NotFound => ChatError::new("agent_not_found", e),
         _ => ChatError::new("agent_start_failed", e),
     })
+}
+
+/// What the agent printed so far; waits briefly for the pipe to close so a process that just exited has its last words in.
+async fn agent_output(err: Option<(Arc<Mutex<String>>, tokio::task::JoinHandle<()>)>) -> String {
+    let Some((buf, h)) = err else { return String::new() };
+    let _ = tokio::time::timeout(Duration::from_millis(300), h).await;
+    let g = buf.lock().unwrap_or_else(|e| e.into_inner());
+    g.clone()
 }
 
 /// Kill the process and every child it started (npx -> node, agent -> its tools).
@@ -329,7 +387,7 @@ impl Chat {
         let claude = tokio::task::spawn_blocking(move || claude_exe(&cmd, path, claude_version)).await.ok().flatten();
         // Step 3b: spawn agent process. The `live` lock is held from the `ended` check to the install below (no await in between),
         // so `terminate` either ran first (nothing is launched) or waits and then tears down what we launched.
-        let (mut child, tx, ready_rx, stopped) = {
+        let (mut child, tx, ready_rx, stopped, err) = {
             let mut slot = self.live.lock().unwrap_or_else(|e| e.into_inner());
             if self.ended.load(Ordering::SeqCst) {
                 drop(slot);
@@ -340,6 +398,7 @@ impl Chat {
             let mut child = spawn_agent(&self.command, &cwd, claude).map_err(|e| fail(e, &cwd))?;
             let pid = child.id().unwrap_or_default();
             let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
+            let err = child.stderr.take().map(watch_stderr);
             let (Some(stdin), Some(stdout)) = (stdin, stdout) else {
                 kill_tree(pid);
                 return Err(fail(ChatError::new("agent_start_failed", "no stdio pipes"), &cwd));
@@ -368,7 +427,7 @@ impl Chat {
             *slot = Some(live);
             drop(slot);
             tokio::spawn(acp::run(stdin, stdout, params));
-            (child, tx, ready_rx, stopped)
+            (child, tx, ready_rx, stopped, err)
         };
         // Step 5: watch for crash
         let me = self.clone();
@@ -390,12 +449,12 @@ impl Chat {
                 if let Some(l) = self.live.lock().unwrap_or_else(|e| e.into_inner()).take() {
                     l.teardown();
                 }
-                Err(e)
+                Err(with_output(e, &agent_output(err).await))
             }
             // handshake task ended without answering: the agent died
             Err(_) => {
                 self.terminate(EndReason::Crashed);
-                Err(ChatError::new("agent_crashed", "the agent exited during start"))
+                Err(with_output(ChatError::new("agent_crashed", "the agent exited during start"), &agent_output(err).await))
             }
         }
     }
@@ -430,11 +489,11 @@ impl ChatState {
         check_cluster(shared, cluster)?;
         // Step 3: register chat only
         let id = mcp::random_token()[..32].to_string();
-        let command = if command.trim().is_empty() { p.command } else { command.trim() };
+        let command = launch_command(&p, command, std::env::var_os("PATH"));
         let chat = Arc::new(Chat {
             id: id.clone(),
             cluster: cluster.into(),
-            command: command.into(),
+            command,
             mode: p.mode,
             shared: shared.clone(),
             emit,

@@ -14,6 +14,10 @@ All three: `session/cancel` mid-turn returns `stopReason: "cancelled"` within ab
 
 Windows spawn: Node 24 refuses `.cmd` without a shell (`spawn EINVAL`). `shell:true` works for both `codex-acp.cmd` and `npx` (Node prints DEP0190). The adapters are plain Node scripts, so `node <path>` needs no shell. `@zed-industries/codex-acp@0.16.0` is deprecated in favour of `@agentclientprotocol/codex-acp`; not run. `@zed-industries/claude-code-acp@0.16.2` is the older Claude adapter; not run.
 
+## Launch
+
+The app runs the installed adapter (`claude-agent-acp` / `codex-acp`, `npm i -g @agentclientprotocol/<name>`) when it is on PATH and the command in Settings is still the pinned `npx -y ...` preset; otherwise the preset itself. `npx` re-downloads on a cold cache, and a half-written cache folder (`%LOCALAPPDATA%\npm-cache\_npx\<hash>` without `package.json`) fails with `ENOENT` before `initialize`: delete that folder. The start error shows the agent's last stderr lines, so this is visible.
+
 ## Claude
 
 - Adapter: `@agentclientprotocol/claude-agent-acp@0.116.0` (agentInfo title "Claude Agent"). It bundles its own Claude Code runtime (server saw `claude-code/2.1.337`), not the installed `claude.exe`.

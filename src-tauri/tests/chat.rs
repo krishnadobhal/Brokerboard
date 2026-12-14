@@ -442,6 +442,40 @@ fn command_split_keeps_quoted_paths() {
 }
 
 #[test]
+fn the_default_command_uses_an_installed_adapter_and_falls_back_to_npx() {
+    let dir = std::env::temp_dir().join(format!("bb-bin-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = if cfg!(windows) { "codex-acp.cmd" } else { "codex-acp" };
+    std::fs::write(dir.join(file), b"").unwrap();
+    let (p, with, without) = (chat::preset("codex").unwrap(), Some(dir.clone().into_os_string()), Some(std::ffi::OsString::new()));
+    // empty or the unchanged pinned preset means "automatic": the installed adapter wins, npx is the fallback
+    assert_eq!(chat::launch_command(&p, "", with.clone()), "codex-acp");
+    assert_eq!(chat::launch_command(&p, &format!("  {}  ", p.command), with.clone()), "codex-acp");
+    assert_eq!(chat::launch_command(&p, "", without.clone()), p.command);
+    // a command the user wrote is never replaced
+    assert_eq!(chat::launch_command(&p, "my-agent --flag", with), "my-agent --flag");
+    assert_eq!(chat::launch_command(&p, "my-agent --flag", without), "my-agent --flag");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_the_last_lines_of_agent_output_are_kept() {
+    assert_eq!(chat::tail("npm error boom\n", 300), "npm error boom");
+    let long = format!("{}end", "x".repeat(500));
+    let t = chat::tail(&long, 300);
+    assert!(t.len() <= 300 && t.ends_with("end"), "{t}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_start_shows_what_the_agent_printed() {
+    let r = rig();
+    let cmd = format!("\"{}\" \"{}\" fail", mock_path().display(), r.pid_file.display());
+    let id = r.state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
+    let e = r.state.send(&id, "hi", &CTX()).await.unwrap_err();
+    assert!(e.message.contains("npm error ENOENT boom"), "{e:?}");
+}
+
+#[test]
 fn event_json_matches_the_contract() {
     let v = serde_json::to_value(chat::Envelope { chat_id: "c1", event: ChatEvent::Done { stop_reason: "end_turn" } }).unwrap();
     assert_eq!(v, json!({"chatId":"c1","kind":"done","stopReason":"end_turn"}));
