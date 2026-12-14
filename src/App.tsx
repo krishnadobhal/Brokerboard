@@ -36,7 +36,7 @@ export default function App() {
   const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
   const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
-  const [from, setFrom] = useState<ChatContext | null>(null); // the screen Chat was opened from; its context stays while Chat shows
+  const [from, setFrom] = useState<{ cluster: string; ctx: ChatContext } | null>(null); // the screen Chat was opened from (and its cluster); its context stays while Chat shows
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const hist = useLagHistory(snap);
   const first = useRef(true);
@@ -44,7 +44,7 @@ export default function App() {
   live.current = connected?.cluster ?? null;
   useEffect(() => void api.loadAllowWrites(), []);
   const here: ChatContext = open ? { screen: "messages", topic: open.topic, partition: open.partition } : view === "topics" ? { screen: "topics", topic: picked ?? undefined } : view === "consumers" ? { screen: "consumers", group: pickedGroup ?? undefined } : { screen: "flow" };
-  const showChat = () => (view !== "chat" && setFrom(here), nav.reset(), setView("chat"));
+  const showChat = () => (view !== "chat" && setFrom({ cluster: connected?.cluster ?? "", ctx: here }), nav.reset(), setView("chat"));
   useEffect(() => { if (!assistantEnabled && view === "chat") setView("flow"); }, [assistantEnabled, view]); // Chat is gone: land on a screen that exists
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
@@ -85,7 +85,7 @@ export default function App() {
           key={connected.cluster}
           cluster={connected.cluster}
           hidden={!!open || view !== "chat"}
-          context={view === "chat" && from ? from : here}
+          context={view === "chat" && from?.cluster === connected.cluster ? from.ctx : here}
           onLink={(l) => (l.kind === "topic" ? openTopic(l.name) : (nav.reset(), setPickedGroup(l.id), setView("consumers")))}
         />
       )}

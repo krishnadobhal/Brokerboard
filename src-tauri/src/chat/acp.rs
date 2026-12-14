@@ -88,7 +88,6 @@ pub struct Params {
 }
 
 const HANDSHAKE: Duration = Duration::from_secs(90); // first `npx -y` run downloads the adapter
-const SET_CONFIG: Duration = Duration::from_secs(15); // a model or effort change; an agent that never answers must not block prompts and Stop
 
 pub fn map_err(e: &Error) -> ChatError {
     let text = e.to_string();
@@ -99,11 +98,14 @@ pub fn map_err(e: &Error) -> ChatError {
     }
 }
 
+type Chosen = std::pin::Pin<Box<dyn std::future::Future<Output = Result<Vec<Selector>, Error>> + Send>>;
+
 /// `session/set_config_option` on the selector of `category`; the agent answers with its full option list.
-async fn choose(cx: &ConnectionTo<Agent>, sid: &SessionId, sels: &[Selector], category: &str, value: &str) -> Result<Vec<Selector>, Error> {
-    let s = sels.iter().find(|s| s.category == category).ok_or_else(Error::invalid_params)?;
-    let r = cx.send_request(SetSessionConfigOptionRequest::new(sid.clone(), s.id.clone(), value)).block_task().await?;
-    Ok(pick_options(&json(&r.config_options)))
+/// Returns an owned future, so the run loop can keep waiting for a slow agent without blocking prompts and Stop.
+fn choose(cx: &ConnectionTo<Agent>, sid: &SessionId, sels: &[Selector], category: &str, value: &str) -> Chosen {
+    let Some(s) = sels.iter().find(|s| s.category == category) else { return Box::pin(async { Err(Error::invalid_params()) }) };
+    let sent = cx.send_request(SetSessionConfigOptionRequest::new(sid.clone(), s.id.clone(), value)).block_task();
+    Box::pin(async move { Ok(pick_options(&json(&sent.await?.config_options))) })
 }
 
 fn json<T: serde::Serialize>(v: &T) -> Value {
@@ -193,24 +195,26 @@ pub async fn run(
                     McpServerHttp::new(sandbox::SERVER, mcp_url).headers(vec![HttpHeader::new("Authorization", format!("Bearer {token}"))]),
                 );
                 let made = cx.send_request(NewSessionRequest::new(cwd).mcp_servers(vec![server])).block_task().await?;
-                let (sid, mut sels) = (made.session_id, pick_options(&json(&made.config_options)));
+                let sid = made.session_id;
+                *cache.lock().unwrap_or_else(|e| e.into_inner()) = pick_options(&json(&made.config_options)); // from here notifications and our own changes share this one state
                 // Step 6: force permission mode
                 if let Some(m) = mode {
                     cx.send_request(SetSessionModeRequest::new(sid.clone(), m)).block_task().await?;
                 }
                 // Step 6b: apply saved model, then effort (the model decides which efforts exist); a failure keeps the agent's default
                 for (category, want) in [("model", &model), ("effort", &effort)] {
-                    let usable = want.as_deref().filter(|w| sels.iter().any(|s| s.category == category && s.current != *w && s.options.iter().any(|c| c.value == *w)));
+                    let cur = cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                    let usable = want.as_deref().filter(|w| cur.iter().any(|s| s.category == category && s.current != *w && s.options.iter().any(|c| c.value == *w)));
                     if let Some(w) = usable {
-                        if let Ok(next) = choose(&cx, &sid, &sels, category, w).await {
-                            sels = next;
+                        if let Ok(next) = choose(&cx, &sid, &cur, category, w).await {
+                            *cache.lock().unwrap_or_else(|e| e.into_inner()) = next;
                         }
                     }
                 }
-                Ok::<_, Error>((sid, sels))
+                Ok::<_, Error>(sid)
             };
             // Step 7: report ready or failure
-            let (sid, mut sels) = match tokio::time::timeout(HANDSHAKE, setup).await {
+            let sid = match tokio::time::timeout(HANDSHAKE, setup).await {
                 Ok(Ok(made)) => made,
                 Ok(Err(e)) => {
                     let _ = ready.send(Err(map_err(&e)));
@@ -221,13 +225,15 @@ pub async fn run(
                     return Ok(());
                 }
             };
-            *cache.lock().unwrap_or_else(|e| e.into_inner()) = std::mem::take(&mut sels);
             // always report, even an empty list: the screen then leaves out settings this agent lacks
             emit(ChatEvent::Config { selectors: cache.lock().unwrap_or_else(|e| e.into_inner()).clone() });
             let _ = ready.send(Ok(()));
 
             // Step 8: serve prompts and cancel
             let mut prompt: Option<std::pin::Pin<Box<dyn std::future::Future<Output = Result<_, Error>> + Send>>> = None;
+            // model and effort changes go one at a time; a slow agent keeps its answer pending instead of blocking the loop, and a late answer still updates the menu
+            let mut cfg: Option<Chosen> = None;
+            let mut queued = std::collections::VecDeque::<(String, String)>::new();
             loop {
                 tokio::select! {
                     cmd = rx.recv() => match cmd {
@@ -238,16 +244,19 @@ pub async fn run(
                         }
                         Some(Cmd::Cancel) => { let _ = cx.send_notification(CancelNotification::new(sid.clone())); }
                         Some(Cmd::SetConfig { category, value }) => {
-                            let cur = cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
-                            // a refusal or a timeout is not a turn error (it would drop Stop from a running prompt): resync the menu with what the agent has
-                            let next = match tokio::time::timeout(SET_CONFIG, choose(&cx, &sid, &cur, &category, &value)).await {
-                                Ok(Ok(next)) => next,
-                                _ => cache.lock().unwrap_or_else(|e| e.into_inner()).clone(),
-                            };
-                            *cache.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
-                            emit(ChatEvent::Config { selectors: next });
+                            queued.push_back((category, value));
+                            if cfg.is_none() {
+                                let (c, v) = queued.pop_front().expect("just pushed");
+                                cfg = Some(choose(&cx, &sid, &cache.lock().unwrap_or_else(|e| e.into_inner()), &c, &v));
+                            }
                         }
                     },
+                    res = async { cfg.as_mut().expect("guarded").await }, if cfg.is_some() => {
+                        // a refusal is not a turn error (it would drop Stop from a running prompt): the menu resyncs with what the agent has
+                        if let Ok(next) = res { *cache.lock().unwrap_or_else(|e| e.into_inner()) = next; }
+                        emit(ChatEvent::Config { selectors: cache.lock().unwrap_or_else(|e| e.into_inner()).clone() });
+                        cfg = queued.pop_front().map(|(c, v)| choose(&cx, &sid, &cache.lock().unwrap_or_else(|e| e.into_inner()), &c, &v));
+                    }
                     res = async { prompt.as_mut().expect("guarded").await }, if prompt.is_some() => {
                         prompt = None;
                         busy.store(false, Ordering::SeqCst);

@@ -47,6 +47,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
   ctx.current = context;
   const [sel, setSel] = useState<ChatSelector[] | null>(null); // the agent's model and effort dropdowns; null until it has reported
   const [switchTo, setSwitchTo] = useState<string | null>(null); // provider waiting for the "ends this chat" confirmation
+  const owner = useRef<string>(""); // provider of the open chat
   const opening = useRef<Promise<string | null> | null>(null); // start + prepare in flight
   const [hint, setHint] = useState(""); // suggested next prompt, shown as the placeholder
   const sug = useRef<{ text: string; end: () => void } | null>(null); // the hidden suggestion turn in flight
@@ -94,6 +95,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
       const started = (await api.chatStart(cluster, agent, cfg.assistantCommands[agent], cfg.assistantOffsetAtTime)).chatId;
       if (gen.current !== mine) return void api.chatEnd(started).catch(() => {}), null; // New chat or unmount came first
       id.current = started;
+      owner.current = agent;
       await api.chatPayloads(started, live.current); // read after the await: the toggle may have flipped while starting
       if (gen.current !== mine) return null;
       await api.chatPrepare(started, cfg.assistantModels[agent], cfg.assistantEfforts[agent]).catch(() => {}); // a failed start shows when the user sends
@@ -147,12 +149,13 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
   const switchAgent = (a: string) => { setSwitchTo(null); setSettings({ assistantAgent: a as typeof s.assistantAgent }); newChat(); };
   const pickConfig = async (category: ChatSelector["category"], value: string) => {
     const chat = id.current;
+    const agent = owner.current; // the chat's own provider: Settings may switch it while we wait
     if (!chat) return;
     if (sug.current) await pend.current; // the backend refuses a change while the hidden suggestion turn runs
     try { await api.chatSetConfig(chat, category, value); } catch { return; } // refused: keep the saved choice
     if (id.current !== chat) return;
     const k = category === "model" ? "assistantModels" : "assistantEfforts";
-    setSettings({ [k]: { ...getSettings()[k], [getSettings().assistantAgent]: value } });
+    setSettings({ [k]: { ...getSettings()[k], [agent]: value } });
   };
   /** Provider, then the agent's Model and Effort. A row is left out when the agent lacks that setting, and disabled until the agent reports its list. */
   const rows: CascadeRow[] = [{ key: "provider", label: t("chat.provider"), value: s.assistantAgent, options: AGENTS }];
