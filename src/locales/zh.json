@@ -51,7 +51,6 @@
   "chat.s2": "汇总所有 consumer group 的 lag",
   "chat.s3": "哪些 consumer group 存在 lag？",
   "chat.send": "发送",
-  "chat.session": "会话",
   "chat.stop": "停止",
   "chat.suggest": "试着问问",
   "chat.switchBody": "此操作将结束当前对话，并使用 {agent} 开始新的对话。",

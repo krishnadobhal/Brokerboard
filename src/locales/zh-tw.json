@@ -51,7 +51,6 @@
   "chat.s2": "彙整所有群組的 lag 狀況",
   "chat.s3": "哪些 consumer group 有 lag？",
   "chat.send": "傳送",
-  "chat.session": "工作階段",
   "chat.stop": "停止",
   "chat.suggest": "試著詢問",
   "chat.switchBody": "這會結束目前的對話，並以 {agent} 開始新的對話。",

@@ -51,7 +51,6 @@
   "chat.s2": "Summarise lag across all groups",
   "chat.s3": "Which consumer groups are lagging?",
   "chat.send": "Send",
-  "chat.session": "Session",
   "chat.stop": "Stop",
   "chat.suggest": "Try asking",
   "chat.switchBody": "This ends the current chat and starts a new one with {agent}.",

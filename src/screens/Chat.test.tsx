@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import Chat from "./Chat";
@@ -168,9 +168,13 @@ it("a submission waiting on the hidden suggestion is not sent to a new session w
   }
 });
 
-it("the payload switch and its warning stay reachable in a narrow window", () => {
+it("there is no side rail: the payload switch is in the header and the prompt chips sit above the input", async () => {
   setup();
-  expect(screen.getByRole("complementary", { name: "Session" })).not.toHaveClass("max-[900px]:hidden");
+  expect(screen.queryByRole("complementary")).toBeNull();
+  expect(screen.getByRole("switch", { name: "Include message contents" })).toBeInTheDocument();
+  await userEvent.click(within(screen.getByRole("group", { name: "Try asking" })).getAllByRole("button")[0]!);
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalled());
+  expect(screen.queryByRole("group", { name: "Try asking" })).toBeNull(); // chips only while the chat is empty
 });
 
 it("hidden chat screen is not displayed as grid", () => {

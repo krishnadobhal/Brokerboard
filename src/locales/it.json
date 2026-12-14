@@ -51,7 +51,6 @@
   "chat.s2": "Riepiloga il lag di tutti i gruppi",
   "chat.s3": "Quali consumer group sono in ritardo?",
   "chat.send": "Invia",
-  "chat.session": "Sessione",
   "chat.stop": "Interrompi",
   "chat.suggest": "Prova a chiedere",
   "chat.switchBody": "La chat corrente verrà chiusa e ne verrà avviata una nuova con {agent}.",

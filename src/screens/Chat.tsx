@@ -177,16 +177,18 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
 
   const SUGGEST = ["chat.s1", "chat.s2", "chat.s3"] as const;
   return (
-    <div hidden={hidden} className={`${hidden ? "hidden" : "grid"} fixed top-[96px] bottom-0 left-[48px] right-0 grid-cols-[minmax(0,1fr)_280px] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[minmax(0,1fr)_auto] bg-bg`}>
-      <section className="flex flex-col min-w-0 min-h-0" aria-label={t("chat.title")}>
+    <div hidden={hidden} className={`${hidden ? "hidden" : "flex"} fixed top-[96px] bottom-0 left-[48px] right-0 bg-bg`}>
+      <section className="flex flex-col flex-1 min-w-0 min-h-0" aria-label={t("chat.title")}>
         <header className="flex items-center gap-[10px] px-[24px] pt-[14px] pb-[12px]">
           <h1 className="!text-title font-semibold">{t("chat.title")}</h1>
           <span className="inline-flex items-center gap-[6px] rounded-pill [border:var(--pill-border)] bg-panel px-[10px] py-[2px] text-xs text-muted"><i className="w-[6px] h-[6px] rounded-full bg-ok" />{t("chat.readOnly")}</span>
           <div className="!ml-auto flex flex-wrap items-center justify-end gap-[8px]">
+            <label className="inline-flex items-center gap-[8px] text-base text-text"><Switch label={t("chat.payloads")} on={payloads} onChange={flip} />{t("chat.payloads")}</label>
             <CascadeMenu summary={summary} rows={rows} disabled={busy} onPick={pickRow} />
             <Button className="!rounded-[8px] !px-[10px]" onClick={newChat}>{t("chat.newChat")}</Button>
           </div>
         </header>
+        {payloads && <p role="note" className="text-warn text-xs px-[24px] !mt-0 pb-[8px]">{t("chat.payloadsWarning")}</p>}
         <div className="flex-1 overflow-auto px-[24px] pb-[16px]" aria-live="polite">
           <div className="max-w-[720px] !mx-auto flex flex-col gap-[18px]">
             {items.length === 0 && <p className="text-muted text-base">{t("chat.empty")}</p>}
@@ -222,6 +224,11 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
             })()}
           </div>
         </div>
+        {items.length === 0 && (
+          <div role="group" aria-label={t("chat.suggest")} className="max-w-[720px] w-full !mx-auto px-[24px] pb-[8px] box-content flex flex-wrap gap-[6px]">
+            {SUGGEST.map((k) => <button key={k} type="button" className="cursor-pointer rounded-pill [border:var(--pill-border)] hover:[border-color:var(--card-hover)] bg-panel text-text text-base px-[10px] py-[5px] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent" onClick={() => send(t(k))}>{t(k)}</button>)}
+          </div>
+        )}
         <form className="max-w-[720px] w-full !mx-auto px-[24px] pb-[18px] box-content flex gap-[8px]" onSubmit={(e) => (e.preventDefault(), !busy && send(text))}>
           <div className="relative flex-1 min-w-0 flex">
             <Input className="flex-1 min-w-0 pr-[44px]" aria-label={t("chat.placeholder")} aria-keyshortcuts={hint ? "Tab" : undefined} placeholder={hint || t("chat.placeholder")} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Tab" && !e.shiftKey && !text && hint) (e.preventDefault(), setText(hint), setHint("")); }} />
@@ -230,20 +237,6 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
           {busy ? <Button onClick={() => { stop.current = true; if (id.current) void api.chatCancel(id.current).catch(() => {}); }}>{t("chat.stop")}</Button> : <Button type="submit" variant="primary">{t("chat.send")}</Button>}
         </form>
       </section>
-      <aside className="[border-left:var(--bar-border)] max-[900px]:[border-left:0] max-[900px]:[border-top:var(--bar-border)] p-[16px] flex flex-col gap-[18px] overflow-auto" aria-label={t("chat.session")}>
-        <div className="text-xs text-muted">
-          <div className="flex items-center gap-[8px] text-base text-text"><Switch label={t("chat.payloads")} on={payloads} onChange={flip} /><span>{t("chat.payloads")}</span></div>
-          {payloads && <p role="note" className="text-warn !mt-[6px]">{t("chat.payloadsWarning")}</p>}
-        </div>
-        {!busy && (
-          <div className="max-[900px]:hidden">
-            <h3 className="!mb-[8px]">{t("chat.suggest")}</h3>
-            <div className="flex flex-col gap-[6px]">
-              {SUGGEST.map((k) => <button key={k} type="button" className="text-left cursor-pointer rounded-pill [border:var(--pill-border)] hover:[border-color:var(--card-hover)] bg-panel text-text text-base px-[10px] py-[7px] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent" onClick={() => send(t(k))}>{t(k)}</button>)}
-            </div>
-          </div>
-        )}
-      </aside>
       {switchTo && (
         <Modal label={t("chat.switchTitle")} onClose={() => setSwitchTo(null)} className="w-[min(420px,calc(92vw/var(--zoom,1)))]">
           <div className="p-[18px_24px] flex flex-col gap-[12px]">

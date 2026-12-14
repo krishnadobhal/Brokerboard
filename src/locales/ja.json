@@ -51,7 +51,6 @@
   "chat.s2": "全グループの lag を要約してください",
   "chat.s3": "lag が発生している consumer group はどれですか？",
   "chat.send": "送信",
-  "chat.session": "セッション",
   "chat.stop": "停止",
   "chat.suggest": "質問例",
   "chat.switchBody": "現在のチャットを終了し、{agent} で新しいチャットを開始します。",

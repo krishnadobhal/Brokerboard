@@ -51,7 +51,6 @@
   "chat.s2": "Podsumuj lag we wszystkich grupach",
   "chat.s3": "Które consumer group mają lag?",
   "chat.send": "Wyślij",
-  "chat.session": "Sesja",
   "chat.stop": "Zatrzymaj",
   "chat.suggest": "Zapytaj na przykład",
   "chat.switchBody": "Spowoduje to zakończenie bieżącego czatu i rozpoczęcie nowego z {agent}.",

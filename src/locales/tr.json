@@ -51,7 +51,6 @@
   "chat.s2": "Tüm gruplardaki lag'i özetle",
   "chat.s3": "Hangi consumer group'larda lag var?",
   "chat.send": "Gönder",
-  "chat.session": "Oturum",
   "chat.stop": "Durdur",
   "chat.suggest": "Şunu sormayı deneyin",
   "chat.switchBody": "Bu işlem mevcut sohbeti sonlandırır ve {agent} ile yeni bir sohbet başlatır.",

@@ -51,7 +51,6 @@
   "chat.s2": "सभी समूहों में lag का सारांश दें",
   "chat.s3": "कौन-से consumer group पीछे चल रहे हैं?",
   "chat.send": "भेजें",
-  "chat.session": "सत्र",
   "chat.stop": "रोकें",
   "chat.suggest": "यह पूछकर देखें",
   "chat.switchBody": "इससे मौजूदा चैट समाप्त हो जाएगी और {agent} के साथ एक नई चैट शुरू होगी।",

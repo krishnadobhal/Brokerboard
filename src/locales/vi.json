@@ -51,7 +51,6 @@
   "chat.s2": "Tóm tắt lag của tất cả các nhóm",
   "chat.s3": "Những consumer group nào đang bị lag?",
   "chat.send": "Gửi",
-  "chat.session": "Phiên",
   "chat.stop": "Dừng",
   "chat.suggest": "Thử hỏi",
   "chat.switchBody": "Thao tác này sẽ kết thúc cuộc trò chuyện hiện tại và bắt đầu cuộc trò chuyện mới với {agent}.",
