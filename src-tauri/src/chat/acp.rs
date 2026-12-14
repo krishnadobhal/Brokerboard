@@ -88,6 +88,7 @@ pub struct Params {
 }
 
 const HANDSHAKE: Duration = Duration::from_secs(90); // first `npx -y` run downloads the adapter
+const SET_CONFIG: Duration = Duration::from_secs(15); // a model or effort change; an agent that never answers must not block prompts and Stop
 
 pub fn map_err(e: &Error) -> ChatError {
     let text = e.to_string();
@@ -118,6 +119,9 @@ pub async fn run(
     let Params { cwd, mcp_url, token, mode, tools, model, effort, emit, mut rx, ready, busy } = p;
     let tracker = Arc::new(Mutex::new(sandbox::Tracker::default()));
     let (t1, t2, e1) = (tracker.clone(), tracker, emit.clone());
+    // the agent's current selectors, shared so a `config_option_update` notification and our own changes stay in step
+    let cache = Arc::new(Mutex::new(Vec::<Selector>::new()));
+    let c1 = cache.clone();
     let transport = ByteStreams::new(stdin.compat_write(), stdout.compat());
 
     // Step 1: handle agent updates
@@ -132,6 +136,11 @@ pub async fn run(
                         if let Some(text) = u["content"]["text"].as_str() {
                             e1(ChatEvent::Delta { text: text.to_string() });
                         }
+                    }
+                    (Some("config_option_update"), _) => {
+                        let next = pick_options(&u["configOptions"]);
+                        *c1.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+                        e1(ChatEvent::Config { selectors: next });
                     }
                     (Some("tool_call" | "tool_call_update"), Some((id, name))) => {
                         let state = match u["status"].as_str() {
@@ -212,9 +221,9 @@ pub async fn run(
                     return Ok(());
                 }
             };
-            if !sels.is_empty() {
-                emit(ChatEvent::Config { selectors: sels.clone() });
-            }
+            *cache.lock().unwrap_or_else(|e| e.into_inner()) = std::mem::take(&mut sels);
+            // always report, even an empty list: the screen then leaves out settings this agent lacks
+            emit(ChatEvent::Config { selectors: cache.lock().unwrap_or_else(|e| e.into_inner()).clone() });
             let _ = ready.send(Ok(()));
 
             // Step 8: serve prompts and cancel
@@ -228,10 +237,16 @@ pub async fn run(
                             prompt = Some(Box::pin(cx.send_request(req).block_task()));
                         }
                         Some(Cmd::Cancel) => { let _ = cx.send_notification(CancelNotification::new(sid.clone())); }
-                        Some(Cmd::SetConfig { category, value }) => match choose(&cx, &sid, &sels, &category, &value).await {
-                            Ok(next) => { sels = next; emit(ChatEvent::Config { selectors: sels.clone() }); }
-                            Err(e) => emit(ChatEvent::Error { code: "internal", message: e.to_string() }),
-                        },
+                        Some(Cmd::SetConfig { category, value }) => {
+                            let cur = cache.lock().unwrap_or_else(|e| e.into_inner()).clone();
+                            // a refusal or a timeout is not a turn error (it would drop Stop from a running prompt): resync the menu with what the agent has
+                            let next = match tokio::time::timeout(SET_CONFIG, choose(&cx, &sid, &cur, &category, &value)).await {
+                                Ok(Ok(next)) => next,
+                                _ => cache.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                            };
+                            *cache.lock().unwrap_or_else(|e| e.into_inner()) = next.clone();
+                            emit(ChatEvent::Config { selectors: next });
+                        }
                     },
                     res = async { prompt.as_mut().expect("guarded").await }, if prompt.is_some() => {
                         prompt = None;

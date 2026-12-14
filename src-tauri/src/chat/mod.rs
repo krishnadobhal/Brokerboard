@@ -167,7 +167,8 @@ const ENV_KEEP: &[&str] = &[
     "XDG_DATA_HOME", "XDG_CACHE_HOME",
 ];
 
-fn spawn_agent(command: &str, cwd: &Path) -> Result<tokio::process::Child, ChatError> {
+/// `claude_exe` is looked up by the caller beforehand: its `--version` probes block, so they must not run under the `live` lock.
+fn spawn_agent(command: &str, cwd: &Path, claude: Option<PathBuf>) -> Result<tokio::process::Child, ChatError> {
     let parts = split_command(command);
     let prog = parts.first().ok_or_else(|| ChatError::new("agent_not_found", "the agent command is empty"))?;
     let path = resolve(prog, std::env::var_os("PATH")).ok_or_else(|| ChatError::new("agent_not_found", format!("`{prog}` was not found on PATH")))?;
@@ -180,7 +181,7 @@ fn spawn_agent(command: &str, cwd: &Path) -> Result<tokio::process::Child, ChatE
     }
     // Claude loads our 16 tools up front instead of searching for them, so its ToolSearch never hits the strict permission gate (unverified with the adapter)
     c.env("ENABLE_TOOL_SEARCH", "false");
-    if let Some(exe) = claude_exe(command, std::env::var_os("PATH"), claude_version) {
+    if let Some(exe) = claude {
         c.env("CLAUDE_CODE_EXECUTABLE", exe);
     }
     c.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::null()).kill_on_drop(true);
@@ -299,7 +300,10 @@ impl Chat {
             let _ = std::fs::remove_dir_all(cwd);
             e
         };
-        // Step 3: spawn agent process. The `live` lock is held from the `ended` check to the install below (no await in between),
+        // Step 3: look up the Claude executable (blocking `--version` probes, so off the async thread and before the lock)
+        let (cmd, path) = (self.command.clone(), std::env::var_os("PATH"));
+        let claude = tokio::task::spawn_blocking(move || claude_exe(&cmd, path, claude_version)).await.ok().flatten();
+        // Step 3b: spawn agent process. The `live` lock is held from the `ended` check to the install below (no await in between),
         // so `terminate` either ran first (nothing is launched) or waits and then tears down what we launched.
         let (mut child, tx, ready_rx, stopped) = {
             let mut slot = self.live.lock().unwrap_or_else(|e| e.into_inner());
@@ -309,7 +313,7 @@ impl Chat {
                 let _ = std::fs::remove_dir_all(&cwd);
                 return Err(ChatError::new("agent_crashed", "the chat ended while starting"));
             }
-            let mut child = spawn_agent(&self.command, &cwd).map_err(|e| fail(e, &cwd))?;
+            let mut child = spawn_agent(&self.command, &cwd, claude).map_err(|e| fail(e, &cwd))?;
             let pid = child.id().unwrap_or_default();
             let (stdin, stdout) = (child.stdin.take(), child.stdout.take());
             let (Some(stdin), Some(stdout)) = (stdin, stdout) else {

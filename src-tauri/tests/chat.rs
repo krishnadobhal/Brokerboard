@@ -525,13 +525,15 @@ async fn prepare_starts_the_agent_and_applies_saved_choices() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_refused_config_change_is_reported_and_a_busy_chat_refuses_it() {
+async fn a_refused_config_change_resyncs_and_a_busy_chat_refuses_it() {
     let r = rig();
     let id = r.start();
     assert_eq!(r.state.set_config(&id, "model", "m2").unwrap_err().code, "internal"); // agent not started yet
     r.state.prepare(&id, None, None).await.unwrap();
     r.state.set_config(&id, "model", "m9").unwrap();
-    r.wait("error", |e| e.iter().any(|x| matches!(x, ChatEvent::Error { code: "internal", .. }))).await;
+    // a refusal re-reports the settings (no turn-level error, which would drop a running prompt)
+    r.wait("resync", |e| e.iter().filter(|x| matches!(x, ChatEvent::Config { .. })).count() >= 2).await;
+    assert!(!r.events().iter().any(|x| matches!(x, ChatEvent::Error { .. })));
     assert_eq!(current(&config_of(&r.events()), "model"), "m1");
     r.state.send(&id, "slow", &CTX()).await.unwrap();
     assert_eq!(r.state.set_config(&id, "model", "m2").unwrap_err().code, "busy");

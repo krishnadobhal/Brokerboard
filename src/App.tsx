@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as api from "./lib/api";
-import type { ClusterInfo, Snapshot } from "./lib/api";
+import type { ChatContext, ClusterInfo, Snapshot } from "./lib/api";
 import TitleBar from "./components/TitleBar";
 import Connect from "./screens/Connect";
 import Flow from "./screens/Flow";
@@ -36,12 +36,16 @@ export default function App() {
   const [picked, setPicked] = useState<string | null>(null); // topic chosen in the Topics view, survives a trip to Messages
   const [pickedGroup, setPickedGroup] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [from, setFrom] = useState<ChatContext | null>(null); // the screen Chat was opened from; its context stays while Chat shows
   const [snap, setSnap] = useState<Snapshot | null>(null);
   const hist = useLagHistory(snap);
   const first = useRef(true);
   const live = useRef<string | null>(null); // cluster on screen now; a reload started earlier must not overwrite it
   live.current = connected?.cluster ?? null;
   useEffect(() => void api.loadAllowWrites(), []);
+  const here: ChatContext = open ? { screen: "messages", topic: open.topic, partition: open.partition } : view === "topics" ? { screen: "topics", topic: picked ?? undefined } : view === "consumers" ? { screen: "consumers", group: pickedGroup ?? undefined } : { screen: "flow" };
+  const showChat = () => (view !== "chat" && setFrom(here), nav.reset(), setView("chat"));
+  useEffect(() => { if (!assistantEnabled && view === "chat") setView("flow"); }, [assistantEnabled, view]); // Chat is gone: land on a screen that exists
   const openTopic = (topic: string) => (nav.reset(), setPicked(topic), setView("topics"));
   const openPartition = (topic: string, partition: number) => nav.reset({ kind: "messages", topic, partition });
   useEffect(() => {
@@ -75,17 +79,17 @@ export default function App() {
   // Flow stays mounted (hidden) so its 2 s poll keeps feeding the messages page and hover state survives Back.
   return (
     <>
-      <TitleBar onAssistant={assistantEnabled ? () => (nav.reset(), setView("chat")) : undefined} />
+      <TitleBar onAssistant={assistantEnabled ? showChat : undefined} />
       {assistantEnabled && (
         <Chat
           key={connected.cluster}
           cluster={connected.cluster}
           hidden={!!open || view !== "chat"}
-          context={open ? { screen: "messages", topic: open.topic, partition: open.partition } : view === "topics" ? { screen: "topics", topic: picked ?? undefined } : view === "consumers" ? { screen: "consumers", group: pickedGroup ?? undefined } : { screen: "flow" }}
+          context={view === "chat" && from ? from : here}
           onLink={(l) => (l.kind === "topic" ? openTopic(l.name) : (nav.reset(), setPickedGroup(l.id), setView("consumers")))}
         />
       )}
-      <Sidebar chat={assistantEnabled} view={view} onView={(v) => (nav.reset(), setView(v))} />
+      <Sidebar chat={assistantEnabled} view={view} onView={(v) => (v === "chat" ? showChat() : (nav.reset(), setView(v)))} />
       <div className="pl-[48px]">
       <TopBar info={connected} {...switchProps}>
       <div hidden={!!open || view !== "flow"}>

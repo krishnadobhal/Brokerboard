@@ -260,8 +260,8 @@ it("picking a model or effort sets it on the running agent and is remembered for
   expect(api.chatSetConfig).toHaveBeenCalledWith("c1", "model", "haiku");
   pickMenu("Effort", "High");
   expect(api.chatSetConfig).toHaveBeenCalledWith("c1", "effort", "high");
-  expect(getSettings().assistantModels).toEqual({ claude: "haiku", codex: "" });
-  expect(getSettings().assistantEfforts).toEqual({ claude: "high", codex: "" });
+  await waitFor(() => expect(getSettings().assistantModels).toEqual({ claude: "haiku", codex: "" }));
+  await waitFor(() => expect(getSettings().assistantEfforts).toEqual({ claude: "high", codex: "" }));
   ev({ kind: "config", selectors: SELECTORS.map((x) => ({ ...x, current: x.options[1]!.value })) });
   expect(menuTrigger()).toHaveTextContent("Claude · Haiku · High");
 });
@@ -341,4 +341,23 @@ it("the menu leaves out a setting the agent does not have", async () => {
   open();
   expect(screen.getAllByRole("menuitem")).toHaveLength(2);
   expect(menuTrigger()).toHaveTextContent("Claude · Opus");
+});
+
+it("a rejected model change is not remembered", async () => {
+  setup();
+  await waitFor(() => expect(api.chatPrepare).toHaveBeenCalled());
+  ev({ kind: "config", selectors: SELECTORS });
+  vi.mocked(api.chatSetConfig).mockRejectedValueOnce({ code: "busy" });
+  pickMenu("Model", "Haiku");
+  await waitFor(() => expect(api.chatSetConfig).toHaveBeenCalled());
+  await new Promise((r) => setTimeout(r, 20));
+  expect(getSettings().assistantModels).toEqual({ claude: "", codex: "" });
+});
+
+it("an agent that reports no settings does not leave Model and Effort rows disabled forever", async () => {
+  setup();
+  await waitFor(() => expect(api.chatPrepare).toHaveBeenCalled());
+  ev({ kind: "config", selectors: [] });
+  fireEvent.click(menuTrigger());
+  expect(screen.queryByRole("menuitem", { name: /Model/ })).toBeNull();
 });

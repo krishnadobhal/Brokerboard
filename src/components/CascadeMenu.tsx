@@ -35,7 +35,9 @@ export function CascadeMenu({ summary, rows, onPick, disabled }: {
     setItem(Math.max(0, r.options.findIndex((o) => o.value === r.value)));
     setSub(true);
   };
+  useEffect(() => { if (disabled) { setOpen(false); setSub(false); } }, [disabled]); // an open menu must not outlive the lock
   const pick = (r: CascadeRow, value: string) => {
+    if (disabled) return;
     close();
     btn.current?.focus();
     if (value !== r.value) onPick(r.key, value);

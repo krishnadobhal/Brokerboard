@@ -45,7 +45,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
   live.current = payloads;
   const ctx = useRef(context);
   ctx.current = context;
-  const [sel, setSel] = useState<ChatSelector[]>([]); // the agent's model and effort dropdowns; empty until it has started
+  const [sel, setSel] = useState<ChatSelector[] | null>(null); // the agent's model and effort dropdowns; null until it has reported
   const [switchTo, setSwitchTo] = useState<string | null>(null); // provider waiting for the "ends this chat" confirmation
   const opening = useRef<Promise<string | null> | null>(null); // start + prepare in flight
   const [hint, setHint] = useState(""); // suggested next prompt, shown as the placeholder
@@ -65,7 +65,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
       }
       dispatch({ type: "event", e: m });
       if (m.kind === "done" || m.kind === "error") setBusy(false);
-      if (m.kind === "ended") (endSug(), id.current = null, setBusy(false), setSel([]), setPayloads(dflt.current)); // consent is per chat
+      if (m.kind === "ended") (endSug(), id.current = null, setBusy(false), setSel(null), setPayloads(dflt.current)); // consent is per chat
     }).catch(() => () => {});
     return () => { gen.current++; opening.current = null; void un.then((f) => f()); if (id.current) void api.chatEnd(id.current).catch(() => {}); };
   }, []);
@@ -110,11 +110,12 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
   const send = async (msg: string, retry = false) => {
     if (!msg.trim()) return;
     setHint("");
+    const mine = gen.current;
     if (sug.current) await pend.current; // one prompt at a time: let the hidden turn finish
+    if (gen.current !== mine) return; // New chat came first: the prompt must not reach the replacement chat
     if (!retry) dispatch({ type: "user", text: msg });
     setText("");
     setBusy(true);
-    const mine = gen.current;
     stop.current = false;
     try {
       if (opening.current || !id.current) {
@@ -139,22 +140,25 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
     gen.current++;
     dispatch({ type: "reset" });
     setBusy(false);
-    setSel([]);
+    setSel(null);
     setPayloads(s.assistantPayloadsDefault);
     if (!hidden) void open().catch(() => {});
   };
   const switchAgent = (a: string) => { setSwitchTo(null); setSettings({ assistantAgent: a as typeof s.assistantAgent }); newChat(); };
-  const pickConfig = (category: ChatSelector["category"], value: string) => {
-    if (!id.current) return;
-    void api.chatSetConfig(id.current, category, value).catch(() => {});
+  const pickConfig = async (category: ChatSelector["category"], value: string) => {
+    const chat = id.current;
+    if (!chat) return;
+    if (sug.current) await pend.current; // the backend refuses a change while the hidden suggestion turn runs
+    try { await api.chatSetConfig(chat, category, value); } catch { return; } // refused: keep the saved choice
+    if (id.current !== chat) return;
     const k = category === "model" ? "assistantModels" : "assistantEfforts";
-    setSettings({ [k]: { ...s[k], [s.assistantAgent]: value } });
+    setSettings({ [k]: { ...getSettings()[k], [getSettings().assistantAgent]: value } });
   };
   /** Provider, then the agent's Model and Effort. A row is left out when the agent lacks that setting, and disabled until the agent reports its list. */
   const rows: CascadeRow[] = [{ key: "provider", label: t("chat.provider"), value: s.assistantAgent, options: AGENTS }];
   for (const category of ["model", "effort"] as const) {
-    const x = sel.find((v) => v.category === category);
-    if (sel.length && !x) continue;
+    const x = sel?.find((v) => v.category === category);
+    if (sel && !x) continue;
     const saved = (category === "model" ? s.assistantModels : s.assistantEfforts)[s.assistantAgent];
     rows.push({ key: category, label: t(`chat.${category}` as LocaleKey), value: x?.current ?? saved, disabled: !x,
       options: x ? x.options.map((o) => ({ value: o.value, label: o.name })) : [{ value: saved, label: saved || "…" }] });
