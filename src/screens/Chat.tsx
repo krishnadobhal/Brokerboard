@@ -66,7 +66,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
       }
       dispatch({ type: "event", e: m });
       if (m.kind === "done" || m.kind === "error") setBusy(false);
-      if (m.kind === "ended") (endSug(), id.current = null, setBusy(false), setSel(null), setPayloads(dflt.current)); // consent is per chat
+      if (m.kind === "ended") (endSug(), gen.current++, id.current = null, setBusy(false), setSel(null), setPayloads(dflt.current)); // consent is per chat
     }).catch(() => () => {});
     return () => { gen.current++; opening.current = null; void un.then((f) => f()); if (id.current) void api.chatEnd(id.current).catch(() => {}); };
   }, []);
@@ -109,8 +109,13 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
   // the agent starts when the screen is first shown, so its model and effort lists are ready
   useEffect(() => { if (!hidden && !id.current && !opening.current) void open().catch(() => {}); }, [hidden]);
 
+  const sending = useRef(false); // one submission at a time, also while it waits for the hidden suggestion
   const send = async (msg: string, retry = false) => {
-    if (!msg.trim()) return;
+    if (!msg.trim() || sending.current) return;
+    sending.current = true;
+    try { await submit(msg, retry); } finally { sending.current = false; }
+  };
+  const submit = async (msg: string, retry: boolean) => {
     setHint("");
     const mine = gen.current;
     if (sug.current) await pend.current; // one prompt at a time: let the hidden turn finish
@@ -172,7 +177,7 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
 
   const SUGGEST = ["chat.s1", "chat.s2", "chat.s3"] as const;
   return (
-    <div hidden={hidden} className={`${hidden ? "hidden" : "grid"} fixed top-[96px] bottom-0 left-[48px] right-0 grid-cols-[minmax(0,1fr)_280px] max-[900px]:grid-cols-1 bg-bg`}>
+    <div hidden={hidden} className={`${hidden ? "hidden" : "grid"} fixed top-[96px] bottom-0 left-[48px] right-0 grid-cols-[minmax(0,1fr)_280px] max-[900px]:grid-cols-1 max-[900px]:grid-rows-[minmax(0,1fr)_auto] bg-bg`}>
       <section className="flex flex-col min-w-0 min-h-0" aria-label={t("chat.title")}>
         <header className="flex items-center gap-[10px] px-[24px] pt-[14px] pb-[12px]">
           <h1 className="!text-title font-semibold">{t("chat.title")}</h1>
@@ -225,13 +230,13 @@ export default function Chat({ cluster, context, hidden, onLink }: { cluster: st
           {busy ? <Button onClick={() => { stop.current = true; if (id.current) void api.chatCancel(id.current).catch(() => {}); }}>{t("chat.stop")}</Button> : <Button type="submit" variant="primary">{t("chat.send")}</Button>}
         </form>
       </section>
-      <aside className="max-[900px]:hidden [border-left:var(--bar-border)] p-[16px] flex flex-col gap-[18px] overflow-auto" aria-label={t("chat.session")}>
+      <aside className="[border-left:var(--bar-border)] max-[900px]:[border-left:0] max-[900px]:[border-top:var(--bar-border)] p-[16px] flex flex-col gap-[18px] overflow-auto" aria-label={t("chat.session")}>
         <div className="text-xs text-muted">
           <div className="flex items-center gap-[8px] text-base text-text"><Switch label={t("chat.payloads")} on={payloads} onChange={flip} /><span>{t("chat.payloads")}</span></div>
           {payloads && <p role="note" className="text-warn !mt-[6px]">{t("chat.payloadsWarning")}</p>}
         </div>
         {!busy && (
-          <div>
+          <div className="max-[900px]:hidden">
             <h3 className="!mb-[8px]">{t("chat.suggest")}</h3>
             <div className="flex flex-col gap-[6px]">
               {SUGGEST.map((k) => <button key={k} type="button" className="text-left cursor-pointer rounded-pill [border:var(--pill-border)] hover:[border-color:var(--card-hover)] bg-panel text-text text-base px-[10px] py-[7px] focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent" onClick={() => send(t(k))}>{t(k)}</button>)}

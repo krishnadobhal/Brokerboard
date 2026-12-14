@@ -124,6 +124,55 @@ it("stop cancels the running turn", async () => {
   expect(api.chatCancel).toHaveBeenCalledWith("c1");
 });
 
+// a hidden suggestion turn is running: the user's submission waits for it
+const withHiddenTurn = async () => {
+  setup();
+  await ask();
+  ev({ kind: "delta", text: "answer" });
+  ev({ kind: "done", stopReason: "end_turn" });
+  act(() => void vi.advanceTimersByTime(10_000));
+  await waitFor(() => expect(api.chatSend).toHaveBeenCalledTimes(2));
+  return screen.getByRole("textbox", { name: "Ask about this cluster" });
+};
+
+it("two submissions waiting on the hidden suggestion send one prompt and show one user turn", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const box = await withHiddenTurn();
+    fireEvent.change(box, { target: { value: "second" } });
+    fireEvent.submit(box.closest("form")!);
+    fireEvent.submit(box.closest("form")!);
+    ev({ kind: "done", stopReason: "end_turn" });
+    await waitFor(() => expect(api.chatSend).toHaveBeenCalledTimes(3));
+    await act(async () => {});
+    expect(api.chatSend).toHaveBeenCalledTimes(3);
+    expect(screen.getAllByText("second")).toHaveLength(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("a submission waiting on the hidden suggestion is not sent to a new session when the agent dies; the draft stays", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const box = await withHiddenTurn();
+    fireEvent.change(box, { target: { value: "second" } });
+    fireEvent.submit(box.closest("form")!);
+    ev({ kind: "ended", reason: "crashed" });
+    await act(async () => {});
+    expect(api.chatStart).toHaveBeenCalledTimes(1);
+    expect(api.chatSend).toHaveBeenCalledTimes(2);
+    expect(box).toHaveValue("second");
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("the payload switch and its warning stay reachable in a narrow window", () => {
+  setup();
+  expect(screen.getByRole("complementary", { name: "Session" })).not.toHaveClass("max-[900px]:hidden");
+});
+
 it("hidden chat screen is not displayed as grid", () => {
   const { container } = render(<Chat cluster="k" context={{ screen: "flow" }} hidden={true} onLink={vi.fn()} />);
   const aside = container.firstElementChild!;

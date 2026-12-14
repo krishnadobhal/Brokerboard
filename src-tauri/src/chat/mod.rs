@@ -121,12 +121,14 @@ pub fn split_command(s: &str) -> Vec<String> {
 }
 
 /// Windows spawns `npx` by bare name (`.cmd` / `.exe`), so look the program up on PATH ourselves.
-/// Windows tries the bare name last: npm leaves an extensionless `npx` shell script next to `npx.cmd`, and spawning it fails with os error 193.
+/// For a bare name Windows tries the bare name last: npm leaves an extensionless `npx` shell script next to `npx.cmd`, and spawning it fails with os error 193.
 pub fn resolve(program: &str, path: Option<std::ffi::OsString>) -> Option<PathBuf> {
     let exts: &[&str] = if cfg!(windows) { &[".exe", ".cmd", ".bat", ""] } else { &[""] };
     let try_in = |dir: &Path| exts.iter().map(|e| dir.join(format!("{program}{e}"))).find(|p| p.is_file());
     if program.contains(['/', '\\']) {
-        return try_in(Path::new(""));
+        // an explicit path is taken exactly as written; only a missing file falls back to its suffixed siblings
+        let exact = Path::new(program);
+        return if exact.is_file() { Some(exact.to_path_buf()) } else { try_in(Path::new("")) };
     }
     std::env::split_paths(&path?).find_map(|d| try_in(&d))
 }
@@ -241,6 +243,8 @@ struct Chat {
     shared: Shared,
     emit: EmitFn,
     payloads: Arc<AtomicBool>,
+    /// set by the first `send`; until then the agent's tools refuse to run
+    armed: Arc<AtomicBool>,
     offset_at_time: bool,
     busy: Arc<AtomicBool>,
     /// bumped by every `send`; a cancel watchdog only acts on the turn it was started for
@@ -291,7 +295,7 @@ impl Chat {
         self.say(ChatEvent::Status { state: "starting" });
         let tools = mcp::registry();
         let names: Vec<&'static str> = tools.iter().map(|d| d.name).collect();
-        let ctx = Arc::new(mcp::ToolCtx { shared: self.shared.clone(), cluster: self.cluster.clone(), payloads: self.payloads.clone(), offset_at_time: self.offset_at_time });
+        let ctx = Arc::new(mcp::ToolCtx { shared: self.shared.clone(), cluster: self.cluster.clone(), payloads: self.payloads.clone(), offset_at_time: self.offset_at_time, armed: self.armed.clone() });
         let mcp = mcp::start(ctx, tools).await.map_err(|e| ChatError::new("internal", e))?;
         // Step 2: make empty temp cwd
         let cwd = std::env::temp_dir().join(format!("brokerboard-chat-{}", self.id));
@@ -415,6 +419,7 @@ impl ChatState {
             shared: shared.clone(),
             emit,
             payloads: Arc::new(AtomicBool::new(false)),
+            armed: Arc::new(AtomicBool::new(false)),
             offset_at_time: offset_at_time.unwrap_or(true),
             busy: Arc::new(AtomicBool::new(false)),
             turn: AtomicU64::new(0),
@@ -445,6 +450,7 @@ impl ChatState {
             }
             chat.turn.fetch_add(1, Ordering::SeqCst);
             chat.stop_asked.store(false, Ordering::SeqCst);
+            chat.armed.store(true, Ordering::SeqCst);
         }
         let sent = async {
             // Step 3: start agent if needed

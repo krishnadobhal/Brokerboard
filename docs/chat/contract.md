@@ -53,7 +53,7 @@ Backend (Rust, English `message`; the frontend maps `code` → `chat.error.<code
 
 `agent_not_found`, `agent_start_failed`, `agent_auth_required`, `agent_crashed`, `agent_timeout`, `not_connected`, `cluster_mismatch`, `chat_not_found`, `busy`, `internal`.
 
-Tool errors (inside tool results, shown to the agent, not the user): `payloads_disabled`, `tool_disabled`, `unknown_topic`, `unknown_group`, `invalid_input`, `timeout`, `reader_error`.
+Tool errors (inside tool results, shown to the agent, not the user): `not_started` (the agent started early via `chat_prepare`; its tools refuse until the first `chat_send`), `payloads_disabled`, `tool_disabled`, `unknown_topic`, `unknown_group`, `invalid_input`, `timeout`, `reader_error`.
 
 Retry: the UI shows Retry for `agent_timeout`, `agent_crashed`, `agent_start_failed`; a link to Settings for `agent_not_found`, `agent_auth_required`, `agent_start_failed`.
 

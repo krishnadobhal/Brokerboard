@@ -163,7 +163,7 @@ async fn no_token_or_wrong_token_is_401() {
 fn ctx() -> Arc<mcp::ToolCtx> {
     let shared = Shared::default();
     connect_demo(&shared).unwrap();
-    Arc::new(mcp::ToolCtx { shared, cluster: "x".into(), payloads: Default::default(), offset_at_time: true })
+    Arc::new(mcp::ToolCtx { shared, cluster: "x".into(), payloads: Default::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) })
 }
 
 #[tokio::test]
@@ -477,6 +477,18 @@ fn windows_prefers_npx_cmd_over_the_extensionless_shell_script() {
     std::fs::write(dir.join("npx"), b"#!/bin/sh").unwrap();
     std::fs::write(dir.join("npx.cmd"), b"@echo off").unwrap();
     assert_eq!(chat::resolve("npx", Some(dir.clone().into())), Some(dir.join("npx.cmd")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(windows)]
+#[test]
+fn an_explicit_path_keeps_exact_precedence_over_a_suffixed_sibling() {
+    let dir = std::env::temp_dir().join(format!("bb-exact-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("agent"), b"x").unwrap();
+    std::fs::write(dir.join("agent.cmd"), b"x").unwrap();
+    let exact = dir.join("agent");
+    assert_eq!(chat::resolve(exact.to_str().unwrap(), None), Some(exact.clone()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
