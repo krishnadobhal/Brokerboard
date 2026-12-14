@@ -47,11 +47,16 @@ export const layout = (rows: Row[], groups: GroupPos[]): Item[] => {
   return items;
 };
 
-/** Case-insensitive substring match on key, value, header name, header value or "name=value"; gaps only show when there is no filter. */
+/** Case-insensitive substring match on key, value, header name, header value or "name=value"; `h:name=value`, `h:name`, `h:=value` match headers only; gaps only show when there is no filter. */
 export const matches = (row: Row, query: string) => {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   if (row.type === "gap") return false;
+  if (q.startsWith("h:")) {
+    const [name, ...rest] = q.slice(2).split("=");
+    const value = rest.join("=");
+    return row.headers.some((h) => h.key.toLowerCase().includes(name) && h.value.toLowerCase().includes(value));
+  }
   return (
     (row.key ?? "").toLowerCase().includes(q) ||
     row.value.toLowerCase().includes(q) ||
