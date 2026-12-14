@@ -11,10 +11,11 @@ interface Props {
   selected: string | null;
   onSelect: (topic: string) => void;
   onPartition: (partition: number) => void;
+  onGroup: (id: string) => void;
 }
 
 /** Sidebar "Topics" view: a resizable topic list on the left, the Topic panel for the selected one on the right. */
-export default function Topics({ snap, selected, onSelect, onPartition }: Props) {
+export default function Topics({ snap, selected, onSelect, onPartition, onGroup }: Props) {
   useLocale();
   const { width, separator } = useResizableWidth(t("topics.resize"));
   const [q, setQ] = useState("");
@@ -40,7 +41,7 @@ export default function Topics({ snap, selected, onSelect, onPartition }: Props)
       </aside>
       <div {...separator} />
       <div className="min-w-0 flex-1">
-        {selected ? <Topic key={selected} topic={selected} snap={snap} onPartition={onPartition} /> : <EmptyState className="p-[28px]">{t("topics.pick")}</EmptyState>}
+        {selected ? <Topic key={selected} topic={selected} snap={snap} onPartition={onPartition} onGroup={onGroup} /> : <EmptyState className="p-[28px]">{t("topics.pick")}</EmptyState>}
       </div>
     </div>
   );
