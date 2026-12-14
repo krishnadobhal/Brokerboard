@@ -1,9 +1,10 @@
 import { t } from "../lib/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "./Tooltip";
 
-export type View = "flow" | "cluster" | "topics" | "consumers";
+export type View = "flow" | "cluster" | "topics" | "consumers" | "chat";
 // Inner SVG paths (24x24, outline) designed by subagents.
 const ICONS: Record<View, React.ReactNode> = {
+  chat: <path d="M5 5h14a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-7l-4 3.5V16H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />,
   flow: (
     <>
       <circle cx="5" cy="6" r="2" />
@@ -35,14 +36,14 @@ const ICONS: Record<View, React.ReactNode> = {
 };
 
 /** Icon-only nav; the label is the hover tooltip and the accessible name. */
-export default function Sidebar({ view, onView }: { view: View; onView: (v: View) => void }) {
+export default function Sidebar({ view, onView, chat }: { view: View; onView: (v: View) => void; chat?: boolean }) {
   return (
     <nav className="sidebar fixed left-0 top-[36px] bottom-0 w-[48px] z-[100] flex flex-col items-center gap-[6px] pt-[12px] [border-right:var(--bar-border)] bg-bg" aria-label={t("nav.label")}>
-      {(Object.keys(ICONS) as View[]).map((v) => (
+      {(Object.keys(ICONS) as View[]).filter((v) => v !== "chat" || chat).map((v) => (
         <Tooltip key={v}>
         <TooltipTrigger>
         <button
-          aria-label={t(`nav.${v}`)}
+          aria-label={(v === "chat" ? t("chat.title") : t(`nav.${v}`))}
           aria-current={v === view ? "page" : undefined}
           onClick={() => onView(v)}
           className={`w-[36px] h-[36px] grid place-items-center rounded-card border-0 cursor-pointer p-0 focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent ${v === view ? "bg-chip text-text" : "bg-transparent text-muted hover:text-text hover:bg-chip"}`}
@@ -50,7 +51,7 @@ export default function Sidebar({ view, onView }: { view: View; onView: (v: View
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">{ICONS[v]}</svg>
         </button>
         </TooltipTrigger>
-        <TooltipContent side="right" sideOffset={8}>{t(`nav.${v}`)}</TooltipContent>
+        <TooltipContent side="right" sideOffset={8}>{(v === "chat" ? t("chat.title") : t(`nav.${v}`))}</TooltipContent>
         </Tooltip>
       ))}
     </nav>

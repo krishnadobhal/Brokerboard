@@ -134,8 +134,11 @@ export const deleteGroup = (cluster: string, group: string) => write<void>("dele
 // Chat assistant (read-only, not a write): contract in docs/chat/contract.md.
 export type ChatErrorCode = "agent_not_found" | "agent_start_failed" | "agent_auth_required" | "agent_crashed" | "agent_timeout" | "not_connected" | "cluster_mismatch" | "chat_not_found" | "busy" | "internal";
 export type ChatContext = { screen: "flow" | "topics" | "consumers" | "messages" | "settings"; topic?: string; group?: string; partition?: number };
+/** One dropdown the agent offers: `model` or `effort`, with the agent's own option values. */
+export type ChatSelector = { category: "model" | "effort"; id: string; current: string; options: { value: string; name: string }[] };
 export type ChatEvent =
   | { kind: "status"; state: "starting" | "ready" | "busy" | "idle" }
+  | { kind: "config"; selectors: ChatSelector[] }
   | { kind: "delta"; text: string }
   | { kind: "tool"; id: string; name: string; state: "running" | "done" | "failed" }
   | { kind: "done"; stopReason: "end_turn" | "cancelled" }
@@ -144,6 +147,9 @@ export type ChatEvent =
 export type ChatEventMsg = { chatId: string } & ChatEvent;
 export const chatStart = (cluster: string, agent: "claude" | "codex", command: string, offsetAtTime: boolean) =>
   invoke<{ chatId: string }>("chat_start", { cluster, agent, command, offsetAtTime });
+/** Start the agent now so its model and effort lists arrive as a `config` event; `model` and `effort` are the saved choices ("" = default). */
+export const chatPrepare = (chatId: string, model: string, effort: string) => invoke<void>("chat_prepare", { chatId, model: model || null, effort: effort || null });
+export const chatSetConfig = (chatId: string, category: ChatSelector["category"], value: string) => invoke<void>("chat_set_config", { chatId, category, value });
 export const chatSend = (chatId: string, text: string, context: ChatContext) => invoke<void>("chat_send", { chatId, text, context });
 export const chatCancel = (chatId: string) => invoke<void>("chat_cancel", { chatId });
 export const chatPayloads = (chatId: string, on: boolean) => invoke<void>("chat_payloads", { chatId, on });

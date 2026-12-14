@@ -7,7 +7,7 @@ use std::sync::Arc;
 fn ctx() -> ToolCtx {
     let shared = Shared::default();
     let cluster = connect_demo(&shared).unwrap().cluster;
-    ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true }
+    ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) }
 }
 
 fn call(c: &ToolCtx, name: &str, args: Value) -> Result<Value, ToolError> {
@@ -191,6 +191,6 @@ fn brokers_report_leaders_and_urp() {
 #[test]
 fn a_changed_cluster_is_refused() {
     let c = ctx();
-    let other = ToolCtx { shared: c.shared.clone(), cluster: "other".into(), payloads: Arc::default(), offset_at_time: true };
+    let other = ToolCtx { shared: c.shared.clone(), cluster: "other".into(), payloads: Arc::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) };
     assert_eq!(call(&other, "cluster_overview", json!({})).unwrap_err().code, "reader_error");
 }

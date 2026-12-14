@@ -163,7 +163,7 @@ async fn no_token_or_wrong_token_is_401() {
 fn ctx() -> Arc<mcp::ToolCtx> {
     let shared = Shared::default();
     connect_demo(&shared).unwrap();
-    Arc::new(mcp::ToolCtx { shared, cluster: "x".into(), payloads: Default::default(), offset_at_time: true })
+    Arc::new(mcp::ToolCtx { shared, cluster: "x".into(), payloads: Default::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) })
 }
 
 #[tokio::test]
@@ -442,9 +442,168 @@ fn command_split_keeps_quoted_paths() {
 }
 
 #[test]
+fn the_default_command_uses_an_installed_adapter_and_falls_back_to_npx() {
+    let dir = std::env::temp_dir().join(format!("bb-bin-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let file = if cfg!(windows) { "codex-acp.cmd" } else { "codex-acp" };
+    std::fs::write(dir.join(file), b"").unwrap();
+    let (p, with, without) = (chat::preset("codex").unwrap(), Some(dir.clone().into_os_string()), Some(std::ffi::OsString::new()));
+    // empty or the unchanged pinned preset means "automatic": the installed adapter wins, npx is the fallback
+    assert_eq!(chat::launch_command(&p, "", with.clone()), "codex-acp");
+    assert_eq!(chat::launch_command(&p, &format!("  {}  ", p.command), with.clone()), "codex-acp");
+    assert_eq!(chat::launch_command(&p, "", without.clone()), p.command);
+    // a command the user wrote is never replaced
+    assert_eq!(chat::launch_command(&p, "my-agent --flag", with), "my-agent --flag");
+    assert_eq!(chat::launch_command(&p, "my-agent --flag", without), "my-agent --flag");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn only_the_last_lines_of_agent_output_are_kept() {
+    assert_eq!(chat::tail("npm error boom\n", 300), "npm error boom");
+    let long = format!("{}end", "x".repeat(500));
+    let t = chat::tail(&long, 300);
+    assert!(t.len() <= 300 && t.ends_with("end"), "{t}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_start_shows_what_the_agent_printed() {
+    let r = rig();
+    let cmd = format!("\"{}\" \"{}\" fail", mock_path().display(), r.pid_file.display());
+    let id = r.state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
+    let e = r.state.send(&id, "hi", &CTX()).await.unwrap_err();
+    assert!(e.message.contains("npm error ENOENT boom"), "{e:?}");
+}
+
+#[test]
 fn event_json_matches_the_contract() {
     let v = serde_json::to_value(chat::Envelope { chat_id: "c1", event: ChatEvent::Done { stop_reason: "end_turn" } }).unwrap();
     assert_eq!(v, json!({"chatId":"c1","kind":"done","stopReason":"end_turn"}));
     let v = serde_json::to_value(chat::Envelope { chat_id: "c1", event: ChatEvent::Ended { reason: EndReason::ClusterSwitch } }).unwrap();
     assert_eq!(v, json!({"chatId":"c1","kind":"ended","reason":"cluster_switch"}));
+}
+
+#[test]
+fn claude_adapter_gets_the_newest_installed_claude_binary_but_other_agents_do_not() {
+    let root = std::env::temp_dir().join(format!("bb-claude-{}", rand_id()));
+    let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    let old = root.join("winget");
+    let new = root.join("npm");
+    let newer = new.join("node_modules/@anthropic-ai/claude-code/bin");
+    for d in [&old, &newer] {
+        std::fs::create_dir_all(d).unwrap();
+        std::fs::write(d.join(name), b"").unwrap();
+    }
+    let path = std::env::join_paths([&old, &new]).unwrap();
+    let ver = |p: &std::path::Path| Some(if p.starts_with(&old) { (2, 1, 229) } else { (2, 1, 341) });
+    let cmd = "npx -y @agentclientprotocol/claude-agent-acp@0.116.0";
+    assert_eq!(chat::claude_exe(cmd, Some(path.clone()), ver), Some(newer.join(name)));
+    assert_eq!(chat::claude_exe("npx -y @agentclientprotocol/codex-acp@2.13.0", Some(path), ver), None);
+    assert_eq!(chat::parse_version("2.1.341 (Claude Code)"), Some((2, 1, 341)));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_prefers_npx_cmd_over_the_extensionless_shell_script() {
+    let dir = std::env::temp_dir().join(format!("bb-npx-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("npx"), b"#!/bin/sh").unwrap();
+    std::fs::write(dir.join("npx.cmd"), b"@echo off").unwrap();
+    assert_eq!(chat::resolve("npx", Some(dir.clone().into())), Some(dir.join("npx.cmd")));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[cfg(windows)]
+#[test]
+fn an_explicit_path_keeps_exact_precedence_over_a_suffixed_sibling() {
+    let dir = std::env::temp_dir().join(format!("bb-exact-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("agent"), b"x").unwrap();
+    std::fs::write(dir.join("agent.cmd"), b"x").unwrap();
+    let exact = dir.join("agent");
+    assert_eq!(chat::resolve(exact.to_str().unwrap(), None), Some(exact.clone()));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_hung_version_probe_is_killed_at_the_timeout_and_a_failed_one_is_not_picked() {
+    let dir = std::env::temp_dir().join(format!("bb-probe-{}", rand_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (hang, script) = if cfg!(windows) { ("hang.bat", "@echo off\r\nping -n 20 127.0.0.1 >nul\r\n") } else { ("hang.sh", "#!/bin/sh\nexec sleep 20\n") };
+    let hang = dir.join(hang);
+    std::fs::write(&hang, script).unwrap();
+    #[cfg(unix)]
+    std::fs::set_permissions(&hang, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let t = std::time::Instant::now();
+    assert_eq!(chat::probe_version(&hang, Duration::from_millis(300)), None);
+    assert!(t.elapsed() < Duration::from_secs(5), "the probe waited for the hung process: {:?}", t.elapsed());
+    // a candidate whose probe fails is never chosen, even when it is the only one
+    let name = if cfg!(windows) { "claude.exe" } else { "claude" };
+    std::fs::write(dir.join(name), b"").unwrap();
+    let path = std::env::join_paths([&dir]).unwrap();
+    assert_eq!(chat::claude_exe("npx claude-agent-acp", Some(path), |_| None), None);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// ---- model and effort ----
+
+fn config_of(events: &[ChatEvent]) -> Vec<chat::acp::Selector> {
+    events.iter().rev().find_map(|e| if let ChatEvent::Config { selectors } = e { Some(selectors.clone()) } else { None }).unwrap_or_default()
+}
+
+fn current(sels: &[chat::acp::Selector], category: &str) -> String {
+    sels.iter().find(|s| s.category == category).map(|s| s.current.clone()).unwrap_or_default()
+}
+
+#[test]
+fn selectors_keep_model_and_effort_and_flatten_groups() {
+    let opts = json!([
+        {"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"a","options":[{"value":"a","name":"A"}]},
+        {"id":"m","name":"Model","category":"model","type":"select","currentValue":"x","options":[{"value":"x","name":"X"},{"value":"y","name":"Y"}]},
+        {"id":"e","name":"Effort","category":"thought_level","type":"select","currentValue":"lo","options":[{"group":"g","name":"G","options":[{"value":"lo","name":"Lo"},{"value":"hi","name":"Hi"}]}]},
+        {"id":"fast","name":"Fast","category":"speed","type":"boolean","currentValue":false}
+    ]);
+    let s = chat::acp::pick_options(&opts);
+    assert_eq!(s.iter().map(|x| (x.category, x.id.as_str(), x.current.as_str())).collect::<Vec<_>>(), [("model", "m", "x"), ("effort", "e", "lo")]);
+    assert_eq!(s[1].options.iter().map(|c| c.value.as_str()).collect::<Vec<_>>(), ["lo", "hi"]);
+    assert!(chat::acp::pick_options(&Value::Null).is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn prepare_starts_the_agent_and_applies_saved_choices() {
+    let r = rig();
+    let id = r.start();
+    // an effort the agent does not offer is ignored, the model is applied
+    r.state.prepare(&id, Some("m2".into()), Some("nope".into())).await.unwrap();
+    assert!(r.pid_file.exists(), "prepare starts the agent without a prompt");
+    let sels = config_of(&r.events());
+    assert_eq!((current(&sels, "model").as_str(), current(&sels, "effort").as_str()), ("m2", "low"));
+    // change effort live
+    r.state.set_config(&id, "effort", "high").unwrap();
+    r.wait("effort change", |e| current(&config_of(e), "effort") == "high").await;
+    assert_eq!(current(&config_of(&r.events()), "model"), "m2");
+    // the same process then answers prompts
+    let pid = r.pid();
+    assert!(r.ask(&id, "hi").await.starts_with("Hello"));
+    assert_eq!(pid, r.pid());
+    r.state.end(&id, EndReason::User);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_config_change_resyncs_and_a_busy_chat_refuses_it() {
+    let r = rig();
+    let id = r.start();
+    assert_eq!(r.state.set_config(&id, "model", "m2").unwrap_err().code, "internal"); // agent not started yet
+    r.state.prepare(&id, None, None).await.unwrap();
+    r.state.set_config(&id, "model", "m9").unwrap();
+    // a refusal re-reports the settings (no turn-level error, which would drop a running prompt)
+    r.wait("resync", |e| e.iter().filter(|x| matches!(x, ChatEvent::Config { .. })).count() >= 2).await;
+    assert!(!r.events().iter().any(|x| matches!(x, ChatEvent::Error { .. })));
+    assert_eq!(current(&config_of(&r.events()), "model"), "m1");
+    r.state.send(&id, "slow", &CTX()).await.unwrap();
+    assert_eq!(r.state.set_config(&id, "model", "m2").unwrap_err().code, "busy");
+    r.state.cancel(&id).unwrap();
+    r.wait("done", |e| e.iter().any(|x| matches!(x, ChatEvent::Done { .. }))).await;
+    r.state.end(&id, EndReason::User);
 }

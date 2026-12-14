@@ -186,4 +186,9 @@ it("assistant defaults and sanitising", async () => {
   const s = sanitize({ assistantAgent: "nope", assistantCommands: { claude: "x", codex: 5 } });
   expect(s.assistantAgent).toBe("claude");
   expect(s.assistantCommands).toEqual({ claude: "x", codex: ASSISTANT_COMMANDS.codex });
+  // model and effort are remembered per agent; anything that is not a string per agent falls back to "" (the agent's default)
+  expect(DEFAULTS).toMatchObject({ assistantModels: { claude: "", codex: "" }, assistantEfforts: { claude: "", codex: "" } });
+  const m = sanitize({ assistantModels: { claude: "opus", codex: 5 }, assistantEfforts: "high" });
+  expect(m.assistantModels).toEqual({ claude: "opus", codex: "" });
+  expect(m.assistantEfforts).toEqual({ claude: "", codex: "" });
 });

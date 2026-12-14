@@ -14,7 +14,7 @@ use rmcp::{
 use serde_json::{json, Value};
 use std::{
     future::Future,
-    sync::{atomic::AtomicBool, Arc},
+    sync::{atomic::{AtomicBool, Ordering}, Arc},
     time::Duration,
 };
 use tokio_util::sync::CancellationToken;
@@ -55,6 +55,8 @@ pub struct ToolCtx {
     pub payloads: Arc<AtomicBool>,
     /// the Settings switch "Allow offset_at_time", fixed at `chat_start`; `offset_at_time` returns `tool_disabled` while false
     pub offset_at_time: bool,
+    /// false until the user's first Send: the agent starts early (to list its models) but may not read the cluster before then
+    pub armed: Arc<AtomicBool>,
 }
 
 impl ToolCtx {
@@ -165,6 +167,9 @@ impl ServerHandler for Bridge {
             let Some(def) = tools.iter().find(|d| d.name == req.name) else {
                 return Ok(text_result(&ToolError::new("invalid_input", format!("unknown tool {}", req.name)).to_json(), true));
             };
+            if !ctx.armed.load(Ordering::SeqCst) {
+                return Ok(text_result(&ToolError::new("not_started", "tools are available once the user sends a prompt").to_json(), true));
+            }
             // Step 2: run on blocking thread
             let (run, timeout) = (def.run, def.timeout);
             let args = Value::Object(req.arguments.unwrap_or_default());

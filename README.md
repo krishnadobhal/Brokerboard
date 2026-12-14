@@ -5,9 +5,9 @@
 **A Kafka viewer for your desktop. Writes are off by default: it only writes if you turn on Allow writes in Settings and start the action yourself.**
 
 Connect to a cluster and see which topics are being written to, which consumer groups are keeping up,
-and what the messages actually look like. Flow view, message inspector, live tail and a built-in demo cluster.
+and what the messages actually look like. Flow view, cluster and topic details, message inspector with seek and search, live tail, a read-only chat assistant and a built-in demo cluster.
 
-[Install](#install) · [Getting started](#getting-started) · [How it works](#how-it-works) ·
+[Install](#install) · [Getting started](#getting-started) · [Chat assistant](#chat-assistant) · [How it works](#how-it-works) ·
 [Build guide](docs/BUILD.md) · [Frontend](docs/FRONTEND.md) · [Backend](docs/BACKEND.md)
 
 [![Latest release](https://img.shields.io/github/v/release/krishnadobhal/Brokerboard)](https://github.com/krishnadobhal/Brokerboard/releases/latest)
@@ -31,18 +31,33 @@ To build from source instead, see [Getting started](#getting-started).
 ## What it does
 
 - **Flow view**: topics on the left, consumer groups on the right, joined by curves. Line thickness is the topic's write rate. Colour is the group's lag: green caught up, amber behind, red backed up.
+- **Cluster view**: brokers with the partitions each one leads and replicates, and under-replicated partitions, filterable by broker.
+- **Topics view**: every topic with its partitions and its config, where the values changed from the default are marked.
 - **Consumers view**: the one place for consumer group details and delete (with Allow writes on); open it from the sidebar.
-- **Messages view**: click a partition to read its messages. Filter by key or text, jump to an offset, turn on live tail, and inspect headers, pretty-printed JSON values and per-group "consumed / pending" status for each message.
+- **Messages view**: click a partition to read its messages. Filter by key or text, jump to an offset or to a point in time, search a whole partition for text, turn on live tail, and inspect headers, pretty-printed JSON values and per-group "consumed / pending" status for each message.
+- **Produce and replay** a message from the Messages view, only with Allow writes on (it is off by default).
+- **Chat assistant**: ask a Claude or Codex agent about the connected cluster. It can only read; see [Chat assistant](#chat-assistant).
 - **Live refresh** every 2 s, search across topics and groups, and a "hide internal topics" toggle.
 - **Saved clusters** with passwords kept in the OS keychain, never on disk or in localStorage.
 - **Themes**: light, dark and custom palettes, plus an animations switch.
 - **Demo cluster** built in, so you can try it without a broker.
 - **Update check** in Settings > About, on demand only: one request to GitHub for the latest version number.
-- No telemetry, no background network calls, fonts are bundled.
+- No telemetry, no background network calls from Brokerboard itself, fonts are bundled.
 
 | Messages | Light theme |
 |---|---|
 | ![Messages view](docs/img/messages-dark.png) | ![Flow view, light theme](docs/img/flow-light.png) |
+
+## Chat assistant
+
+A sidebar view (and the assistant button in the title bar) where you ask questions about the connected cluster, for example "which group is falling behind?". It is read-only: Brokerboard starts an agent you already have installed, Claude or Codex, over the Agent Client Protocol, and gives it a small set of read-only tools (topics, groups, lag, offsets, messages). It never gets a write tool, and shell and foreign tools are refused.
+
+- **Agent**: needs a login for that agent, and either Node (the agent is started with `npx`, the first start downloads it) or the adapter installed globally (`npm i -g @agentclientprotocol/codex-acp` or `@agentclientprotocol/claude-agent-acp`), which is used when it is on PATH and starts faster. Turn the assistant on or off, pick the default agent and edit its command in Settings > Assistant.
+- **Provider, model and effort**: one picker at the top right. Model and effort come from the agent itself and are remembered per provider. Changing them applies to the running chat; changing the provider starts a new chat, after asking if the chat has messages.
+- **Message payloads are off by default.** Message keys and values are sent to your agent's provider only if you turn on the switch in the chat header (per chat; the default is in Settings > Assistant). The agent's tools only start answering after you send your first prompt.
+- The agent can link to topics and groups, and suggests a follow-up prompt when you pause. One prompt runs at a time, and Stop cancels it.
+
+Design notes: [docs/chat/contract.md](docs/chat/contract.md).
 
 ## How it works
 
@@ -54,8 +69,9 @@ flowchart LR
         A[App.tsx] --> C[Connect]
         A --> F[Flow]
         A --> M[Messages]
+        A --> CH[Chat]
         A --> S[Settings]
-        F & M & C --> API["api.ts<br/>(only caller of invoke)"]
+        F & M & C & CH --> API["api.ts<br/>(only caller of invoke)"]
         PURE["flow.ts / messages.ts<br/>pure logic"] -.-> F
         PURE -.-> M
     end
@@ -70,7 +86,13 @@ flowchart LR
         CMD --> TRAIT
         TRAIT --> KAFKA
         TRAIT --> DEMO
+        CHAT["chat/<br/>ACP client + read-only MCP server"]
+        CMD --> CHAT
+        CHAT --> TRAIT
     end
+
+    AGENT[("Claude or Codex agent<br/>local process")]
+    CHAT <--> AGENT
 
     KC[("OS keychain<br/>passwords")]
     BROKER[("Kafka cluster<br/>writes off by default")]
@@ -136,8 +158,8 @@ Git hooks (set up by `pnpm install`) run typecheck and tests on commit, and `car
 
 ```
 src/                  React app
-  App.tsx             connect, then Flow (kept mounted) and Messages
-  screens/            Connect, Flow, Consumers, Messages, Settings
+  App.tsx             connect, then Flow and Chat (kept mounted), Messages and the rest
+  screens/            Connect, Flow, Cluster, Topics, Topic, Consumers, Messages, Chat, Settings
   api.ts              the only place that calls Tauri invoke
   flow.ts messages.ts pure logic (tested)
   settings.ts themes.ts  settings store and palettes
@@ -147,11 +169,12 @@ src-tauri/src/
   reader.rs           ClusterReader trait + demo cluster
   store.rs            saved clusters, keychain secrets
   model.rs            shared types
+  chat/               assistant: ACP client, read-only MCP server, sandbox
 loadtest/             Docker Kafka, fill and write scripts, fps check
-docs/                 BUILD, FRONTEND, BACKEND guides
+docs/                 BUILD, FRONTEND, BACKEND guides, chat/ assistant contract
 ```
 
-Contributor rules (test-first, reuse first, styling tokens) are in [AGENT.md](AGENT.md).
+Contributor rules (test-first, reuse first, styling tokens) are in [AGENTS.md](AGENTS.md).
 
 ## Languages
 
@@ -161,4 +184,4 @@ Add a language: create `src/locales/<code>.json`, register it in `packLoaders`, 
 
 ## Privacy
 
-Personal-use software. It makes no network calls except to the Kafka brokers you configure and, only when you press Check for updates, one request to GitHub for the latest version number. It collects no telemetry, and stores passwords only in the OS keychain. Third-party licenses are listed in Settings, About.
+Personal-use software. It makes no network calls except to the Kafka brokers you configure and, only when you press Check for updates, one request to GitHub for the latest version number. If you use the chat assistant, the agent you started talks to its own provider; what it reads from your cluster (metadata always, message payloads only if you turn them on) goes there. It collects no telemetry, and stores passwords only in the OS keychain. Third-party licenses are listed in Settings, About.

@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 fn ctx_with(payloads: bool) -> ToolCtx {
     let shared = Shared::default();
     let cluster = connect_demo(&shared).unwrap().cluster;
-    let c = ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true };
+    let c = ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) };
     c.payloads.store(payloads, Ordering::SeqCst);
     c
 }
@@ -146,7 +146,7 @@ impl ClusterReader for Big {
 fn values_are_cut_at_4kb_with_marker_and_flag() {
     let shared = Shared::default();
     let cluster = open(&shared, Arc::new(Big(FakeReader::new())), None).unwrap().cluster;
-    let c = ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true };
+    let c = ToolCtx { shared, cluster, payloads: Default::default(), offset_at_time: true, armed: std::sync::Arc::new(true.into()) };
     c.payloads.store(true, Ordering::SeqCst);
     let r = ok(&c, "read_messages", json!({ "topic": "orders", "partition": 0, "count": 3 }));
     let m = &r["messages"][0];
@@ -198,7 +198,7 @@ fn hooked_ctx(delay_ms: u64, flip: bool) -> (ToolCtx, Arc<AtomicUsize>) {
     let payloads = Arc::new(AtomicBool::new(true));
     let r = Hooked { inner: FakeReader::new(), delay: Duration::from_millis(delay_ms), reads: reads.clone(), flip: flip.then(|| payloads.clone()) };
     let cluster = open(&shared, Arc::new(r), None).unwrap().cluster;
-    (ToolCtx { shared, cluster, payloads, offset_at_time: true }, reads)
+    (ToolCtx { shared, cluster, payloads, offset_at_time: true, armed: std::sync::Arc::new(true.into()) }, reads)
 }
 
 #[test]

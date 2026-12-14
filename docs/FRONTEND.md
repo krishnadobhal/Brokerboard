@@ -4,7 +4,7 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 
 ## Reuse first
 - Search before writing: `grep` for the component, hook, helper or CSS token. Reuse or extend it, never duplicate.
-- Shared components: `Dropdown` (never a native `<select>`), `Seg`, `Switch`, `Row`, `Pick`, `Num` in `src/screens/Settings.tsx`, `SettingsButton`, `ClusterSwitch`, `Mark`, `ExpandableCard` (animated collapsible card). If a pattern appears twice, extract a component and use it in both places.
+- Shared components: `Dropdown` (never a native `<select>`), `CascadeMenu` (one pill, rows with flyout choices), `Seg`, `Switch`, `Row`, `Pick`, `Num` in `src/screens/Settings.tsx`, `SettingsButton`, `ClusterSwitch`, `Mark`, `ExpandableCard` (animated collapsible card). If a pattern appears twice, extract a component and use it in both places.
 - Logic lives outside components: formatting, parsing and thresholds in `src/utils/messages.ts`, `src/utils/flow.ts`, `src/lib/settings.ts`, `src/utils/themes.ts`.
 - Settings are read with `useSettings()` and written with `setSettings()`. Never touch `localStorage` for them directly.
 - Allow writes is not a setting: it lives in the backend store. Read it with `useAllowWrites()` (`src/lib/writes.ts`), load it at startup with `api.loadAllowWrites()`, change it with `api.changeAllowWrites(v)`. `write()` in `api.ts` refuses when off, and so do the Rust commands.
@@ -25,7 +25,7 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 ## Tests
 - Write the test first, watch it fail, then implement.
 - jsdom has no `matchMedia` or `showModal`: dialogs are `div role=dialog`, guard `matchMedia`.
-- Choose Dropdown options with `pick()` from `src/utils/test-utils.ts`.
+- Choose Dropdown options with `pick()` from `src/utils/test-utils.ts`. For `CascadeMenu` use `pickMenu()`.
 - Before finishing: `npx tsc --noEmit` and `pnpm test`.
 
 ## Calendar and seek/search (read-only)
@@ -33,8 +33,9 @@ React 19 + Vite + Tailwind v4, tests in Vitest + Testing Library (jsdom).
 - Messages seek button (`msg.seek*`) opens the Calendar under it and jumps the selected partition to the first offset at or after that time (`msg.seekNone` when there is none).
 - Messages search mode (`msg.search*`): the Search partition button scans the selected partition for the filter text via `api.searchStart` and the `search-event` stream (`onSearchEvent`). A banner shows progress with Stop, Continue (resumes below the last scanned offset) and Clear (back to the latest page). Live tail is off while searching; the list is the matches only.
 
-## Chat drawer
-- `src/components/ChatDrawer.tsx`: right-hand assistant, mounted in `App.tsx` while `assistantEnabled` and a cluster is connected (`key` = cluster, so a switch ends the chat). `hidden` keeps the chat alive while closed; unmounting calls `chatEnd`. Toggled by the TitleBar button (`onAssistant`).
-- Transcript logic is the pure reducer `src/utils/chat.ts`. Only `src/lib/api.ts` talks to Tauri (`chatStart/Send/Cancel/Payloads/End`, `onChatEvent`).
+## Chat screen
+- `src/screens/Chat.tsx`: the assistant, a sidebar view (`chat`, shown only while `assistantEnabled`) mounted in `App.tsx` with a cluster connected (`key` = cluster, so a switch ends the chat). It stays mounted, `hidden` while another screen shows, so the chat survives navigation; unmounting calls `chatEnd`. The TitleBar assistant button opens it. Layout: one conversation column, no side rail: the payload switch sits in the header (its warning under it), and three suggested-prompt chips sit above the input while the chat has no messages. The header has one `CascadeMenu` pill ("Claude · Opus · High") plus New chat; its rows Provider, Model and Effort open a flyout of choices on hover, click or →, and ←/Escape step back. The agent starts when the screen is first shown (`open()`: `chatStart`, `chatPayloads`, `chatPrepare`) so Model and Effort list what it reports (`config` event; disabled until then, left out if the agent lacks the setting); the pill is locked while an answer runs. Model and effort changes apply live (`chatSetConfig`) and are remembered per provider in `assistantModels` / `assistantEfforts`; changing Provider ends the chat and starts a new one (asks first when it has messages).
+- Next-prompt suggestion: after 10 s idle with an empty input and an answer on screen, `Chat` sends a hidden turn (`SUGGEST_PROMPT`) in the live chat. Its events are collected, not dispatched, and the reply becomes the input placeholder; Tab fills it. A user send waits for the hidden turn (one prompt at a time).
+- Transcript logic is the pure reducer `src/utils/chat.ts`. Only `src/lib/api.ts` talks to Tauri (`chatStart/Prepare/SetConfig/Send/Cancel/Payloads/End`, `onChatEvent`).
 - Answers render with `react-markdown` + `remark-gfm`, no raw HTML. `brokerboard://topic|group/...` links (`src/utils/chatLinks.ts`) become buttons calling `onLink`; any other link renders as plain text.
-- Payload toggle is per chat, resets to `assistantPayloadsDefault` on New chat. Width: `useResizableWidth(label, -1)` (-1 = right-hand panel).
+- Payload toggle is per chat, resets to `assistantPayloadsDefault` on New chat.

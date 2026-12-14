@@ -12,7 +12,9 @@ All return `Result<T, ChatError>`. The chat has no write path: none of these tou
 
 | Command | Args | Returns | Notes |
 |---|---|---|---|
-| `chat_start` | `cluster: string, agent: AgentId, command: string, offsetAtTime?: boolean` | `{ chatId: string }` | Cheap: validates and registers a chat. Spawns nothing. Refused with `cluster_mismatch` if `cluster` is not the connected one (same guard as `delete_group`), `not_connected` if nothing is connected. |
+| `chat_start` | `cluster: string, agent: AgentId, command: string, offsetAtTime?: boolean` | `{ chatId: string }` | Cheap: validates and registers a chat. Spawns nothing. `command` empty or equal to the pinned preset means automatic: the installed adapter (`claude-agent-acp` / `codex-acp`) if it is on PATH, else the pinned `npx` command; any other command is used as written. A start failure appends the last ~300 characters of the agent's stderr to the error message. Refused with `cluster_mismatch` if `cluster` is not the connected one (same guard as `delete_group`), `not_connected` if nothing is connected. |
+| `chat_prepare` | `chatId, model?: string, effort?: string` | `()` | Starts the MCP server and the agent now (the first `chat_send` would otherwise), so the model and effort lists arrive as a `config` event. `model` and `effort` are the saved choices (the agent's own option values): applied after `session/new` when the agent offers them, ignored when it does not. The UI calls it when the Chat screen is first shown and after New chat. |
+| `chat_set_config` | `chatId, category: "model" \| "effort", value: string` | `()` | `session/set_config_option` on the running agent; the answer is a `config` event, a refusal an `error` event. `busy` while a prompt runs, `internal` if the agent has not started. |
 | `chat_send` | `chatId, text: string, context: ChatContext` | `()` | First send of a chat lazily starts the MCP server and the agent. Returns once the prompt is accepted; output arrives as events. One prompt at a time per chat (`busy` otherwise). |
 | `chat_cancel` | `chatId` | `()` | Sends `session/cancel`. |
 | `chat_payloads` | `chatId, on: boolean` | `()` | The per-chat "include message payloads" toggle. Default off. Reset by `chat_start`. |
@@ -35,6 +37,7 @@ One Tauri event name: `chat-event`. Payload is `{ chatId: string } & ChatEvent`,
 ```ts
 type ChatEvent =
   | { kind: "status"; state: "starting" | "ready" | "busy" | "idle" }
+  | { kind: "config"; selectors: { category: "model" | "effort"; id: string; current: string; options: { value: string; name: string }[] }[] } // the agent's model and effort dropdowns (its `config_options` with category model / thought_level, groups flattened); sent when it is ready and after each change
   | { kind: "delta"; text: string }                       // assistant text chunk, append to the current answer
   | { kind: "tool"; id: string; name: string; state: "running" | "done" | "failed" } // name = our tool name, e.g. "list_groups"
   | { kind: "done"; stopReason: "end_turn" | "cancelled" }
@@ -50,7 +53,7 @@ Backend (Rust, English `message`; the frontend maps `code` → `chat.error.<code
 
 `agent_not_found`, `agent_start_failed`, `agent_auth_required`, `agent_crashed`, `agent_timeout`, `not_connected`, `cluster_mismatch`, `chat_not_found`, `busy`, `internal`.
 
-Tool errors (inside tool results, shown to the agent, not the user): `payloads_disabled`, `tool_disabled`, `unknown_topic`, `unknown_group`, `invalid_input`, `timeout`, `reader_error`.
+Tool errors (inside tool results, shown to the agent, not the user): `not_started` (the agent started early via `chat_prepare`; its tools refuse until the first `chat_send`), `payloads_disabled`, `tool_disabled`, `unknown_topic`, `unknown_group`, `invalid_input`, `timeout`, `reader_error`.
 
 Retry: the UI shows Retry for `agent_timeout`, `agent_crashed`, `agent_start_failed`; a link to Settings for `agent_not_found`, `agent_auth_required`, `agent_start_failed`.
 

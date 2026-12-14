@@ -75,6 +75,15 @@ fn mcp_ping(url: &str, auth: &str) -> String {
     format!("{} hints={}", parse(&call)["result"]["content"][0]["text"].as_str().unwrap_or("none"), json!(hints))
 }
 
+/// model (ungrouped) and thought level (grouped, to cover both shapes), like a real agent's `configOptions`
+fn config(model: &str, effort: &str) -> Value {
+    json!([
+        {"id":"mode","name":"Mode","category":"mode","type":"select","currentValue":"default","options":[{"value":"default","name":"Default"}]},
+        {"id":"model","name":"Model","category":"model","type":"select","currentValue":model,"options":[{"value":"m1","name":"Model one"},{"value":"m2","name":"Model two"}]},
+        {"id":"effort","name":"Effort","category":"thought_level","type":"select","currentValue":effort,"options":[{"group":"g","name":"G","options":[{"value":"low","name":"Low"},{"value":"high","name":"High"}]}]}
+    ])
+}
+
 fn outcome(resp: &Value) -> String {
     let o = &resp["result"]["outcome"];
     match o["outcome"].as_str() {
@@ -89,9 +98,14 @@ fn main() {
     if let Some(f) = args.get(1) {
         let _ = std::fs::write(f, std::process::id().to_string());
     }
+    if args.get(2).map(String::as_str) == Some("fail") {
+        eprintln!("npm error ENOENT boom");
+        std::process::exit(1);
+    }
     let stdin: &'static std::io::Stdin = Box::leak(Box::new(std::io::stdin()));
     let mut io = Io { lines: stdin.lock().lines(), next: 0 };
     let (mut url, mut auth) = (String::new(), String::new());
+    let (mut model, mut effort) = ("m1".to_string(), "low".to_string());
     while let Some(m) = io.read() {
         let (id, method) = (m["id"].clone(), m["method"].as_str().unwrap_or(""));
         let ok = |io: &Io, r: Value| io.send(json!({"jsonrpc":"2.0","id":id,"result":r}));
@@ -105,9 +119,21 @@ fn main() {
                 // report what we were given through the cwd, so the test can look at it
                 let cwd = m["params"]["cwd"].as_str().unwrap_or_default();
                 let _ = std::fs::write(std::path::Path::new(cwd).join("given.json"), json!({"name":s["name"],"type":s["type"],"url":url,"auth":s["headers"][0]["name"]}).to_string());
-                ok(&io, json!({"sessionId":"s1"}));
+                ok(&io, json!({"sessionId":"s1","configOptions":config(&model, &effort)}));
             }
             "session/set_mode" => ok(&io, json!({})),
+            "session/set_config_option" => {
+                let (c, v) = (m["params"]["configId"].as_str().unwrap_or(""), m["params"]["value"].as_str().unwrap_or("").to_string());
+                match (c, v.as_str()) {
+                    ("model", "m1" | "m2") => model = v,
+                    ("effort", "low" | "high") => effort = v,
+                    _ => {
+                        io.send(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32602,"message":"bad value"}}));
+                        continue;
+                    }
+                }
+                ok(&io, json!({"configOptions":config(&model, &effort)}));
+            }
             "session/prompt" => {
                 let text = m["params"]["prompt"][0]["text"].as_str().unwrap_or("").to_string();
                 let sid = "s1";
