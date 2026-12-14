@@ -11,7 +11,7 @@ and what the messages actually look like. Flow view, cluster and topic details, 
 [Build guide](docs/BUILD.md) · [Frontend](docs/FRONTEND.md) · [Backend](docs/BACKEND.md)
 
 [![Latest release](https://img.shields.io/github/v/release/krishnadobhal/Brokerboard)](https://github.com/krishnadobhal/Brokerboard/releases/latest)
-![Platform: Windows](https://img.shields.io/badge/platform-Windows-lightgrey)
+![Platform: Windows and macOS](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-lightgrey)
 ![Tauri 2](https://img.shields.io/badge/Tauri-2-24C8DB)
 ![React 19](https://img.shields.io/badge/React-19-61DAFB)
 ![Writes off by default](https://img.shields.io/badge/Kafka%20writes-off%20by%20default-brightgreen)
@@ -24,7 +24,7 @@ and what the messages actually look like. Flow view, cluster and topic details, 
 
 ## Install
 
-Download the Windows installer (`Brokerboard_x.y.z_x64-setup.exe`) from the [latest release](https://github.com/krishnadobhal/Brokerboard/releases/latest) and run it. No broker handy? Click **Open demo cluster** on the first screen.
+Download from the [latest release](https://github.com/krishnadobhal/Brokerboard/releases/latest): the Windows installer (`Brokerboard_x.y.z_x64-setup.exe`) or the macOS disk image (`Brokerboard_x.y.z_universal.dmg`, Apple silicon and Intel). The DMG is not notarized, so on first launch right-click the app and choose Open. No broker handy? Click **Open demo cluster** on the first screen.
 
 To build from source instead, see [Getting started](#getting-started).
 
@@ -133,7 +133,7 @@ Thresholds are the defaults in `src/utils/flow.ts` and can be changed in Setting
 
 ## Getting started
 
-Prerequisites: Windows 11, Node 24, pnpm 11, Rust stable (MSVC), CMake 4 and Visual Studio 2022 Build Tools with the C++ workload (needed to compile `rdkafka`). Full details in [docs/BUILD.md](docs/BUILD.md).
+Prerequisites: Windows 11 (macOS builds come from CI, see [docs/BUILD.md](docs/BUILD.md)), Node 24, pnpm 11, Rust stable (MSVC), CMake 4 and Visual Studio 2022 Build Tools with the C++ workload (needed to compile `rdkafka`). Full details in [docs/BUILD.md](docs/BUILD.md).
 
 ```sh
 pnpm install

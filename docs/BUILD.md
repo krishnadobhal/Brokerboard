@@ -1,6 +1,6 @@
 # Build guide
 
-Windows 11. Output is an NSIS installer (`currentUser`, no admin needed).
+Windows 11. Output is an NSIS installer (`currentUser`, no admin needed). macOS gets a universal DMG built in CI.
 
 ## Prerequisites
 - Node 24, pnpm 11, git
@@ -21,6 +21,11 @@ Windows 11. Output is an NSIS installer (`currentUser`, no admin needed).
    - Cargo builds the app, then the installer lands in `src-tauri/target/release/bundle/nsis/`.
 5. `pnpm check:dist` must pass: fonts are bundled, no Google Fonts URLs, at least one `.woff2` in `dist/`.
 6. Optional: load test, see `loadtest/README.md` (`cargo test --release --test load -- --ignored --nocapture`, then the manual fps check).
+
+## Release
+1. Bump the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`. Merge to `master`.
+2. Create the release and tag: `gh release create vX.Y.Z --target master --title "Brokerboard vX.Y.Z" --notes-file <notes>`.
+3. Attach the installers by running both workflows with the tag: `gh workflow run windows-installer.yml -f tag=vX.Y.Z` (NSIS `.exe`) and `gh workflow run macos-dmg.yml -f tag=vX.Y.Z` (universal `.dmg`, not notarized).
 
 ## Test clusters
 
