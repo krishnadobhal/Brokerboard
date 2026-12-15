@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} 件が再処理されます",
   "groupReset.sumSkipped": "{n} 件がスキップされます",
   "groupReset.summaryAll": "全 {total} 件の partition をリセットしました。",
-  "groupReset.summaryPartial": "{total} 件中 {done} 件の partition をリセットしました。残りの partition は元の offset のままです。",
+  "groupReset.summaryPartial": "{total} 件中 {done} 件の partition をリセットしました。その他の partition はリセットに失敗しており、offset が変更されている可能性があります。",
   "groupReset.time": "日時",
   "groupReset.title": "offset のリセット",
   "groupReset.type": "確認のため、グループ名（{group}）を入力してください",

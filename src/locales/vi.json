@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} sẽ được phát lại",
   "groupReset.sumSkipped": "{n} sẽ bị bỏ qua",
   "groupReset.summaryAll": "Đã đặt lại tất cả {total} partition.",
-  "groupReset.summaryPartial": "Đã đặt lại {done} trên {total} partition. Các partition còn lại giữ nguyên offset cũ.",
+  "groupReset.summaryPartial": "Đã đặt lại {done} trên {total} partition. Các partition còn lại không đặt lại được và offset của chúng có thể đã bị thay đổi.",
   "groupReset.time": "Ngày và giờ",
   "groupReset.title": "Đặt lại offset",
   "groupReset.type": "Nhập tên nhóm ({group}) để xác nhận",

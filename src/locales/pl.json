@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "Do ponownego odczytu: {n}",
   "groupReset.sumSkipped": "Do pominięcia: {n}",
   "groupReset.summaryAll": "Zresetowano wszystkie partition ({total}).",
-  "groupReset.summaryPartial": "Zresetowano {done} z {total} partition. Pozostałe zachowują dotychczasowe offsety.",
+  "groupReset.summaryPartial": "Zresetowano {done} z {total} partition. Reset pozostałych partition nie powiódł się, a ich wartości offset mogły ulec zmianie.",
   "groupReset.time": "Data i godzina",
   "groupReset.title": "Resetowanie offsetów",
   "groupReset.type": "Wpisz nazwę grupy ({group}), aby potwierdzić",

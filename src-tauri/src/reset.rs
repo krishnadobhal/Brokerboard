@@ -62,6 +62,8 @@ pub struct ResetPreview {
     pub group_state: String,
     pub members: usize,
     pub rows: Vec<PlanRow>,
+    /// Id of the connection this was read from; filled in by `lib.rs` and sent back with the reset.
+    pub connection: u64,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -139,17 +141,28 @@ pub fn preview(reader: &dyn ClusterReader, group: &str, topic: &str, partitions:
     wanted.sort_unstable();
     wanted.dedup();
     // Step 2: the group's offsets and the log bounds, then keep only the chosen partitions
-    let state = reader.group_topic_state(group, topic)?;
-    let mut chosen = Vec::with_capacity(wanted.len());
-    for p in &wanted {
-        chosen.push(state.partitions.iter().find(|o| o.partition == *p).cloned().ok_or_else(|| anyhow!("{topic} has no partition {p}"))?);
-    }
+    let mut state = reader.group_topic_state(group, topic)?;
+    let mut chosen = pick(&state, topic, &wanted)?;
     // Step 3: time mode asks the broker where that moment is
-    let at_time = match mode {
-        ResetMode::Time { ts_ms } => reader.offsets_for_times(topic, &wanted, *ts_ms)?,
-        _ => Vec::new(),
-    };
-    Ok(ResetPreview { group_state: state.state, members: state.members, rows: plan(mode, &chosen, &at_time) })
+    let mut at_time = Vec::new();
+    if let ResetMode::Time { ts_ms } = mode {
+        at_time = reader.offsets_for_times(topic, &wanted, *ts_ms)?;
+        // the log grew since the bounds were read: a lookup past the old end is real, so read the bounds again once
+        // rather than clamping it back (anything still past the new end is clamped and flagged)
+        let grew = chosen.iter().any(|p| at_time.iter().any(|t| t.0 == p.partition && t.1.is_some_and(|o| o > p.high)));
+        if grew {
+            state = reader.group_topic_state(group, topic)?;
+            chosen = pick(&state, topic, &wanted)?;
+        }
+    }
+    Ok(ResetPreview { group_state: state.state, members: state.members, rows: plan(mode, &chosen, &at_time), connection: 0 })
+}
+
+fn pick(state: &GroupTopicState, topic: &str, wanted: &[i32]) -> Result<Vec<PartitionOffsets>> {
+    wanted
+        .iter()
+        .map(|p| state.partitions.iter().find(|o| o.partition == *p).cloned().ok_or_else(|| anyhow!("{topic} has no partition {p}")))
+        .collect()
 }
 
 /// The write: refuses unless the group is Empty, recomputes the plan, commits it, and reports

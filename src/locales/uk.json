@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "Буде оброблено повторно: {n}",
   "groupReset.sumSkipped": "Буде пропущено: {n}",
   "groupReset.summaryAll": "Скинуто всі partition ({total}).",
-  "groupReset.summaryPartial": "Скинуто {done} з {total} partition. Решта зберігають попередні offset.",
+  "groupReset.summaryPartial": "Скинуто {done} з {total} partition. Для інших partition скидання не вдалося, і їхні offset могли змінитися.",
   "groupReset.time": "Дата й час",
   "groupReset.title": "Скидання offset",
   "groupReset.type": "Введіть назву групи ({group}) для підтвердження",

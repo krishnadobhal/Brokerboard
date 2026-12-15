@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "将重放 {n} 条",
   "groupReset.sumSkipped": "将跳过 {n} 条",
   "groupReset.summaryAll": "全部 {total} 个 partition 均已重置。",
-  "groupReset.summaryPartial": "已重置 {total} 个 partition 中的 {done} 个，其余 partition 保留原有 offset。",
+  "groupReset.summaryPartial": "已重置 {done}/{total} 个 partition。其余 partition 重置失败，其 offset 可能已发生变化。",
   "groupReset.time": "日期和时间",
   "groupReset.title": "重置 offset",
   "groupReset.type": "输入 consumer group 名称（{group}）以确认",

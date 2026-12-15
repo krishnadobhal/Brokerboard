@@ -21,6 +21,8 @@ use tauri::{async_runtime::spawn_blocking, Manager};
 
 pub struct Conn {
     name: String,
+    /// unique per `open`: a reset carries it from its preview, so a same-named cluster opened later is refused
+    id: u64,
     reader: Arc<dyn ClusterReader>,
     /// previous raw snapshot, for write rates
     prev: Option<RawSnapshot>,
@@ -29,6 +31,8 @@ pub struct Conn {
     /// lag samples for the assistant's `lag_trend`; dies with the connection
     history: chat::history::History,
 }
+
+static NEXT_CONN_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 
 /// One cluster at a time; `None` = on the connect screen.
 pub type Shared = Arc<Mutex<Option<Conn>>>;
@@ -102,7 +106,7 @@ pub fn open(
     let last = Snapshot { cluster: info.cluster.clone(), ..build_snapshot(None, &raw) };
     let mut history = chat::history::History::default();
     history.record(raw.taken_at_ms, &last.groups);
-    *state.lock().unwrap() = Some(Conn { name: info.cluster.clone(), reader, last: Some(last), prev: Some(raw), history });
+    *state.lock().unwrap() = Some(Conn { name: info.cluster.clone(), id: NEXT_CONN_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed), reader, last: Some(last), prev: Some(raw), history });
     Ok(info)
 }
 
@@ -314,29 +318,33 @@ pub fn delete_group(dir: &std::path::Path, state: &Shared, cluster: &str, group:
     reader.delete_group(group).map_err(err)
 }
 
-/// The reader of the connected cluster, if it is the one the user confirmed in the dialog.
-fn reader_of(state: &Shared, cluster: &str) -> Result<Arc<dyn ClusterReader>, String> {
-    let guard = state.lock().unwrap();
+/// The reader and id of the connected cluster, if it is the one the user confirmed in the dialog
+/// (same name, and the same connection when `connection` is given).
+fn reader_of(state: &Shared, cluster: &str, connection: Option<u64>) -> Result<(Arc<dyn ClusterReader>, u64), String> {
+    let guard = state.lock().map_err(err)?;
     let conn = guard.as_ref().ok_or(NOT_CONNECTED)?;
-    if conn.name != cluster {
+    if conn.name != cluster || connection.is_some_and(|c| c != conn.id) {
         return Err("the connected cluster changed, reopen the dialog".into());
     }
-    Ok(conn.reader.clone())
+    Ok((conn.reader.clone(), conn.id))
 }
 
 /// Blocking, read-only (no Allow writes needed): the group's state and what a reset would change.
 pub fn reset_offsets_preview(state: &Shared, cluster: &str, group: &str, topic: &str, partitions: &[i32], mode: &ResetMode) -> Result<ResetPreview, String> {
-    let reader = reader_of(state, cluster)?;
-    reset::preview(reader.as_ref(), group, topic, partitions, mode).map_err(err)
+    let (reader, id) = reader_of(state, cluster, None)?;
+    let mut p = reset::preview(reader.as_ref(), group, topic, partitions, mode).map_err(err)?;
+    p.connection = id;
+    Ok(p)
 }
 
 /// Blocking: reset the group's committed offsets on `topic`. A write, so Allow writes is checked first; the
 /// group must be Empty (re-checked here) and the offsets are recomputed here, never taken from the client.
-pub fn reset_offsets(dir: &std::path::Path, state: &Shared, cluster: &str, group: &str, topic: &str, partitions: &[i32], mode: &ResetMode) -> Result<Vec<ResetOutcome>, String> {
+/// `connection` is the id the preview returned: a reconnect in between (even to a same-named cluster) refuses.
+pub fn reset_offsets(dir: &std::path::Path, state: &Shared, cluster: &str, connection: u64, group: &str, topic: &str, partitions: &[i32], mode: &ResetMode) -> Result<Vec<ResetOutcome>, String> {
     // Step 1: refuse unless Allow writes is on
     require_writes(dir)?;
-    // Step 2: refuse if the active cluster is not the one the user confirmed
-    let reader = reader_of(state, cluster)?;
+    // Step 2: refuse if the active connection is not the one the user confirmed
+    let (reader, _) = reader_of(state, cluster, Some(connection))?;
     // Step 3: check Empty, plan, commit; per-partition errors come back in the outcome
     reset::apply(reader.as_ref(), group, topic, partitions, mode).map_err(err)
 }
@@ -559,6 +567,7 @@ mod commands {
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
         cluster: String,
+        connection: u64,
         group: String,
         topic: String,
         partitions: Vec<i32>,
@@ -566,7 +575,7 @@ mod commands {
     ) -> Result<Vec<ResetOutcome>, String> {
         let dir = data_dir(&app)?;
         let state = state.inner().clone();
-        spawn_blocking(move || super::reset_offsets(&dir, &state, &cluster, &group, &topic, &partitions, &mode))
+        spawn_blocking(move || super::reset_offsets(&dir, &state, &cluster, connection, &group, &topic, &partitions, &mode))
             .await
             .map_err(err)?
     }

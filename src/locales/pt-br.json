@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} serão reprocessadas",
   "groupReset.sumSkipped": "{n} serão ignoradas",
   "groupReset.summaryAll": "Todas as {total} partitions foram redefinidas.",
-  "groupReset.summaryPartial": "{done} de {total} partitions foram redefinidas. As demais mantêm os offsets anteriores.",
+  "groupReset.summaryPartial": "{done} de {total} partitions foram redefinidas. As demais partitions falharam, e seus offsets podem ter sido alterados.",
   "groupReset.time": "Data e hora",
   "groupReset.title": "Redefinir offsets",
   "groupReset.type": "Digite o nome do grupo ({group}) para confirmar",

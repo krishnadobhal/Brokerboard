@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} seront rejoués",
   "groupReset.sumSkipped": "{n} seront ignorés",
   "groupReset.summaryAll": "Les {total} partitions ont toutes été réinitialisées.",
-  "groupReset.summaryPartial": "{done} partitions sur {total} ont été réinitialisées. Les autres conservent leurs anciens offsets.",
+  "groupReset.summaryPartial": "{done} partitions sur {total} ont été réinitialisées. La réinitialisation des autres partitions a échoué, et leurs offsets ont pu être modifiés.",
   "groupReset.time": "Date et heure",
   "groupReset.title": "Réinitialiser les offsets",
   "groupReset.type": "Saisissez le nom du groupe ({group}) pour confirmer",

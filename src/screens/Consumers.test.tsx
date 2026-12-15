@@ -57,6 +57,7 @@ it("offers Reset offsets per topic only when writes are allowed", () => {
   setup();
   expect(screen.queryByRole("button", { name: /Reset offsets/ })).toBeNull();
   act(() => setAllowWritesCache(true));
+  vi.mocked(invoke).mockImplementation(async (cmd: string) => (cmd === "reset_offsets_preview" ? { groupState: "Empty", members: 0, rows: [], connection: 1 } : undefined));
   fireEvent.click(screen.getByRole("button", { name: "Reset offsets for orders" }));
   expect(screen.getByRole("dialog", { name: "Reset offsets" })).toBeTruthy();
   expect(vi.mocked(invoke).mock.calls.some((c) => c[0] === "reset_offsets")).toBe(false); // opening never writes

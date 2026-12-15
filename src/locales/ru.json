@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "Будет повторно обработано: {n}",
   "groupReset.sumSkipped": "Будет пропущено: {n}",
   "groupReset.summaryAll": "Offset сброшен для всех partition ({total}).",
-  "groupReset.summaryPartial": "Offset сброшен для {done} из {total} partition. Остальные сохраняют прежние offset.",
+  "groupReset.summaryPartial": "Сброшено partitions: {done} из {total}. Для остальных partitions сброс завершился ошибкой; их offsets могли измениться.",
   "groupReset.time": "Дата и время",
   "groupReset.title": "Сброс offset",
   "groupReset.type": "Введите имя группы ({group}) для подтверждения",

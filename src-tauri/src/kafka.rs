@@ -213,12 +213,21 @@ impl ClusterReader for RdkafkaReader {
 
     // explicit, opt-in reset: a consumer with the group's id commits the new offsets. It never subscribes or
     // polls, so it does not join the group. One sync commit per partition, so a failure names its partition.
-    // ponytail: the sync commit uses librdkafka's own request timeout, not `self.timeout`.
+    // The whole reset gets `self.timeout`: each sync commit's socket wait is capped to it, and once it is spent the
+    // remaining partitions are reported as timed out (earlier results are kept) instead of waiting again.
     fn commit_offsets(&self, group: &str, topic: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
-        let c = self.consumer(Some(group))?;
+        let mut cfg = client_config(&self.cfg);
+        cfg.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        cfg.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false").set("group.id", group);
+        cfg.set("socket.timeout.ms", self.timeout.as_millis().clamp(10, 300_000).to_string());
+        let c: BaseConsumer = cfg.create()?;
+        let end = Instant::now() + self.timeout;
         offsets
             .iter()
             .map(|&(p, o)| {
+                if Instant::now() >= end {
+                    return Ok((p, Some(format!("{group}: timed out after {}s", self.timeout.as_secs()))));
+                }
                 let mut tpl = TopicPartitionList::new();
                 tpl.add_partition_offset(topic, p, Offset::Offset(o))?;
                 Ok((p, c.commit(&tpl, CommitMode::Sync).err().map(|e| commit_error(group, &e))))

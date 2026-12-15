@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "將重新處理 {n} 則",
   "groupReset.sumSkipped": "將略過 {n} 則",
   "groupReset.summaryAll": "已重設全部 {total} 個 partition。",
-  "groupReset.summaryPartial": "已重設 {total} 個 partition 中的 {done} 個，其餘 partition 維持原本的 offset。",
+  "groupReset.summaryPartial": "已重設 {total} 個 partition 中的 {done} 個。其餘 partition 重設失敗，其 offset 可能已有變更。",
   "groupReset.time": "日期和時間",
   "groupReset.title": "重設 offset",
   "groupReset.type": "請輸入群組名稱（{group}）以確認",

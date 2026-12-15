@@ -17,7 +17,7 @@ const row = (partition: number, current: number | null, nw: number, o: Partial<P
   skipped: current != null && nw > current ? nw - current : 0,
   ...o,
 });
-const empty = (rows: PlanRow[]): ResetPreview => ({ groupState: "Empty", members: 0, rows });
+const empty = (rows: PlanRow[]): ResetPreview => ({ groupState: "Empty", members: 0, rows, connection: 7 });
 let plan: ResetPreview;
 let outcomes: ResetOutcome[][];
 const calls = (cmd: string) => mock.mock.calls.filter((c) => c[0] === cmd);
@@ -65,7 +65,7 @@ it("keeps Reset offsets disabled until the exact group name is typed", async () 
 });
 
 it("refuses a group with active members, offers Check again and no apply", async () => {
-  plan = { groupState: "Stable", members: 3, rows: [row(0, 100, 0)] };
+  plan = { groupState: "Stable", members: 3, rows: [row(0, 100, 0)], connection: 7 };
   open();
   expect((await screen.findByRole("alert")).textContent).toMatch(/no active members.*has 3/);
   expect(apply()).toBeNull();
@@ -106,7 +106,7 @@ it("sends one write per click and shows the per-partition result", async () => {
   fireEvent.click(apply() ?? document.body); // a second click while busy must not send again
   await screen.findByText(/All 2 partitions were reset/);
   expect(calls("reset_offsets")).toHaveLength(1);
-  expect(calls("reset_offsets")[0]![1]).toEqual({ cluster: "prod", group: "billing", topic: "orders", partitions: [0, 1], mode: { kind: "earliest" } });
+  expect(calls("reset_offsets")[0]![1]).toEqual({ cluster: "prod", connection: 7, group: "billing", topic: "orders", partitions: [0, 1], mode: { kind: "earliest" } });
   expect(screen.getAllByText("Reset")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onDone).toHaveBeenCalled();
@@ -142,6 +142,32 @@ it("maps a refused write to a message and lets the user try again", async () => 
   fireEvent.click(apply()!);
   expect((await screen.findByRole("alert")).textContent).toMatch(/still has active members/);
   expect(apply()!.disabled).toBe(false);
+});
+
+it("keeps the preview when the parent re-renders with an equal partitions array (the snapshot poll does this)", async () => {
+  const r = render(<ResetOffsetsDialog cluster="prod" group="billing" topic="orders" partitions={[0, 1]} onDone={vi.fn()} onClose={vi.fn()} />);
+  await ready();
+  r.rerender(<ResetOffsetsDialog cluster="prod" group="billing" topic="orders" partitions={[0, 1]} onDone={vi.fn()} onClose={vi.fn()} />);
+  await Promise.resolve();
+  expect(calls("reset_offsets_preview")).toHaveLength(1);
+  expect(screen.getByText("100")).toBeTruthy(); // not reset to "Checking..."
+});
+
+it("cannot be dismissed while the write is running", async () => {
+  let finish!: (o: ResetOutcome[]) => void;
+  mock.mockImplementation(async (cmd: string) => (cmd === "reset_offsets_preview" ? plan : new Promise((res) => (finish = res))));
+  const onClose = vi.fn();
+  const onDone = vi.fn();
+  open(onDone, onClose);
+  await ready();
+  type("billing");
+  fireEvent.click(apply()!);
+  await waitFor(() => expect(calls("reset_offsets")).toHaveLength(1));
+  expect((screen.getByRole("button", { name: "Cancel" }) as HTMLButtonElement).disabled).toBe(true);
+  fireEvent(screen.getByRole("dialog"), new Event("cancel", { cancelable: true })); // Escape
+  expect(onClose).not.toHaveBeenCalled();
+  finish([{ partition: 0, newOffset: 0, error: null }, { partition: 1, newOffset: 0, error: null }]);
+  await screen.findByText(/All 2 partitions were reset/);
 });
 
 it("shows the raw English text under a generic message for an unknown error", async () => {

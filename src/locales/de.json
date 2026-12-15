@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} werden erneut verarbeitet",
   "groupReset.sumSkipped": "{n} werden übersprungen",
   "groupReset.summaryAll": "Alle {total} Partitions wurden zurückgesetzt.",
-  "groupReset.summaryPartial": "{done} von {total} Partitions wurden zurückgesetzt. Die übrigen behalten ihre bisherigen Offsets.",
+  "groupReset.summaryPartial": "{done} von {total} Partitions wurden zurückgesetzt. Bei den übrigen Partitions ist das Zurücksetzen fehlgeschlagen; ihre Offsets wurden möglicherweise trotzdem geändert.",
   "groupReset.time": "Datum und Uhrzeit",
   "groupReset.title": "Offsets zurücksetzen",
   "groupReset.type": "Geben Sie zur Bestätigung den Gruppennamen ({group}) ein",

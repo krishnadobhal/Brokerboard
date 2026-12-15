@@ -101,6 +101,10 @@ fn compacted(topic: &str, partition: i32, offset: i64) -> bool {
     topic == "inventory" && partition == 0 && offset % 50 >= 45
 }
 
+fn poisoned() -> anyhow::Error {
+    anyhow!("internal state is unavailable (a task panicked), restart the app")
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -217,8 +221,8 @@ impl ClusterReader for FakeReader {
         let wobble = (self.started.elapsed().as_secs() % 4) as i64 * 3;
         // Step 4: committed offset = high minus lag
         let mut groups = Vec::new();
-        let deleted = self.deleted.lock().unwrap();
-        let reset = self.reset.lock().unwrap();
+        let deleted = self.deleted.lock().map_err(|_| poisoned())?;
+        let reset = self.reset.lock().map_err(|_| poisoned())?;
         for (id, state, members_n, subs) in GROUPS.iter().filter(|g| !deleted.contains(g.0)) {
             let mut committed = Vec::new();
             for (topic, lags) in *subs {
@@ -299,7 +303,7 @@ impl ClusterReader for FakeReader {
 
     // validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
     fn delete_group(&self, group: &str) -> Result<()> {
-        let mut deleted = self.deleted.lock().unwrap();
+        let mut deleted = self.deleted.lock().map_err(|_| poisoned())?;
         if !GROUPS.iter().any(|g| g.0 == group) || !deleted.insert(group.to_string()) {
             return Err(anyhow!("unknown group {group}"));
         }
@@ -308,13 +312,13 @@ impl ClusterReader for FakeReader {
 
     // validates group, topic and every partition before storing anything; the demo never refuses a single partition.
     fn commit_offsets(&self, group: &str, topic: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
-        if !GROUPS.iter().any(|g| g.0 == group) || self.deleted.lock().unwrap().contains(group) {
+        if !GROUPS.iter().any(|g| g.0 == group) || self.deleted.lock().map_err(|_| poisoned())?.contains(group) {
             return Err(anyhow!("unknown group {group}"));
         }
         for &(p, _) in offsets {
             self.part(topic, p)?;
         }
-        let mut reset = self.reset.lock().unwrap();
+        let mut reset = self.reset.lock().map_err(|_| poisoned())?;
         for &(p, o) in offsets {
             reset.insert((group.to_string(), topic.to_string(), p), o);
         }

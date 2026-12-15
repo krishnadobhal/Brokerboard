@@ -48,11 +48,11 @@ it("changeAllowWrites stores in the backend and only then updates the cache", as
 
 it("resetOffsets refuses without calling the backend while writes are off, and sends once allowed; the preview is read-only", async () => {
   const mode = { kind: "earliest" } as const;
-  await expect(resetOffsets("c", "g", "t", [0], mode)).rejects.toThrow(/writes are disabled/i);
+  await expect(resetOffsets("c", 7, "g", "t", [0], mode)).rejects.toThrow(/writes are disabled/i);
   expect(mock).not.toHaveBeenCalled();
   await resetOffsetsPreview("c", "g", "t", [0], mode); // read-only, works with writes off
   expect(mock).toHaveBeenCalledWith("reset_offsets_preview", { cluster: "c", group: "g", topic: "t", partitions: [0], mode });
   setAllowWritesCache(true);
-  await resetOffsets("c", "g", "t", [0], mode);
-  expect(mock).toHaveBeenCalledWith("reset_offsets", { cluster: "c", group: "g", topic: "t", partitions: [0], mode });
+  await resetOffsets("c", 7, "g", "t", [0], mode);
+  expect(mock).toHaveBeenCalledWith("reset_offsets", { cluster: "c", connection: 7, group: "g", topic: "t", partitions: [0], mode });
 });

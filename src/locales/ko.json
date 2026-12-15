@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n}개가 재처리됩니다",
   "groupReset.sumSkipped": "{n}개를 건너뜁니다",
   "groupReset.summaryAll": "partition {total}개가 모두 재설정되었습니다.",
-  "groupReset.summaryPartial": "partition {total}개 중 {done}개가 재설정되었습니다. 나머지는 기존 offset을 유지합니다.",
+  "groupReset.summaryPartial": "partition {total}개 중 {done}개가 재설정되었습니다. 나머지 partition은 재설정에 실패했으며, 해당 offset이 변경되었을 수 있습니다.",
   "groupReset.time": "날짜 및 시간",
   "groupReset.title": "offset 재설정",
   "groupReset.type": "확인하려면 그룹 이름({group})을 입력하세요",

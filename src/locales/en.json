@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} will be replayed",
   "groupReset.sumSkipped": "{n} will be skipped",
   "groupReset.summaryAll": "All {total} partitions were reset.",
-  "groupReset.summaryPartial": "{done} of {total} partitions were reset. The others keep their old offsets.",
+  "groupReset.summaryPartial": "{done} of {total} partitions were reset. The other partitions failed, and their offsets may have changed.",
   "groupReset.time": "Date and time",
   "groupReset.title": "Reset offsets",
   "groupReset.type": "Type the group name ({group}) to confirm",

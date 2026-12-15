@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} yeniden oynatılacak",
   "groupReset.sumSkipped": "{n} atlanacak",
   "groupReset.summaryAll": "{total} partition'ın tümü sıfırlandı.",
-  "groupReset.summaryPartial": "{total} partition'dan {done} tanesi sıfırlandı. Diğerleri eski offset'lerini koruyor.",
+  "groupReset.summaryPartial": "{total} partition'dan {done} tanesi sıfırlandı. Diğer partition'larda işlem başarısız oldu ve bu partition'ların offset'leri değişmiş olabilir.",
   "groupReset.time": "Tarih ve saat",
   "groupReset.title": "Offset'leri sıfırla",
   "groupReset.type": "Onaylamak için grup adını ({group}) yazın",

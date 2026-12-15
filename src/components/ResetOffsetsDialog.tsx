@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { pageZoom } from "./Dropdown";
 import { Modal } from "./Modal";
 import { FormField } from "./FormField";
 import { TextField } from "./TextField";
@@ -50,7 +51,9 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
   const timeBtn = useRef<HTMLButtonElement>(null);
 
   const mode: api.ResetMode | null = kind === "time" ? (tsMs === null ? null : { kind, tsMs }) : { kind };
-  const picked = useMemo(() => (scope === ALL ? partitions : [Number(scope)]), [scope, partitions]);
+  // the parent builds a new array on every snapshot poll; key on the values so the preview is not restarted each time
+  const partsKey = partitions.join(",");
+  const picked = useMemo(() => (scope === ALL ? partsKey.split(",").filter(Boolean).map(Number) : [Number(scope)]), [scope, partsKey]);
   const modeKey = JSON.stringify(mode);
 
   useEffect(() => {
@@ -81,7 +84,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
     setErr("");
     sent.current = m;
     try {
-      const out = await api.resetOffsets(cluster, group, topic, ps, m);
+      const out = await api.resetOffsets(cluster, plan!.connection, group, topic, ps, m);
       setDone((d) => new Map([...(d ?? []), ...out.map((o) => [o.partition, o] as const)]));
     } catch (e) {
       setErr(errText(msg(e)));
@@ -93,7 +96,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
   const failed = results?.filter((o) => o.error) ?? [];
   const active = plan !== null && plan.groupState !== "Empty";
   const total = plan?.rows.reduce((s, r) => ({ rep: s.rep + r.replayed, skip: s.skip + r.skipped }), { rep: 0, skip: 0 });
-  const close = results ? onDone : onClose;
+  const close = busy ? () => {} : results ? onDone : onClose; // no dismissing while the write runs: the result would be lost
 
   return (
     <Modal label={t("groupReset.title")} onClose={close} className="w-[min(540px,calc(92vw/var(--zoom,1)))] max-h-[min(860px,calc(90vh/var(--zoom,1)))] open:flex open:flex-col">
@@ -105,7 +108,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
 
         {results ? (
           <>
-            <Table head={<><Th>{t("lag.partition")}</Th><Th>{t("groupReset.newOffset")}</Th><Th>{t("groupReset.result")}</Th></>}>
+            <Table flat head={<><Th>{t("lag.partition")}</Th><Th>{t("groupReset.newOffset")}</Th><Th>{t("groupReset.result")}</Th></>}>
               {results.map((o) => (
                 <tr key={o.partition}>
                   <Td>{o.partition}</Td>
@@ -135,7 +138,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
             </div>
             {kind === "time" && (
               <>
-                <Button ref={timeBtn} className="self-start font-mono tabular-nums" onClick={() => { const r = timeBtn.current!.getBoundingClientRect(); setCal(cal ? null : { left: r.left, top: r.bottom + 4 }); }}>
+                <Button ref={timeBtn} className="self-start font-mono tabular-nums" onClick={() => { const r = timeBtn.current!.getBoundingClientRect(); const z = pageZoom(); setCal(cal ? null : { left: r.left / z, top: (r.bottom + 4) / z }); }}>
                   {tsMs === null ? t("groupReset.pickTime") : fmtTime(tsMs, true, "local")}
                 </Button>
                 {cal && <Calendar at={cal} value={tsMs ?? undefined} onApply={(ms) => (setTsMs(ms), setCal(null))} onClose={() => setCal(null)} />}
@@ -151,7 +154,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
                 <p className="text-base text-muted">{t("groupReset.previewLoading")}</p>
               ) : (
                 <>
-                  <Table head={<><Th>{t("lag.partition")}</Th><Th>{t("groupReset.current")}</Th><Th>{t("groupReset.newOffset")}</Th><Th>{t("groupReset.change")}</Th></>}>
+                  <Table flat head={<><Th>{t("lag.partition")}</Th><Th>{t("groupReset.current")}</Th><Th>{t("groupReset.newOffset")}</Th><Th>{t("groupReset.change")}</Th></>}>
                     {plan.rows.map((r) => (
                       <tr key={r.partition}>
                         <Td>{r.partition}</Td>
@@ -190,11 +193,11 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
         {results ? (
           <>
             {failed.length > 0 && <Button variant="danger" disabled={busy} onClick={() => run(failed.map((o) => o.partition), sent.current)}>{t("groupReset.retry")}</Button>}
-            <Button variant={failed.length ? "default" : "primary"} onClick={onDone}>{t("groupReset.close")}</Button>
+            <Button variant={failed.length ? "default" : "primary"} disabled={busy} onClick={onDone}>{t("groupReset.close")}</Button>
           </>
         ) : (
           <>
-            <Button onClick={onClose}>{t("groupReset.cancel")}</Button>
+            <Button disabled={busy} onClick={onClose}>{t("groupReset.cancel")}</Button>
             {plan && !active && mode && (
               <Button variant="danger" disabled={busy || typed !== group || picked.length === 0} onClick={() => run(picked, mode)}>{t("groupReset.confirm")}</Button>
             )}

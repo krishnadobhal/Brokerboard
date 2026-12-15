@@ -204,7 +204,7 @@
   "groupReset.sumReplayed": "{n} दोबारा चलाए जाएँगे",
   "groupReset.sumSkipped": "{n} छोड़े जाएँगे",
   "groupReset.summaryAll": "सभी {total} partitions रीसेट कर दिए गए।",
-  "groupReset.summaryPartial": "{total} में से {done} partitions रीसेट किए गए। बाकी partitions अपने पुराने offset पर बने रहेंगे।",
+  "groupReset.summaryPartial": "{total} में से {done} partitions रीसेट किए गए। बाकी partitions विफल रहे, और उनके offsets बदल गए हो सकते हैं।",
   "groupReset.time": "दिनांक और समय",
   "groupReset.title": "offset रीसेट करें",
   "groupReset.type": "पुष्टि करने के लिए group का नाम ({group}) टाइप करें",
