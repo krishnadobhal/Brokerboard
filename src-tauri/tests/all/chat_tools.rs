@@ -118,6 +118,7 @@ fn lag_trend_says_no_history_yet_then_gives_a_slope() {
 #[test]
 fn history_is_cleared_on_a_new_connection() {
     let c = ctx();
+    std::thread::sleep(std::time::Duration::from_millis(5)); // a poll in the same millisecond as the connect's is dropped
     snapshot(&c.shared, false).unwrap();
     assert!(ok(&c, "lag_trend", json!({ "group": "billing" }))["samples"].as_array().unwrap().len() >= 2);
     connect_demo(&c.shared).unwrap();
