@@ -86,6 +86,14 @@ describe("matches", () => {
     expect(matches(h, "client=abc123")).toBe(false); // name and value must be the same header
     expect(matches(msg(4, { key: null, value: "x" }), "abc123")).toBe(false);
   });
+  it("scopes to headers with h:name=value, h:name and h:=value (substring, case-insensitive, same header)", () => {
+    const h = msg(5, { key: "trace", value: "mobile", headers: [{ key: "Trace-Id", value: "ABC123" }, { key: "client", value: "mobile" }] });
+    for (const q of ["h:trace=abc", "H:TRACE-ID=abc123", "h:trace", "h:=abc1", "h:client=mob", "  h:client  "]) expect(matches(h, q), q).toBe(true);
+    for (const q of ["h:client=abc", "h:trace=mobile", "h:nope", "h:=zzz"]) expect(matches(h, q), q).toBe(false);
+    // key and value are not searched in scoped mode
+    expect(matches(msg(6, { key: "trace", value: "abc", headers: [] }), "h:trace")).toBe(false);
+    expect(matches({ type: "gap", from: 1, to: 2 }, "h:x")).toBe(false);
+  });
 });
 
 describe("mergeTail", () => {

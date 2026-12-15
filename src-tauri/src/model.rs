@@ -386,7 +386,14 @@ pub fn filter_rows(rows: Vec<Row>, query: &str) -> Vec<Row> {
     if q.is_empty() {
         return rows;
     }
-    // Step 2: keep messages matching key/value/headers
+    // Step 2: `h:name=value`, `h:name`, `h:=value` match headers only (substrings, same header)
+    if let Some(spec) = q.strip_prefix("h:") {
+        let (name, value) = spec.split_once('=').unwrap_or((spec, ""));
+        return rows.into_iter()
+            .filter(|r| matches!(r, Row::Message(m) if m.headers.iter().any(|h| h.key.to_lowercase().contains(name) && h.value.to_lowercase().contains(value))))
+            .collect();
+    }
+    // Step 3: keep messages matching key/value/headers
     let has = |x: &str| x.to_lowercase().contains(&q);
     rows.into_iter()
         .filter(|r| matches!(r, Row::Message(m) if has(&m.value) || m.key.as_deref().is_some_and(has) || m.headers.iter().any(|h| has(&h.key) || has(&h.value) || has(&format!("{}={}", h.key, h.value)))))

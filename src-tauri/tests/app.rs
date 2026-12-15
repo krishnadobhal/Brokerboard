@@ -325,6 +325,29 @@ fn read_filters_messages_by_key_or_value_in_the_backend() {
 }
 
 #[test]
+fn read_filters_messages_by_scoped_header_query() {
+    let s = Shared::default();
+    connect_demo(&s).unwrap();
+    let rows = |q: &str| read(&s, "orders", 0, 1000, 50, q).unwrap().rows;
+    let all = rows("");
+    assert!(all.len() > 1);
+    let has = |r: &kafka_visualizer::Row, name: &str, val: &str| matches!(r, kafka_visualizer::Row::Message(m)
+        if m.headers.iter().any(|h| h.key.to_lowercase().contains(name) && h.value.to_lowercase().contains(val)));
+    // name only, value only, and both (case-insensitive substrings)
+    for (q, name, val) in [("h:TRACE", "trace", ""), ("  H:trace-id=TR-  ", "trace-id", "tr-"), ("h:=tr-", "", "tr-"), ("h:content=", "content", "")] {
+        let hit = rows(q);
+        assert!(!hit.is_empty(), "{q}");
+        assert!(hit.iter().all(|r| has(r, name, val)), "{q}");
+    }
+    // name and value must belong to the same header
+    assert!(rows("h:content-type=tr-").is_empty());
+    assert!(rows("h:no-such-header").is_empty());
+    // the scope hides key/value matches: demo keys/values never match a header name
+    let first = match &all[0] { kafka_visualizer::Row::Message(m) => m.clone(), _ => panic!("expected a message") };
+    assert!(rows(&format!("h:{}", first.value.chars().take(6).collect::<String>())).is_empty());
+}
+
+#[test]
 fn search_snapshot_filters_topics_and_groups_in_the_backend() {
     let s = Shared::default();
     assert_eq!(search_snapshot(&s, "x", false).unwrap_err(), "not connected");
