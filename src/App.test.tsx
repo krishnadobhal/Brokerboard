@@ -80,6 +80,17 @@ it("the Topic panel lists the groups reading it; clicking one opens it in Consum
   expect(await screen.findByText("Total lag")).toBeInTheDocument();
 });
 
+it("a group in the Topic panel opens in Consumers from the keyboard", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await user.click(await screen.findByRole("button", { name: "orders" }));
+  await screen.findByRole("heading", { name: "Consumer groups" });
+  screen.getByRole("button", { name: "billing" }).focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Total lag")).toBeInTheDocument();
+});
+
 it("shows a snapshot error instead of crashing", async () => {
   mock.mockImplementation(async (cmd: string) => {
     if (cmd === "list_clusters") return [];

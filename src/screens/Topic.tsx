@@ -133,7 +133,7 @@ export default function Topic({ topic, snap, onPartition, onGroup }: Props) {
             <Table head={<><Th>{t("topic.group")}</Th><Th>{t("topic.state")}</Th><Th>{t("lag.members")}</Th><Th>{t("lag.lag")}</Th></>}>
               {groups.map((g) => (
                 <tr key={g.id} className="cursor-pointer hover:bg-track" onClick={() => onGroup(g.id)}>
-                  <Td>{g.id}</Td>
+                  <Td><button type="button" className="bg-transparent border-0 p-0 font-[inherit] text-[inherit] text-left cursor-pointer focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2">{g.id}</button></Td>
                   <Td>{g.state}</Td>
                   <Td>{g.members}</Td>
                   <Td className={g.lag[topic] > HOT_LAG ? "text-bad" : ""}>{fmt(g.lag[topic])}</Td>
