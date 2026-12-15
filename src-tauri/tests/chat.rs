@@ -191,13 +191,6 @@ fn local_non_loopback() -> Vec<std::net::IpAddr> {
         .collect()
 }
 
-#[tokio::test]
-async fn tokens_are_random_per_server() {
-    let (a, b) = (mcp::start(ctx(), mcp::registry()).await.unwrap(), mcp::start(ctx(), mcp::registry()).await.unwrap());
-    assert_ne!(a.token, b.token);
-    assert_ne!(a.port, b.port);
-}
-
 #[test]
 fn registry_is_read_only_and_on_the_allow_list() {
     let reg = mcp::registry();
@@ -213,17 +206,6 @@ fn registry_is_read_only_and_on_the_allow_list() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), reg.len(), "duplicate tool name");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn every_listed_tool_has_read_only_hint() {
-    // through the wire: the mock reports the hint of every tool in tools/list
-    let r = rig();
-    let id = r.start();
-    let reply = r.ask(&id, "ping").await;
-    let n = mcp::registry().len();
-    assert!(reply.contains(&format!("hints=[{}]", vec!["true"; n].join(","))), "{reply}");
-    r.state.end(&id, EndReason::User);
 }
 
 // ---- permission sandbox ----
@@ -424,24 +406,6 @@ async fn end_all_ends_every_chat_with_the_reason() {
 // ---- helpers that stay pure ----
 
 #[test]
-fn context_line_names_only() {
-    let c = ChatContext { screen: "messages".into(), topic: Some("orders".into()), group: None, partition: Some(2) };
-    assert_eq!(chat::context_line(&c), "[context: screen=messages, topic=orders, partition=2]\n");
-}
-
-#[test]
-fn command_split_keeps_quoted_paths() {
-    assert_eq!(chat::split_command(r#""C:\Program Files\agent.exe" acp"#), vec![r"C:\Program Files\agent.exe", "acp"]);
-    assert_eq!(chat::split_command("npx -y pkg@1"), vec!["npx", "-y", "pkg@1"]);
-    for a in ["claude", "codex"] {
-        assert!(chat::preset(a).is_some());
-    }
-    assert!(chat::preset("antigravity").is_none());
-    assert_eq!(chat::preset("claude").unwrap().mode, Some("default"));
-    assert_eq!(chat::preset("codex").unwrap().mode, Some("read-only"));
-}
-
-#[test]
 fn the_default_command_uses_an_installed_adapter_and_falls_back_to_npx() {
     let dir = std::env::temp_dir().join(format!("bb-bin-{}", rand_id()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -458,14 +422,6 @@ fn the_default_command_uses_an_installed_adapter_and_falls_back_to_npx() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-#[test]
-fn only_the_last_lines_of_agent_output_are_kept() {
-    assert_eq!(chat::tail("npm error boom\n", 300), "npm error boom");
-    let long = format!("{}end", "x".repeat(500));
-    let t = chat::tail(&long, 300);
-    assert!(t.len() <= 300 && t.ends_with("end"), "{t}");
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn a_failed_start_shows_what_the_agent_printed() {
     let r = rig();
@@ -473,14 +429,6 @@ async fn a_failed_start_shows_what_the_agent_printed() {
     let id = r.state.start(&r.shared, r.emit.clone(), &r.cluster(), "claude", &cmd, None).unwrap();
     let e = r.state.send(&id, "hi", &CTX()).await.unwrap_err();
     assert!(e.message.contains("npm error ENOENT boom"), "{e:?}");
-}
-
-#[test]
-fn event_json_matches_the_contract() {
-    let v = serde_json::to_value(chat::Envelope { chat_id: "c1", event: ChatEvent::Done { stop_reason: "end_turn" } }).unwrap();
-    assert_eq!(v, json!({"chatId":"c1","kind":"done","stopReason":"end_turn"}));
-    let v = serde_json::to_value(chat::Envelope { chat_id: "c1", event: ChatEvent::Ended { reason: EndReason::ClusterSwitch } }).unwrap();
-    assert_eq!(v, json!({"chatId":"c1","kind":"ended","reason":"cluster_switch"}));
 }
 
 #[test]

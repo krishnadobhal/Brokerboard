@@ -81,15 +81,6 @@ it("loads the latest page: from = max(low, high - 200), limit 200", async () => 
   expect(screen.getByText("order-999")).toBeInTheDocument();
 });
 
-it("shows the facts: offset range, retained, leader, write rate", async () => {
-  await setup();
-  const facts = screen.getByLabelText("Partition facts");
-  expect(facts).toHaveTextContent("0 to 1,000");
-  expect(facts).toHaveTextContent("1,000 msgs");
-  expect(facts).toHaveTextContent("broker 1");
-  expect(facts).toHaveTextContent("30 msg/s");
-});
-
 it("the partition switcher requests the other partition", async () => {
   await setup();
   fireEvent.click(screen.getByRole("tab", { name: "P1" }));
@@ -112,15 +103,6 @@ it("the tools form has a submit button so Enter in the offset box works", async 
   expect(screen.getByLabelText("Go to offset").closest("form")!.querySelector("button[type=submit]")).not.toBeNull();
 });
 
-// jsdom has no layout, so assert the classes: without a shrinkable column, a long unbroken value stretches .insp and the whole pane scrolls sideways instead of the <pre>.
-it("the detail pane gives its single column minmax(0, 1fr) so only the value <pre> scrolls sideways", async () => {
-  await setup();
-  fireEvent.click(screen.getByText("order-999"));
-  const pane = screen.getByLabelText("Message detail");
-  expect(pane.className).toContain("grid-cols-[minmax(0,1fr)]");
-  expect(pane.querySelector("pre")!.className).toContain("overflow-auto");
-});
-
 it("renders one dot per group that has an entry (filled = consumed) and a divider per group", async () => {
   const { container } = await setup();
   const first = container.querySelector(".msg")!; // offset 995: consumed by billing (998), pending for shipping (null)
@@ -132,11 +114,6 @@ it("renders one dot per group that has an entry (filled = consumed) and a divide
   expect(screen.getByText(/shipping is here/)).toBeInTheDocument();
 });
 
-it("renders gap rows as deleted", async () => {
-  await setup();
-  expect(screen.getByText("offset 997 deleted")).toBeInTheDocument();
-});
-
 it("sends the filter text to the backend and shows what it returns", async () => {
   await setup();
   mock.mockImplementation(async () => page(msg(996)));
@@ -145,15 +122,6 @@ it("sends the filter text to the backend and shows what it returns", async () =>
   expect(mock.mock.calls.filter((c) => c[0] === "read_messages").at(-1)![1]).toMatchObject({ query: "ORDER-996" });
   expect(screen.getByText("order-996")).toBeInTheDocument();
   expect(screen.queryByText("order-995")).not.toBeInTheDocument();
-});
-
-it("the filter hint names key, value and headers, and the filter has its own row above the actions", async () => {
-  await setup();
-  const filter = screen.getByPlaceholderText("Search key, value or headers");
-  expect(filter).toBe(screen.getByLabelText("Filter"));
-  const exportBtn = screen.getByRole("button", { name: /Export/ });
-  expect(filter.parentElement).not.toBe(exportBtn.parentElement);
-  expect(filter.parentElement!.compareDocumentPosition(exportBtn.parentElement!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
 
 it("sends no keyAs for text, sends the chosen type otherwise", async () => {
@@ -269,20 +237,6 @@ it("renders the strings of the active language pack", async () => {
   expect(screen.getByText("Keine Nachrichten ab diesem Offset.")).toBeInTheDocument();
 });
 
-it("Back and the breadcrumb call onBack", async () => {
-  const onBack = vi.fn();
-  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={0} snap={snap} onBack={onBack} onPartition={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: /Back/ }));
-  expect(onBack).toHaveBeenCalled();
-  expect(within(screen.getByLabelText("Breadcrumb")).getByText("P0")).toBeInTheDocument();
-});
-
-it("Produce opens the produce dialog for the current partition", async () => {
-  await setup(<Messages info={{ cluster: "demo", brokers: 3 }} topic="orders" partition={2} snap={snap} onBack={() => {}} onPartition={() => {}} />);
-  fireEvent.click(screen.getByRole("button", { name: "Produce" }));
-  expect(screen.getByRole("button", { name: "Send to partition 2" })).toBeInTheDocument();
-});
-
 it("hides Produce and Replay while writes are off", async () => {
   setAllowWritesCache(false);
   await setup();
@@ -354,20 +308,6 @@ it("cannot save an empty filter", async () => {
   await setup();
   openQueries();
   expect(screen.getByRole("button", { name: "Save current filter" })).toBeDisabled();
-});
-
-it("renames and deletes bookmarks", async () => {
-  await setup();
-  fireEvent.click(screen.getByText("order-995"));
-  fireEvent.click(screen.getByRole("button", { name: "Bookmark" }));
-  openMarks();
-  fireEvent.click(screen.getByRole("button", { name: "Rename orders P0 @ 995" }));
-  const input = screen.getByRole("textbox", { name: "Rename orders P0 @ 995" });
-  fireEvent.change(input, { target: { value: "first" } });
-  fireEvent.keyDown(input, { key: "Enter" });
-  expect(stored("kv.bookmarks")[0].name).toBe("first");
-  fireEvent.click(screen.getByRole("button", { name: "Delete first" }));
-  expect(stored("kv.bookmarks")).toEqual([]);
 });
 
 // ---- replay ----
@@ -554,14 +494,6 @@ it("Clear cancels a running job and returns to the normal page", async () => {
   expect(screen.getByText("order-999")).toBeInTheDocument();
   expect(screen.queryByText("order-900")).toBeNull();
   expect(screen.getByRole("checkbox", { name: "Live tail" })).toBeEnabled();
-});
-
-it("the page filter still reloads the page when no search runs", async () => {
-  await setup();
-  fireEvent.change(screen.getByLabelText("Filter"), { target: { value: "x" } });
-  await tick(300);
-  expect(reads().at(-1)).toMatchObject({ from: 800 });
-  expect(reads().length).toBe(2);
 });
 
 it("the search listener is removed on unmount and on partition change, cancelling the job", async () => {

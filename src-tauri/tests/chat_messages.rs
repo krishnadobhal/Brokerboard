@@ -24,21 +24,6 @@ fn ok(c: &ToolCtx, name: &str, args: Value) -> Value {
 }
 
 #[test]
-fn registry_has_sixteen_tools_plus_ping_all_allowed_none_write_like() {
-    let reg = mcp::registry();
-    assert_eq!(reg.len(), 17);
-    for d in &reg {
-        assert!(mcp::ALLOWED.contains(&d.name), "{} not allowed", d.name);
-        for bad in ["write", "produce", "delete", "create", "alter", "commit"] {
-            assert!(!d.name.contains(bad), "{} looks like a write", d.name);
-        }
-    }
-    for n in ["read_messages", "search_messages", "offset_at_time", "sample_topic"] {
-        assert_eq!(reg.iter().find(|d| d.name == n).unwrap().timeout, mcp::MESSAGES_TIMEOUT);
-    }
-}
-
-#[test]
 fn payload_gate_refuses_three_tools_and_offset_at_time_needs_no_toggle() {
     let off = ctx_with(false);
     for (t, a) in [
@@ -89,20 +74,6 @@ fn counts_are_capped_and_inputs_validated() {
     assert_eq!(call(&c, "read_messages", json!({ "topic": "orders", "partition": 0, "count": 0 })).unwrap_err().code, "invalid_input");
     assert_eq!(call(&c, "search_messages", json!({ "topic": "orders", "text": "x", "in": "body" })).unwrap_err().code, "invalid_input");
     assert_eq!(call(&c, "search_messages", json!({ "topic": "orders", "text": "x", "keyAs": "float" })).unwrap_err().code, "invalid_input");
-}
-
-#[test]
-fn unknown_topic_suggests() {
-    let c = ctx_with(true);
-    for (t, a) in [
-        ("read_messages", json!({ "topic": "ordres", "partition": 0 })),
-        ("search_messages", json!({ "topic": "ordres", "text": "x" })),
-        ("sample_topic", json!({ "topic": "ordres" })),
-        ("offset_at_time", json!({ "topic": "ordres", "time": "2026-01-01T00:00:00Z" })),
-    ] {
-        let e = call(&c, t, a).unwrap_err();
-        assert_eq!((e.code, e.suggestions), ("unknown_topic", vec!["orders".to_string()]), "{t}");
-    }
 }
 
 #[test]

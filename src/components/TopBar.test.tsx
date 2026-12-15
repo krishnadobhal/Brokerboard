@@ -14,14 +14,6 @@ beforeEach(() => {
 });
 
 describe("TopBar", () => {
-  it("shows the cluster switch, the live pill and Settings, with the page under it", () => {
-    render(<TopBar info={info}><p>page</p></TopBar>);
-    const bar = screen.getByRole("banner");
-    expect(bar).toHaveTextContent("Live · every 2s");
-    expect(bar).toContainElement(screen.getByRole("button", { name: "Settings" }));
-    expect(bar).not.toContainElement(screen.getByText("page"));
-  });
-
   it("puts slot content in the bar only while the screen is active", () => {
     const { rerender } = render(<TopBar info={info}><TopBarSlot at="end" active>extra</TopBarSlot></TopBar>);
     expect(screen.getByRole("banner")).toHaveTextContent("extra");

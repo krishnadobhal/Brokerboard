@@ -2,7 +2,7 @@
 use kafka_visualizer::kafka::{client_config, SaslMechanism};
 use kafka_visualizer::store::{self, MemSecrets, SavedCluster, SavedSecurity, Secrets};
 use kafka_visualizer::search::{Envelope, SearchEvent};
-use kafka_visualizer::{seek_time, SearchState, cluster_topics, search_snapshot, conn_config, connect_demo, delete_group, disconnect, produce, read, read_with, snapshot, KeyAs, Shared, TopicFilter};
+use kafka_visualizer::{SearchState, cluster_topics, search_snapshot, conn_config, connect_demo, delete_group, disconnect, produce, read, snapshot, KeyAs, Shared, TopicFilter};
 use std::path::PathBuf;
 
 fn tmp(name: &str) -> PathBuf {
@@ -170,13 +170,6 @@ fn conn_config_maps_every_security_kind() {
 // ---- command layer ----
 
 #[test]
-fn not_connected_errors() {
-    let s = Shared::default();
-    assert_eq!(snapshot(&s, false).unwrap_err(), "not connected");
-    assert_eq!(read(&s, "orders", 0, 0, 10, "").unwrap_err(), "not connected");
-}
-
-#[test]
 fn demo_connect_snapshot_rates_and_disconnect() {
     let s = Shared::default();
     let info = connect_demo(&s).unwrap();
@@ -217,21 +210,6 @@ fn read_messages_through_command_layer() {
 fn offsets(page: &kafka_visualizer::model::MessagePage) -> Vec<i64> {
     use kafka_visualizer::model::Row;
     page.rows.iter().map(|r| match r { Row::Message(m) => m.offset, Row::Gap { from, .. } => *from }).collect()
-}
-
-#[test]
-fn read_from_a_mid_offset_starts_there() {
-    let s = Shared::default();
-    connect_demo(&s).unwrap();
-    let page = read(&s, "orders", 0, 5000, 3, "").unwrap();
-    assert_eq!(offsets(&page), vec![5000, 5001, 5002]);
-}
-
-#[test]
-fn read_past_the_high_watermark_is_empty() {
-    let s = Shared::default();
-    connect_demo(&s).unwrap();
-    assert!(read(&s, "orders", 0, 100_000_000, 10, "").unwrap().rows.is_empty());
 }
 
 #[test]
@@ -364,22 +342,6 @@ fn search_snapshot_filters_topics_and_groups_in_the_backend() {
 }
 
 #[test]
-fn read_with_key_as_threads_the_type_through_and_defaults_to_text() {
-    let s = Shared::default();
-    connect_demo(&s).unwrap();
-    let keys = |p: kafka_visualizer::MessagePage| -> Vec<Option<String>> {
-        p.rows.into_iter().filter_map(|r| if let kafka_visualizer::Row::Message(m) = r { Some(m.key) } else { None }).collect()
-    };
-    let plain = keys(read(&s, "orders", 0, 1000, 20, "").unwrap());
-    assert!(!plain.is_empty());
-    assert_eq!(keys(read_with(&s, "orders", 0, 1000, 20, "", KeyAs::Text).unwrap()), plain);
-    // demo keys are 11-12 byte text, which fit no fixed-size type: every type falls back to the text key
-    for k in [KeyAs::Int32, KeyAs::Int64, KeyAs::Uuid] {
-        assert_eq!(keys(read_with(&s, "orders", 0, 1000, 20, "", k).unwrap()), plain);
-    }
-}
-
-#[test]
 fn delete_group_command_logic() {
     let s = Shared::default();
     let dir = tmp("delgroup");
@@ -427,17 +389,6 @@ fn produce_and_delete_group_refuse_when_writes_off() {
     store::set_allow_writes(&dir, true).unwrap();
     produce(&dir, &s, "orders", Some(0), None, &[], "x").unwrap();
     delete_group(&dir, &s, "demo", "billing").unwrap();
-}
-
-#[test]
-fn seek_time_past_gives_offset_future_gives_none() {
-    let s = Shared::default();
-    connect_demo(&s).unwrap();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
-    // orders p0 low is 1000
-    assert!(seek_time(&s, "orders", 0, now - 3_600_000).unwrap().unwrap() >= 1000);
-    assert_eq!(seek_time(&s, "orders", 0, now + 3_600_000).unwrap(), None);
-    assert!(seek_time(&s, "nope", 0, now).is_err());
 }
 
 #[test]

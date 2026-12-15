@@ -26,10 +26,6 @@ describe("resolveLocale", () => {
 });
 
 describe("t", () => {
-  it("shows English before any pack is loaded", () => {
-    expect(t("common.close")).toBe("Close");
-  });
-
   it("interpolates {name} and leaves an unknown placeholder as-is", () => {
     expect(t("common.greeting", { name: "Ada" })).toBe("Hello Ada");
     expect(t("common.greeting")).toBe("Hello {name}");

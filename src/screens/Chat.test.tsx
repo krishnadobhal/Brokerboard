@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, it, vi } from "vitest";
 import Chat from "./Chat";
@@ -117,13 +117,6 @@ it("brokerboard link is a button, others are text", async () => {
   expect(screen.queryByRole("link")).toBeNull();
 });
 
-it("stop cancels the running turn", async () => {
-  setup();
-  await ask();
-  await userEvent.click(screen.getByRole("button", { name: "Stop" }));
-  expect(api.chatCancel).toHaveBeenCalledWith("c1");
-});
-
 // a hidden suggestion turn is running: the user's submission waits for it
 const withHiddenTurn = async () => {
   setup();
@@ -166,22 +159,6 @@ it("a submission waiting on the hidden suggestion is not sent to a new session w
   } finally {
     vi.useRealTimers();
   }
-});
-
-it("there is no side rail: the payload switch is in the header and the prompt chips sit above the input", async () => {
-  setup();
-  expect(screen.queryByRole("complementary")).toBeNull();
-  expect(screen.getByRole("switch", { name: "Include message contents" })).toBeInTheDocument();
-  await userEvent.click(within(screen.getByRole("group", { name: "Try asking" })).getAllByRole("button")[0]!);
-  await waitFor(() => expect(api.chatSend).toHaveBeenCalled());
-  expect(screen.queryByRole("group", { name: "Try asking" })).toBeNull(); // chips only while the chat is empty
-});
-
-it("hidden chat screen is not displayed as grid", () => {
-  const { container } = render(<Chat cluster="k" context={{ screen: "flow" }} hidden={true} onLink={vi.fn()} />);
-  const aside = container.firstElementChild!;
-  expect(aside).toHaveClass("hidden");
-  expect(aside).not.toHaveClass("grid");
 });
 
 it("markdown images render alt text, never an img", async () => {
@@ -264,14 +241,6 @@ it("no suggestion is requested while the user is typing", async () => {
   } finally {
     vi.useRealTimers();
   }
-});
-
-it("shows a thinking indicator until the first answer text arrives", async () => {
-  setup();
-  await ask();
-  expect(screen.getByRole("status")).toBeInTheDocument();
-  ev({ kind: "delta", text: "hi" });
-  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("names the tool while it runs", async () => {

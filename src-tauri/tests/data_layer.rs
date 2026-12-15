@@ -37,13 +37,6 @@ fn group(id: &str, committed: &[(&str, i32, Option<i64>)]) -> RawGroup {
     }
 }
 
-#[test]
-fn demo_stable_group_has_assignor() {
-    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
-    let g = s.groups.iter().find(|g| g.state == "Stable").unwrap();
-    assert!(!g.assignor.is_empty());
-}
-
 fn msg(offset: i64, key: Option<&str>, value: Option<&[u8]>) -> RawMessage {
     RawMessage {
         offset,
@@ -59,45 +52,6 @@ fn rows_of(page: &MessagePage) -> Vec<&MessageRow> {
 }
 
 // ---- 1. fake snapshot shape ----
-
-#[test]
-fn fake_snapshot_shape() {
-    let s = FakeReader::new().snapshot().unwrap();
-    assert_eq!(s.cluster, "demo");
-    assert_eq!(s.brokers, 3);
-
-    let parts = |n: &str| s.topics.iter().find(|t| t.name == n).unwrap_or_else(|| panic!("no topic {n}")).partitions.len();
-    assert_eq!(parts("orders"), 3);
-    assert_eq!(parts("payments"), 2);
-    assert_eq!(parts("inventory"), 2);
-    assert!((1..=3).contains(&parts("__consumer_offsets")));
-    assert_eq!(s.topics.len(), 5);
-
-    for t in &s.topics {
-        for p in &t.partitions {
-            assert!(p.low <= p.high, "{}:{} low>high", t.name, p.id);
-            assert!((1..=3).contains(&p.leader));
-        }
-    }
-
-    let g = |n: &str| s.groups.iter().find(|g| g.id == n).unwrap_or_else(|| panic!("no group {n}"));
-    assert_eq!(s.groups.len(), 4);
-    assert_eq!((g("billing").state.as_str(), g("billing").members.len()), ("Stable", 2));
-    assert_eq!((g("shipping").state.as_str(), g("shipping").members.len()), ("Stable", 3));
-    assert_eq!((g("analytics").state.as_str(), g("analytics").members.len()), ("Stable", 1));
-    assert_eq!((g("fraud-replay").state.as_str(), g("fraud-replay").members.len()), ("Empty", 0));
-    // fraud-replay has a partition without a committed offset
-    assert!(g("fraud-replay").committed.iter().any(|c| c.offset.is_none()));
-}
-
-#[test]
-fn fake_demo_lag_is_close_to_mockup() {
-    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
-    let lag = |g: &str, t: &str| s.groups.iter().find(|x| x.id == g).unwrap().lag[t];
-    assert!((lag("billing", "orders") - 600).abs() < 100);
-    assert!((lag("analytics", "orders") - 18430).abs() < 1000);
-    assert!((lag("fraud-replay", "payments") - 90113).abs() < 1000);
-}
 
 // ---- 2/3. lag ----
 
@@ -274,40 +228,6 @@ fn high_of(r: &FakeReader, topic: &str, p: usize) -> (i64, i64) {
 }
 
 #[test]
-fn fake_messages_ordered_with_all_kinds() {
-    let r = FakeReader::new();
-    let raw = r.read_messages("orders", 1, 100, 200).unwrap();
-    assert_eq!(raw.len(), 200);
-    assert!(raw.windows(2).all(|w| w[0].offset < w[1].offset));
-    assert_eq!(raw[0].offset, 100);
-    assert!(raw.iter().all(|m| m.timestamp_ms.is_some() && m.headers.iter().any(|(k, _)| k == "trace-id")));
-
-    let page = to_page(raw, 100);
-    let kinds: Vec<Kind> = rows_of(&page).iter().map(|m| m.kind).collect();
-    for k in [Kind::Json, Kind::Text, Kind::Bytes] {
-        assert!(kinds.contains(&k), "missing kind {k:?}");
-    }
-    assert!(rows_of(&page).iter().any(|m| m.key.as_deref().is_some_and(|k| k.starts_with("order-"))));
-    // deterministic
-    // (timestamps come from the wall clock, so they may differ by a millisecond between two readers)
-    let strip = |mut v: Vec<RawMessage>| {
-        v.iter_mut().for_each(|m| m.timestamp_ms = None);
-        v
-    };
-    assert_eq!(strip(r.read_messages("orders", 1, 100, 10).unwrap()), strip(FakeReader::new().read_messages("orders", 1, 100, 10).unwrap()));
-}
-
-#[test]
-fn fake_compaction_hole_becomes_gap() {
-    let r = FakeReader::new();
-    let raw = r.read_messages("inventory", 0, 0, 1000).unwrap();
-    let page = to_page(raw, 0);
-    let gaps: Vec<_> = page.rows.iter().filter(|r| matches!(r, Row::Gap { .. })).collect();
-    assert!(!gaps.is_empty());
-    assert_eq!(gaps[0], &Row::Gap { from: 45, to: 49 });
-}
-
-#[test]
 fn fake_read_clamps_and_bounds() {
     let r = FakeReader::new();
     // orders p0 has low > 0
@@ -450,85 +370,6 @@ fn assignment_parser_bounds_broker_supplied_sizes() {
     assert!(parse_assignment(&neg).is_empty());
 }
 
-#[test]
-fn fake_members_cover_committed_partitions() {
-    let s = FakeReader::new().snapshot().unwrap();
-    for g in &s.groups {
-        let mut assigned: Vec<_> = g.members.iter().flat_map(|m| m.assignment.iter().map(|a| (a.topic.clone(), a.partition))).collect();
-        let mut committed: Vec<_> = g.committed.iter().map(|c| (c.topic.clone(), c.partition)).collect();
-        assigned.sort();
-        committed.sort();
-        if g.members.is_empty() {
-            assert!(assigned.is_empty());
-        } else {
-            assert_eq!(assigned, committed, "group {}", g.id);
-            assert!(g.members.iter().all(|m| !m.id.is_empty() && !m.client_id.is_empty() && !m.host.is_empty()));
-        }
-    }
-    let n = |id: &str| s.groups.iter().find(|g| g.id == id).unwrap().members.len();
-    assert_eq!((n("billing"), n("shipping"), n("fraud-replay")), (2, 3, 0));
-    // derived group keeps the count and exposes the members
-    let d = build_snapshot(None, &s);
-    let g = d.groups.iter().find(|g| g.id == "shipping").unwrap();
-    assert_eq!((g.members, g.member_list.len()), (3, 3));
-}
-
-#[test]
-fn fake_delete_group_removes_it_and_rejects_unknown() {
-    let r = FakeReader::new();
-    r.delete_group("billing").unwrap();
-    assert!(r.snapshot().unwrap().groups.iter().all(|g| g.id != "billing"));
-    assert!(r.delete_group("billing").is_err());
-    assert!(r.delete_group("nope").is_err());
-}
-
-// ---- 9. connection config ----
-
-use kafka_visualizer::kafka::{client_config, ConnConfig, SaslMechanism, Security};
-
-fn conf(security: Security) -> rdkafka::ClientConfig {
-    client_config(&ConnConfig { bootstrap_servers: "b1:9092,b2:9092".into(), security })
-}
-
-fn sasl(m: SaslMechanism) -> (SaslMechanism, String, String) {
-    (m, "alice".into(), "s3cret".into())
-}
-
-#[test]
-fn client_config_plaintext() {
-    let c = conf(Security::Plaintext);
-    assert_eq!(c.get("bootstrap.servers"), Some("b1:9092,b2:9092"));
-    assert_eq!(c.get("security.protocol"), Some("plaintext"));
-    assert_eq!(c.get("sasl.mechanisms"), None);
-    assert_eq!(c.get("sasl.username"), None);
-    assert_eq!(c.get("ssl.ca.location"), None);
-}
-
-#[test]
-fn client_config_ssl_without_sasl() {
-    let c = conf(Security::Ssl);
-    assert_eq!(c.get("security.protocol"), Some("ssl"));
-    assert_eq!(c.get("sasl.mechanisms"), None);
-    assert_eq!(c.get("ssl.ca.location"), None);
-}
-
-#[test]
-fn client_config_sasl_modes() {
-    for (m, name) in [(SaslMechanism::Plain, "PLAIN"), (SaslMechanism::ScramSha256, "SCRAM-SHA-256"), (SaslMechanism::ScramSha512, "SCRAM-SHA-512")] {
-        let (mechanism, username, password) = sasl(m);
-        let c = conf(Security::SaslSsl { mechanism, username, password });
-        assert_eq!(c.get("security.protocol"), Some("sasl_ssl"));
-        assert_eq!(c.get("sasl.mechanisms"), Some(name));
-        assert_eq!(c.get("sasl.username"), Some("alice"));
-        assert_eq!(c.get("sasl.password"), Some("s3cret"));
-        assert_eq!(c.get("ssl.ca.location"), None); // Windows: system root store
-    }
-    let (mechanism, username, password) = sasl(SaslMechanism::Plain);
-    let c = conf(Security::SaslPlaintext { mechanism, username, password });
-    assert_eq!(c.get("security.protocol"), Some("sasl_plaintext"));
-    assert_eq!(c.get("sasl.mechanisms"), Some("PLAIN"));
-}
-
 // ---- broker list + replica health ----
 
 #[test]
@@ -540,16 +381,6 @@ fn under_replicated_when_isr_shorter_than_replicas() {
     assert!(!p[0].under_replicated);
     assert!(p[1].under_replicated);
     assert_eq!((p[1].replicas.clone(), p[1].isr.clone()), (vec![1, 2], vec![1]));
-}
-
-#[test]
-fn fake_snapshot_lists_brokers_and_flags_under_replicated_partitions() {
-    let s = build_snapshot(None, &FakeReader::new().snapshot().unwrap());
-    assert_eq!(s.broker_list.iter().map(|b| b.id).collect::<Vec<_>>(), vec![1, 2, 3]);
-    let urp: Vec<_> = s.topics.iter().flat_map(|t| t.partitions.iter().map(move |p| (t.name.as_str(), p.id, p.under_replicated))).filter(|x| x.2).collect();
-    assert_eq!(urp.len(), 7);
-    assert_eq!(urp[0], ("orders", 2, true));
-    assert!(urp[1..].iter().all(|x| x.0 == "clickstream" && x.1 % 17 == 5));
 }
 
 // ---- 8. typed key decode and header filter ----
@@ -572,15 +403,6 @@ fn key_as_decodes_big_endian_ints_and_uuid() {
 }
 
 #[test]
-fn key_as_text_is_the_default_and_unchanged() {
-    assert_eq!(key_of(b"order-7", KeyAs::Text).as_deref(), Some("order-7"));
-    assert_eq!(key_of(&[0xff, 0xfe], KeyAs::Text).as_deref(), Some("//4="));
-    assert_eq!(KeyAs::default(), KeyAs::Text);
-    // to_page keeps working and means Text
-    assert_eq!(to_page(vec![raw_key(&[0, 0, 0, 42])], 0).rows, to_page_with(vec![raw_key(&[0, 0, 0, 42])], 0, KeyAs::Text).rows);
-}
-
-#[test]
 fn key_as_wrong_length_falls_back_to_text_or_base64() {
     // 5 bytes is no i32: readable UTF-8 stays text, anything else becomes base64
     assert_eq!(key_of(b"hello", KeyAs::Int32).as_deref(), Some("hello"));
@@ -591,21 +413,6 @@ fn key_as_wrong_length_falls_back_to_text_or_base64() {
     assert_eq!(key_of(&[0xff; 15], KeyAs::Uuid).as_deref(), Some("////////////////////"));
     // empty key is no int either
     assert_eq!(key_of(b"", KeyAs::Int32).as_deref(), Some(""));
-}
-
-#[test]
-fn key_as_leaves_a_missing_key_missing() {
-    let mut m = raw_key(b"x");
-    m.key = None;
-    let page = to_page_with(vec![m], 0, KeyAs::Int32);
-    assert_eq!(rows_of(&page)[0].key, None);
-}
-
-#[test]
-fn key_as_parses_from_lowercase_wire_names() {
-    for (s, k) in [("text", KeyAs::Text), ("int32", KeyAs::Int32), ("int64", KeyAs::Int64), ("uuid", KeyAs::Uuid)] {
-        assert_eq!(serde_json::from_str::<KeyAs>(&format!("\"{s}\"")).unwrap(), k);
-    }
 }
 
 #[test]

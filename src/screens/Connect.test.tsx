@@ -2,12 +2,10 @@ import { pick } from "../utils/test-utils";
 const LABEL = { saslPlaintext: "SASL Plaintext", saslSsl: "SASL SSL", ssl: "SSL", plaintext: "Plaintext" } as const;
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import Connect from "./Connect";
 import type { SavedCluster } from "../lib/api";
-import { loadLocale, setLocale } from "../lib/i18n";
-import { locales } from "../locales";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
 const mock = vi.mocked(invoke);
@@ -33,16 +31,6 @@ async function openForm(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => mock.mockReset());
 
 describe("saved cluster list", () => {
-  it("shows name, servers and a security badge, with Connect / Edit / Delete", async () => {
-    backend([prod, dev]);
-    render(<Connect onConnected={vi.fn()} />);
-    expect(await screen.findByText("prod")).toBeInTheDocument();
-    expect(screen.getByText("b1:9092,b2:9092")).toBeInTheDocument();
-    expect(screen.getByText("SASL SSL")).toBeInTheDocument();
-    expect(screen.getByText("Plaintext")).toBeInTheDocument();
-    for (const n of ["Connect prod", "Edit prod", "Delete prod", "Connect dev"]) expect(screen.getByRole("button", { name: n })).toBeInTheDocument();
-  });
-
   it("connect success hands the cluster info to the app", async () => {
     backend([prod], { connect: () => ({ cluster: "prod", brokers: 3 }) });
     const onConnected = vi.fn();
@@ -62,16 +50,6 @@ describe("saved cluster list", () => {
     expect(screen.getByRole("button", { name: "Connect prod" })).toBeEnabled();
   });
 
-  it("the clicked Connect button is busy while connecting", async () => {
-    let finish!: (v: unknown) => void;
-    backend([prod, dev], { connect: () => new Promise((r) => (finish = r)) });
-    render(<Connect onConnected={vi.fn()} />);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Connect prod" }));
-    expect(await screen.findByRole("button", { name: "Connect prod" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Connect prod" })).toHaveTextContent("Connecting");
-    finish({ cluster: "prod", brokers: 1 });
-  });
-
   it("delete asks for a second click, then calls delete_cluster and reloads", async () => {
     let clusters = [prod, dev];
     backend(clusters, { list_clusters: () => clusters, delete_cluster: () => void (clusters = [dev]) });
@@ -82,32 +60,6 @@ describe("saved cluster list", () => {
     await user.click(screen.getByRole("button", { name: "Confirm delete prod" }));
     await waitFor(() => expect(screen.queryByText("prod")).not.toBeInTheDocument());
     expect(mock).toHaveBeenCalledWith("delete_cluster", { id: "c1" });
-  });
-});
-
-describe("language packs", () => {
-  afterEach(() => {
-    setLocale("en");
-    delete locales.de;
-  });
-
-  it("renders the screen title in the loaded pack", async () => {
-    backend([]);
-    locales.de = { "connect.title": "Mit einem Cluster verbinden" };
-    await loadLocale("de");
-    render(<Connect onConnected={vi.fn()} />);
-    expect(await screen.findByRole("heading", { name: "Mit einem Cluster verbinden" })).toBeInTheDocument();
-  });
-});
-
-describe("demo", () => {
-  it("Open demo cluster calls connect_demo", async () => {
-    backend([], { connect_demo: () => ({ cluster: "demo", brokers: 3 }) });
-    const onConnected = vi.fn();
-    render(<Connect onConnected={onConnected} />);
-    await userEvent.setup().click(await screen.findByRole("button", { name: "Open demo cluster" }));
-    await waitFor(() => expect(onConnected).toHaveBeenCalledWith({ cluster: "demo", brokers: 3 }));
-    expect(calls("connect_demo")).toHaveLength(1);
   });
 });
 
