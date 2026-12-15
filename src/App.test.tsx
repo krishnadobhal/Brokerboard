@@ -70,6 +70,27 @@ it("clicking a topic in Flow opens it in the Topics tab; Back from a partition r
   expect(screen.queryByText("/ partition 0")).not.toBeInTheDocument();
 });
 
+it("the Topic panel lists the groups reading it; clicking one opens it in Consumers", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await user.click(await screen.findByRole("button", { name: "orders" }));
+  expect(await screen.findByRole("heading", { name: "Consumer groups" })).toBeInTheDocument();
+  await user.click(screen.getByRole("cell", { name: "billing" }));
+  expect(await screen.findByText("Total lag")).toBeInTheDocument();
+});
+
+it("a group in the Topic panel opens in Consumers from the keyboard", async () => {
+  const user = userEvent.setup();
+  render(<App />);
+  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
+  await user.click(await screen.findByRole("button", { name: "orders" }));
+  await screen.findByRole("heading", { name: "Consumer groups" });
+  screen.getByRole("button", { name: "billing" }).focus();
+  await user.keyboard("{Enter}");
+  expect(await screen.findByText("Total lag")).toBeInTheDocument();
+});
+
 it("shows a snapshot error instead of crashing", async () => {
   mock.mockImplementation(async (cmd: string) => {
     if (cmd === "list_clusters") return [];

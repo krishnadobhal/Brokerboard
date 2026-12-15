@@ -245,7 +245,7 @@ it("keeps only 1000 rows while tailing", async () => {
   for (let i = 0; i < 25; i++) await tick(1000); // 25 ticks x 50 rows on top of the first page
   expect(container.querySelectorAll(".msg").length).toBeLessThanOrEqual(1000);
   expect(screen.getByText(/^Showing 1,000 of/)).toBeInTheDocument();
-}, 20000); // ponytail: heavy under parallel load, 2.3s alone
+}, 60000); // ponytail: heavy under parallel load (full suite + builds), 2.3s alone
 
 it("shows a read error", async () => {
   mock.mockImplementation(async () => {

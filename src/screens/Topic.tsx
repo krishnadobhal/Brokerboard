@@ -5,6 +5,7 @@ import { t, useLocale } from "../lib/i18n";
 import type { LocaleKey } from "../locales/index";
 import { humanConfig } from "../utils/config";
 import { fmt } from "../utils/flow";
+import { HOT_LAG } from "../utils/lag";
 import { Card } from "../components/Card";
 import { EmptyState } from "../components/EmptyState";
 import { ErrorText } from "../components/ErrorText";
@@ -27,9 +28,10 @@ interface Props {
   topic: string;
   snap: Snapshot | null;
   onPartition: (partition: number) => void;
+  onGroup: (id: string) => void;
 }
 
-export default function Topic({ topic, snap, onPartition }: Props) {
+export default function Topic({ topic, snap, onPartition, onGroup }: Props) {
   useLocale();
   const [configs, setConfigs] = useState<TopicConfig[] | null>(null);
   const [error, setError] = useState("");
@@ -41,6 +43,8 @@ export default function Topic({ topic, snap, onPartition }: Props) {
     return () => { live = false; };
   }, [topic]);
   const partitions = snap?.topics.find((tp) => tp.name === topic)?.partitions ?? [];
+  // Groups with lag on this topic, biggest first (same order as the chat tool topic_consumers).
+  const groups = (snap?.groups ?? []).filter((g) => topic in g.lag).sort((a, b) => b.lag[topic] - a.lag[topic] || a.id.localeCompare(b.id));
   const all = configs ?? [];
   const changed = all.filter((c) => c.source === "topic");
   const others = all.filter((c) => c.source !== "topic").sort((a, b) => a.name.localeCompare(b.name));
@@ -122,6 +126,21 @@ export default function Topic({ topic, snap, onPartition }: Props) {
               </tr>
             ))}
           </Table>
+        </section>
+        <section className="flex flex-col gap-[12px]">
+          <h2 className="text-base font-semibold">{t("msg.consumerGroups")}</h2>
+          {!snap ? <Skeleton height={80} /> : groups.length === 0 ? <EmptyState>{t("topic.noGroups")}</EmptyState> : (
+            <Table head={<><Th>{t("topic.group")}</Th><Th>{t("topic.state")}</Th><Th>{t("lag.members")}</Th><Th>{t("lag.lag")}</Th></>}>
+              {groups.map((g) => (
+                <tr key={g.id} className="cursor-pointer hover:bg-track" onClick={() => onGroup(g.id)}>
+                  <Td><button type="button" className="bg-transparent border-0 p-0 font-[inherit] text-[inherit] text-left cursor-pointer focus-visible:[outline:2px_solid_var(--accent)] focus-visible:outline-offset-2">{g.id}</button></Td>
+                  <Td>{g.state}</Td>
+                  <Td>{g.members}</Td>
+                  <Td className={g.lag[topic] > HOT_LAG ? "text-bad" : ""}>{fmt(g.lag[topic])}</Td>
+                </tr>
+              ))}
+            </Table>
+          )}
         </section>
       </div>
     </>
