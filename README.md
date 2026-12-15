@@ -18,7 +18,7 @@ and what the messages actually look like. Flow view, cluster and topic details, 
 ![No telemetry](https://img.shields.io/badge/telemetry-none-brightgreen)
 ![100% local](https://img.shields.io/badge/100%25-local-8A63D2)
 
-<img src="docs/img/demo.gif" alt="Brokerboard demo: the Flow view, a partition's messages with inspector and filter, and the broker table" width="900">
+<img src="docs/img/demo.gif" alt="Brokerboard 25-second tour: Flow, messages with inspector, brokers, topics, consumers, settings themes and the chat assistant" width="900">
 
 </div>
 
