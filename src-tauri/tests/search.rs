@@ -29,6 +29,9 @@ impl ClusterReader for Spy {
     fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> {
         self.inner.produce(t, p, k, h, v)
     }
+    fn commit_offsets(&self, g: &str, t: &str, o: &[(i32, i64)]) -> anyhow::Result<Vec<(i32, Option<String>)>> {
+        self.inner.commit_offsets(g, t, o)
+    }
     fn delete_group(&self, g: &str) -> anyhow::Result<()> {
         self.inner.delete_group(g)
     }
@@ -215,6 +218,9 @@ impl ClusterReader for Odd<'_> {
     }
     fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> {
         self.inner.produce(t, p, k, h, v)
+    }
+    fn commit_offsets(&self, g: &str, t: &str, o: &[(i32, i64)]) -> anyhow::Result<Vec<(i32, Option<String>)>> {
+        self.inner.commit_offsets(g, t, o)
     }
     fn delete_group(&self, g: &str) -> anyhow::Result<()> {
         self.inner.delete_group(g)

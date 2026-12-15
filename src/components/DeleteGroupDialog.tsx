@@ -7,19 +7,19 @@ import { ErrorText } from "./ErrorText";
 import * as api from "../lib/api";
 import { t, useLocale } from "../lib/i18n";
 import type { LocaleKey } from "../locales/index";
+import { groupRefusal, type GroupRefusal } from "../utils/groupErrors";
 
+const DELETE_KEYS: Record<GroupRefusal, LocaleKey> = {
+  writesOff: "writes.off",
+  nonEmpty: "groupDelete.errNonEmpty",
+  notFound: "groupDelete.errNotFound",
+  auth: "groupDelete.errAuth",
+  coordinator: "groupDelete.errCoordinator",
+};
 /** i18n key for a broker refusal we know, null for anything else. */
-const REFUSALS: [RegExp, LocaleKey][] = [
-  [/NonEmptyGroup|NON_EMPTY_GROUP/i, "groupDelete.errNonEmpty"],
-  [/GroupIdNotFound|GROUP_ID_NOT_FOUND/i, "groupDelete.errNotFound"],
-  [/GroupAuthorizationFailed|GROUP_AUTHORIZATION_FAILED/i, "groupDelete.errAuth"],
-  [/CoordinatorNotAvailable|NotCoordinator|COORDINATOR_NOT_AVAILABLE|NOT_COORDINATOR/i, "groupDelete.errCoordinator"],
-];
-/** The backend sends "{group}: {code}"; classify on the code only, a group name must not steer it. */
 export const deleteErrorKey = (e: string): LocaleKey | null => {
-  if (/writes are disabled/i.test(e)) return "writes.off"; // our own guard, never prefixed by a group
-  const code = e.slice(e.lastIndexOf(": ") + 1).replace(/^ /, "");
-  return REFUSALS.find(([re]) => re.test(code))?.[1] ?? null;
+  const r = groupRefusal(e);
+  return r && DELETE_KEYS[r];
 };
 
 /** Confirm deleting a consumer group: Delete stays disabled until the exact group name is typed. */

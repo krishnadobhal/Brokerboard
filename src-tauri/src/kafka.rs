@@ -1,12 +1,14 @@
 //! Real cluster access through librdkafka. Reads (metadata, watermarks, group listing,
 //! committed-offset fetch, topic config describe, group-less consumers that are only ever assigned)
-//! except `produce` (one explicit user-initiated record) and `delete_group`; the UI gates both behind Allow writes.
+//! except `produce` (one explicit user-initiated record), `delete_group` and `commit_offsets` (reset a group's offsets); the UI gates all three behind Allow writes.
 use crate::model::*;
 use crate::reader::ClusterReader;
+use crate::reset::{GroupTopicState, PartitionOffsets};
 use anyhow::{anyhow, Result};
 use rdkafka::admin::{AdminClient, AdminOptions, ConfigSource, ResourceSpecifier};
 use rdkafka::client::DefaultClientContext;
-use rdkafka::consumer::{BaseConsumer, Consumer};
+use rdkafka::consumer::{BaseConsumer, CommitMode, Consumer};
+use rdkafka::error::KafkaError;
 use rdkafka::message::{Header, Headers, OwnedHeaders};
 use rdkafka::producer::{BaseProducer, BaseRecord, DeliveryResult, Producer, ProducerContext};
 use rdkafka::ClientContext;
@@ -209,6 +211,59 @@ impl ClusterReader for RdkafkaReader {
         }
     }
 
+    // explicit, opt-in reset: a consumer with the group's id commits the new offsets. It never subscribes or
+    // polls, so it does not join the group. One sync commit per partition, so a failure names its partition.
+    // The whole reset gets `self.timeout`: each sync commit's socket wait is capped to it, and once it is spent the
+    // remaining partitions are reported as timed out (earlier results are kept) instead of waiting again.
+    fn commit_offsets(&self, group: &str, topic: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
+        let mut cfg = client_config(&self.cfg);
+        cfg.set("socket.connection.setup.timeout.ms", self.connect_timeout.as_millis().to_string());
+        cfg.set("enable.auto.commit", "false").set("enable.auto.offset.store", "false").set("group.id", group);
+        cfg.set("socket.timeout.ms", self.timeout.as_millis().clamp(10, 300_000).to_string());
+        let c: BaseConsumer = cfg.create()?;
+        let end = Instant::now() + self.timeout;
+        offsets
+            .iter()
+            .map(|&(p, o)| {
+                if Instant::now() >= end {
+                    return Ok((p, Some(format!("{group}: timed out after {}s", self.timeout.as_secs()))));
+                }
+                let mut tpl = TopicPartitionList::new();
+                tpl.add_partition_offset(topic, p, Offset::Offset(o))?;
+                Ok((p, c.commit(&tpl, CommitMode::Sync).err().map(|e| commit_error(group, &e))))
+            })
+            .collect()
+    }
+
+    // just this group and topic instead of a whole snapshot
+    fn group_topic_state(&self, group: &str, topic: &str) -> Result<GroupTopicState> {
+        // Step 1: partitions and their bounds
+        let c = self.consumer(None)?;
+        let md = c.fetch_metadata(Some(topic), self.timeout)?;
+        let t = md.topics().iter().find(|t| t.name() == topic && t.error().is_none()).ok_or_else(|| anyhow!("unknown topic {topic}"))?;
+        let mut parts = Vec::new();
+        for p in t.partitions() {
+            let (low, high) = c.fetch_watermarks(topic, p.id(), within_deadline(self.timeout)?)?;
+            parts.push(RawPartition { id: p.id(), low, high, leader: p.leader(), replicas: p.replicas().to_vec(), isr: p.isr().to_vec() });
+        }
+        parts.sort_by_key(|p| p.id);
+        // Step 2: the group's state and members (a group the broker does not know is not resettable)
+        let list = c.fetch_group_list(Some(group), self.timeout)?;
+        let g = list.groups().iter().find(|g| g.name() == group).ok_or_else(|| anyhow!("unknown group {group}"))?;
+        // Step 3: what it has committed on this topic
+        let committed = self.committed(group, &[RawTopic { name: topic.to_string(), partitions: parts.clone() }])?;
+        let partitions = parts
+            .iter()
+            .map(|p| PartitionOffsets {
+                partition: p.id,
+                current: committed.iter().find(|c| c.partition == p.id).and_then(|c| c.offset),
+                low: p.low,
+                high: p.high,
+            })
+            .collect();
+        Ok(GroupTopicState { state: g.state().to_string(), members: g.members().len(), partitions })
+    }
+
     // an admin client per call (opened on demand, dropped after); keep one around if configs are ever polled.
     fn topic_configs(&self, topic: &str) -> Result<Vec<RawConfig>> {
         // Step 1: admin client on the same connection settings
@@ -350,5 +405,13 @@ impl ClusterReader for RdkafkaReader {
             }
         }
         Ok(out)
+    }
+}
+
+/// `{group}: {code}` for a failed commit (same shape as the delete-group error), so the UI can map the code.
+pub fn commit_error(group: &str, e: &KafkaError) -> String {
+    match e.rdkafka_error_code() {
+        Some(code) => format!("{group}: {code:?}"),
+        None => format!("{group}: {e}"),
     }
 }

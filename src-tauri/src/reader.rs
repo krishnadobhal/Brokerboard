@@ -1,6 +1,7 @@
 use crate::model::*;
+use crate::reset::{state_from_snapshot, GroupTopicState};
 use anyhow::{anyhow, Result};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
@@ -15,6 +16,14 @@ pub trait ClusterReader: Send + Sync {
     fn delete_group(&self, group: &str) -> Result<()>;
     /// First offset whose timestamp is >= `ts_ms`, per partition; `None` when no message is that new. Read-only.
     fn offsets_for_times(&self, topic: &str, partitions: &[i32], ts_ms: i64) -> Result<Vec<(i32, Option<i64>)>>;
+    /// A group's state, member count and committed offsets plus the log bounds of `topic`. Read-only;
+    /// the default goes through a full snapshot, a real reader can ask for just this group and topic.
+    fn group_topic_state(&self, group: &str, topic: &str) -> Result<GroupTopicState> {
+        state_from_snapshot(&self.snapshot()?, group, topic)
+    }
+    /// The third write, gated by Allow writes in the UI: commit `(partition, offset)` for `group` on `topic`.
+    /// One entry per requested partition: `None` = committed, `Some(text)` = that partition failed.
+    fn commit_offsets(&self, group: &str, topic: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>>;
 }
 
 // ---- demo cluster (seeded from the UI mockup) ----
@@ -92,6 +101,10 @@ fn compacted(topic: &str, partition: i32, offset: i64) -> bool {
     topic == "inventory" && partition == 0 && offset % 50 >= 45
 }
 
+fn poisoned() -> anyhow::Error {
+    anyhow!("internal state is unavailable (a task panicked), restart the app")
+}
+
 fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
@@ -112,6 +125,8 @@ pub struct FakeReader {
     started: Instant,
     /// demo groups removed by `delete_group`
     deleted: Mutex<HashSet<String>>,
+    /// committed offsets set by `commit_offsets`, keyed (group, topic, partition); they win over the seeded lag
+    reset: Mutex<HashMap<(String, String, i32), i64>>,
 }
 
 impl Default for FakeReader {
@@ -122,7 +137,7 @@ impl Default for FakeReader {
 
 impl FakeReader {
     pub fn new() -> Self {
-        FakeReader { started: Instant::now(), deleted: Mutex::new(HashSet::new()) }
+        FakeReader { started: Instant::now(), deleted: Mutex::new(HashSet::new()), reset: Mutex::new(HashMap::new()) }
     }
 
     fn part(&self, topic: &str, partition: i32) -> Result<(i64, i64, f64)> {
@@ -206,7 +221,8 @@ impl ClusterReader for FakeReader {
         let wobble = (self.started.elapsed().as_secs() % 4) as i64 * 3;
         // Step 4: committed offset = high minus lag
         let mut groups = Vec::new();
-        let deleted = self.deleted.lock().unwrap();
+        let deleted = self.deleted.lock().map_err(|_| poisoned())?;
+        let reset = self.reset.lock().map_err(|_| poisoned())?;
         for (id, state, members_n, subs) in GROUPS.iter().filter(|g| !deleted.contains(g.0)) {
             let mut committed = Vec::new();
             for (topic, lags) in *subs {
@@ -230,6 +246,13 @@ impl ClusterReader for FakeReader {
                         .collect(),
                 })
                 .collect();
+            // offsets reset through `commit_offsets` replace the seeded ones
+            for ((_, topic, partition), offset) in reset.iter().filter(|(k, _)| k.0 == *id) {
+                match committed.iter_mut().find(|c| c.topic == *topic && c.partition == *partition) {
+                    Some(c) => c.offset = Some(*offset),
+                    None => committed.push(RawCommitted { topic: topic.clone(), partition: *partition, offset: Some(*offset) }),
+                }
+            }
             groups.push(RawGroup { id: id.to_string(), state: state.to_string(), assignor: if *members_n == 0 { "" } else if *members_n > 2 { "cooperative-sticky" } else { "range" }.to_string(), members, committed });
         }
         Ok(RawSnapshot { cluster: "demo".into(), brokers: 3, broker_list: (1..=3).map(|id| Broker { id, host: format!("broker-{id}.demo"), port: 9092 }).collect(), taken_at_ms: now_ms(), topics, groups })
@@ -280,11 +303,26 @@ impl ClusterReader for FakeReader {
 
     // validates and reports a plausible position but does not store the record, so it never appears in the demo reads.
     fn delete_group(&self, group: &str) -> Result<()> {
-        let mut deleted = self.deleted.lock().unwrap();
+        let mut deleted = self.deleted.lock().map_err(|_| poisoned())?;
         if !GROUPS.iter().any(|g| g.0 == group) || !deleted.insert(group.to_string()) {
             return Err(anyhow!("unknown group {group}"));
         }
         Ok(())
+    }
+
+    // validates group, topic and every partition before storing anything; the demo never refuses a single partition.
+    fn commit_offsets(&self, group: &str, topic: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
+        if !GROUPS.iter().any(|g| g.0 == group) || self.deleted.lock().map_err(|_| poisoned())?.contains(group) {
+            return Err(anyhow!("unknown group {group}"));
+        }
+        for &(p, _) in offsets {
+            self.part(topic, p)?;
+        }
+        let mut reset = self.reset.lock().map_err(|_| poisoned())?;
+        for &(p, o) in offsets {
+            reset.insert((group.to_string(), topic.to_string(), p), o);
+        }
+        Ok(offsets.iter().map(|&(p, _)| (p, None)).collect())
     }
 
     fn produce(&self, topic: &str, partition: Option<i32>, key: Option<&str>, _headers: &[(String, String)], _payload: &str) -> Result<Produced> {

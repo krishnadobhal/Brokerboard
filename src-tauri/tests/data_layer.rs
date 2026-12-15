@@ -347,23 +347,24 @@ fn fake_produce_routes_and_validates() {
     assert!(r.produce("orders", Some(9), None, &[], "x").is_err());
 }
 
-// ---- 8. write guard (only the producer and the delete-group admin call are allowed) ----
+// ---- 8. write guard (only the producer, the delete-group admin call and the reset-offsets commit are allowed) ----
 // `AdminClient` is allowed in kafka.rs alone, for `describe_configs` and the delete-group action; every other mutating admin call and its argument types stay banned below.
+// `.commit(` / `CommitMode` are allowed in kafka.rs alone, for the opt-in reset-offsets action (`commit_offsets`).
 
 const FORBIDDEN: &[&str] = &[
     "FutureProducer", "ThreadedProducer", ".commit(", "commit_message",
     "commit_consumer_state", "store_offset", "create_topics", "delete_topics",
     "delete_groups", "delete_records", "alter_configs", "create_partitions", ".subscribe(",
-    "NewTopic", "NewPartitions", "AlterConfig",
+    "NewTopic", "NewPartitions", "AlterConfig", "CommitMode",
 ];
-/// The explicit, opt-in delete-group action: the only exemption, and only in kafka.rs.
-const DELETE_GROUP_ONLY_IN_KAFKA: &str = "delete_groups";
+/// The explicit, opt-in write actions (delete a group, reset its offsets): the only exemptions, and only in kafka.rs.
+const ONLY_IN_KAFKA: &[&str] = &["delete_groups", ".commit(", "CommitMode"];
 
 /// Returns the first violation in `files` (file name, text), if any.
 fn write_api_violation(files: &[(String, String)]) -> Option<String> {
     for (name, text) in files {
         for bad in FORBIDDEN {
-            if *bad == DELETE_GROUP_ONLY_IN_KAFKA && name == "kafka.rs" {
+            if ONLY_IN_KAFKA.contains(bad) && name == "kafka.rs" {
                 continue;
             }
             if text.contains(bad) {
@@ -398,12 +399,14 @@ fn source_has_no_write_apis() {
 }
 
 #[test]
-fn write_guard_allows_only_delete_groups_in_kafka_rs() {
+fn write_guard_allows_only_the_opt_in_writes_in_kafka_rs() {
     let k = |t: &str| vec![("kafka.rs".to_string(), t.to_string())];
-    assert_eq!(write_api_violation(&k("admin.delete_groups(&[g], &o)")), None);
-    assert!(write_api_violation(&[("lib.rs".into(), "admin.delete_groups(&[g], &o)".into())]).is_some());
+    for ok in ["admin.delete_groups(&[g], &o)", "c.commit(&tpl, CommitMode::Sync)"] {
+        assert_eq!(write_api_violation(&k(ok)), None);
+        assert!(write_api_violation(&[("lib.rs".into(), ok.into())]).is_some(), "`{ok}` allowed outside kafka.rs");
+    }
     // every other write API is still caught, even inside kafka.rs
-    for bad in FORBIDDEN.iter().filter(|b| **b != "delete_groups") {
+    for bad in FORBIDDEN.iter().filter(|b| !ONLY_IN_KAFKA.contains(b)) {
         assert!(write_api_violation(&k(bad)).is_some(), "`{bad}` slipped through");
     }
 }
@@ -653,6 +656,9 @@ impl ClusterReader for SwapsDuringPoll {
     fn read_messages(&self, t: &str, p: i32, f: i64, l: usize) -> anyhow::Result<Vec<RawMessage>> { self.inner.read_messages(t, p, f, l) }
     fn topic_configs(&self, t: &str) -> anyhow::Result<Vec<RawConfig>> { self.inner.topic_configs(t) }
     fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> anyhow::Result<Produced> { self.inner.produce(t, p, k, h, v) }
+    fn commit_offsets(&self, g: &str, t: &str, o: &[(i32, i64)]) -> anyhow::Result<Vec<(i32, Option<String>)>> {
+        self.inner.commit_offsets(g, t, o)
+    }
     fn delete_group(&self, g: &str) -> anyhow::Result<()> { self.inner.delete_group(g) }
     fn offsets_for_times(&self, t: &str, p: &[i32], ts: i64) -> anyhow::Result<Vec<(i32, Option<i64>)>> { self.inner.offsets_for_times(t, p, ts) }
 }
