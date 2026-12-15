@@ -130,6 +130,27 @@ it("shows per-partition errors and Retry failed re-sends only the failed partiti
   expect(screen.queryByRole("button", { name: "Retry failed" })).toBeNull();
 });
 
+it("retries with the connection that was submitted even if the preview was cleared meanwhile", async () => {
+  let release!: (o: ResetOutcome[]) => void;
+  const first = new Promise<ResetOutcome[]>((r) => { release = r; });
+  const retry: ResetOutcome[] = [{ partition: 1, newOffset: 0, error: null }];
+  let n = 0;
+  mock.mockImplementation(async (cmd: string) => {
+    if (cmd === "reset_offsets_preview") return plan;
+    if (cmd === "reset_offsets") return n++ === 0 ? first : retry;
+    return undefined;
+  });
+  open();
+  await ready();
+  type("billing");
+  fireEvent.click(apply()!);
+  fireEvent.click(screen.getByRole("button", { name: "Time" })); // clears the preview while the write is pending
+  release([{ partition: 0, newOffset: 0, error: null }, { partition: 1, newOffset: 0, error: "billing: GroupAuthorizationFailed" }]);
+  fireEvent.click(await screen.findByRole("button", { name: "Retry failed" }));
+  await screen.findByText(/All 2 partitions were reset/);
+  expect(calls("reset_offsets")[1]![1]).toMatchObject({ connection: 7, partitions: [1] });
+});
+
 it("maps a refused write to a message and lets the user try again", async () => {
   outcomes = [];
   mock.mockImplementation(async (cmd: string) => {

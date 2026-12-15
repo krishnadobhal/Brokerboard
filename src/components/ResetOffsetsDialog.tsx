@@ -48,6 +48,7 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
   const [err, setErr] = useState("");
   const [done, setDone] = useState<Map<number, api.ResetOutcome> | null>(null);
   const sent = useRef<api.ResetMode>({ kind: "earliest" });
+  const sentConn = useRef<number | null>(null); // the connection the first write used; retries keep it even if the preview is cleared
   const timeBtn = useRef<HTMLButtonElement>(null);
 
   const mode: api.ResetMode | null = kind === "time" ? (tsMs === null ? null : { kind, tsMs }) : { kind };
@@ -83,8 +84,9 @@ export default function ResetOffsetsDialog({ cluster, group, topic, partitions, 
     setBusy(true);
     setErr("");
     sent.current = m;
+    sentConn.current ??= plan!.connection;
     try {
-      const out = await api.resetOffsets(cluster, plan!.connection, group, topic, ps, m);
+      const out = await api.resetOffsets(cluster, sentConn.current, group, topic, ps, m);
       setDone((d) => new Map([...(d ?? []), ...out.map((o) => [o.partition, o] as const)]));
     } catch (e) {
       setErr(errText(msg(e)));

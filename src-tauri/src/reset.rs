@@ -153,6 +153,12 @@ pub fn preview(reader: &dyn ClusterReader, group: &str, topic: &str, partitions:
         if grew {
             state = reader.group_topic_state(group, topic)?;
             chosen = pick(&state, topic, &wanted)?;
+            // a partition with no match may have gained one since: ask again rather than falling back to the new end
+            let unresolved: Vec<i32> = at_time.iter().filter(|t| t.1.is_none()).map(|t| t.0).collect();
+            if !unresolved.is_empty() {
+                at_time.retain(|t| t.1.is_some());
+                at_time.extend(reader.offsets_for_times(topic, &unresolved, *ts_ms)?);
+            }
         }
     }
     Ok(ResetPreview { group_state: state.state, members: state.members, rows: plan(mode, &chosen, &at_time), connection: 0 })

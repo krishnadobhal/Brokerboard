@@ -294,6 +294,54 @@ fn a_time_lookup_past_the_bounds_read_is_not_pulled_back_to_the_stale_high() {
     assert_eq!((p.rows[0].new, p.rows[0].clamped), (105, false));
 }
 
+/// p0 resolves to 105 (past its old end, so the bounds are re-read); p1 has no match at first, then a record at 200 arrives and matches.
+struct LateMatch {
+    inner: FakeReader,
+    reads: Mutex<u32>,
+    lookups: Mutex<u32>,
+}
+
+impl ClusterReader for LateMatch {
+    fn snapshot(&self) -> Result<RawSnapshot> {
+        self.inner.snapshot()
+    }
+    fn read_messages(&self, t: &str, p: i32, from: i64, limit: usize) -> Result<Vec<RawMessage>> {
+        self.inner.read_messages(t, p, from, limit)
+    }
+    fn topic_configs(&self, t: &str) -> Result<Vec<RawConfig>> {
+        self.inner.topic_configs(t)
+    }
+    fn produce(&self, t: &str, p: Option<i32>, k: Option<&str>, h: &[(String, String)], v: &str) -> Result<Produced> {
+        self.inner.produce(t, p, k, h, v)
+    }
+    fn delete_group(&self, g: &str) -> Result<()> {
+        self.inner.delete_group(g)
+    }
+    fn offsets_for_times(&self, _: &str, p: &[i32], _: i64) -> Result<Vec<(i32, Option<i64>)>> {
+        let mut n = self.lookups.lock().unwrap();
+        *n += 1;
+        let first = *n == 1;
+        Ok(p.iter().map(|&p| (p, if p == 0 { Some(105) } else if first { None } else { Some(200) })).collect())
+    }
+    fn commit_offsets(&self, _: &str, _: &str, offsets: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
+        Ok(offsets.iter().map(|&(p, _)| (p, None)).collect())
+    }
+    fn group_topic_state(&self, _: &str, _: &str) -> Result<GroupTopicState> {
+        let mut n = self.reads.lock().unwrap();
+        *n += 1;
+        let (h0, h1) = if *n == 1 { (100, 200) } else { (105, 201) };
+        Ok(GroupTopicState { state: "Empty".into(), members: 0, partitions: vec![po(0, Some(50), 0, h0), po(1, Some(50), 0, h1)] })
+    }
+}
+
+#[test]
+fn a_partition_with_no_time_match_is_looked_up_again_after_a_bounds_refresh() {
+    let r = LateMatch { inner: FakeReader::new(), reads: Mutex::new(0), lookups: Mutex::new(0) };
+    let p = kafka_visualizer::reset::preview(&r, "g", "t", &[0, 1], &ResetMode::Time { ts_ms: 5 }).unwrap();
+    // p1's record at 200 arrived after the first lookup and qualifies; falling back to the new end (201) would skip it
+    assert_eq!((p.rows[0].new, p.rows[1].new), (105, 200));
+}
+
 // ---- partial failure is reported per partition ----
 
 /// The demo cluster, except that committing fails for one partition; remembers what it was asked to commit.
