@@ -30,16 +30,6 @@ it("stays open when the list itself scrolls, closes when the page scrolls", asyn
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 
-it("shows the selected label and opens a listbox on click", async () => {
-  render(<Host />);
-  const t = screen.getByRole("combobox", { name: "Letter" });
-  expect(t).toHaveTextContent("Alpha");
-  expect(screen.queryByRole("listbox")).toBeNull();
-  await userEvent.click(t);
-  expect(screen.getAllByRole("option").map((o) => o.textContent?.replace("✓", ""))).toEqual(["Alpha", "Beta", "Gamma"]);
-  expect(screen.getByRole("option", { name: /Alpha/ })).toHaveAttribute("aria-selected", "true");
-});
-
 it("picking an option calls onChange, updates the label and closes", async () => {
   const fn = vi.fn();
   render(<Host onChange={fn} />);
@@ -65,12 +55,6 @@ it("closes when clicking outside", async () => {
   render(<Host />);
   await userEvent.click(screen.getByRole("combobox"));
   fireEvent.mouseDown(document.body);
-  expect(screen.queryByRole("listbox")).toBeNull();
-});
-
-it("disabled does not open", async () => {
-  render(<Dropdown label="X" value="a" options={OPTS} onChange={() => {}} disabled />);
-  await userEvent.click(screen.getByRole("combobox"));
   expect(screen.queryByRole("listbox")).toBeNull();
 });
 

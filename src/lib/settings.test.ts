@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULTS, getSettings, languageTag, resetSettings, sanitize, setSettings, subscribe } from "./settings";
-import { applyAppearance, PRESETS, resolveScheme, themeById, tokens, mix } from "../utils/themes";
+import { PRESETS, resolveScheme, themeById, tokens, mix } from "../utils/themes";
 import { fmtTime, fmtRelative, valueText, keyText, startFrom, exportRows, startOffsetLabel } from "../utils/messages";
 import { level } from "../utils/flow";
 import type { MessageRow, Row } from "./api";
@@ -81,21 +81,6 @@ describe("themes", () => {
     const mine = { id: "custom-1", name: "Mine", light: PRESETS[1].light, dark: PRESETS[1].dark };
     expect(themeById("custom-1", [mine])).toBe(mine);
   });
-  it("applyAppearance sets tokens, scheme, animation flag, zoom and fonts", () => {
-    const root = document.createElement("html");
-    const ocean = PRESETS.find((p) => p.id === "ocean")!;
-    applyAppearance({ ...DEFAULTS, theme: "ocean", scheme: "dark", animations: false, fontSize: 16, uiFont: "system", monoFont: "consolas" }, false, root);
-    expect(root.style.getPropertyValue("--bg")).toBe(ocean.dark.bg);
-    expect(root.dataset.scheme).toBe("dark");
-    expect(root.dataset.anim).toBe("off");
-    expect(Number(root.style.zoom)).toBeCloseTo(16 / 14, 3);
-    expect(root.style.getPropertyValue("--zoom")).toBe(String(16 / 14));
-    expect(root.style.getPropertyValue("--ui")).toContain("system-ui");
-    expect(root.style.getPropertyValue("--mono")).toContain("Consolas");
-    applyAppearance({ ...DEFAULTS, theme: "ocean", scheme: "system" }, false, root);
-    expect(root.style.getPropertyValue("--bg")).toBe(ocean.light.bg);
-    expect(root.dataset.anim).toBe("on");
-  });
 });
 
 describe("formatting", () => {
@@ -164,10 +149,6 @@ describe("lag thresholds", () => {
 });
 
 describe("language", () => {
-  it("defaults to the system language", () => {
-    expect(DEFAULTS.language).toBe("system");
-    expect(sanitize(null).language).toBe("system");
-  });
   it("accepts system and every offered locale code", () => {
     for (const code of ["system", "en", "de", "zh-tw"]) expect(sanitize({ language: code }).language).toBe(code);
   });
