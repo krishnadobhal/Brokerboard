@@ -1,5 +1,6 @@
 #!/bin/sh
-# Fast checks: typecheck + frontend tests. Skip once with: git commit --no-verify
+# Fast checks: typecheck + tests related to the staged frontend files. Skip once with: git commit --no-verify
 set -e
 npx tsc --noEmit
-npx vitest run
+files=$(git diff --cached --name-only --diff-filter=ACMR | grep -E '^src/.*\.(ts|tsx|json)$' || true)
+[ -z "$files" ] || npx vitest related --run $files
