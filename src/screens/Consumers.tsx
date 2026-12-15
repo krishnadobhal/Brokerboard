@@ -11,6 +11,7 @@ import { Button } from "../components/Button";
 import { Card } from "../components/Card";
 import ExpandableCard from "../components/ExpandableCard";
 import DeleteGroupDialog from "../components/DeleteGroupDialog";
+import ResetOffsetsDialog from "../components/ResetOffsetsDialog";
 import { EmptyState } from "../components/EmptyState";
 import { Search } from "../components/Search";
 import { Spark } from "../components/Spark";
@@ -68,7 +69,7 @@ export default function Consumers({ snap, hist, selected, onSelect, onOpen, onRe
       <div {...separator} />
       <div className="min-w-0 flex-1">
         {group
-          ? <GroupPanel key={group.id} group={group} snap={snap} hist={hist} onOpen={onOpen} onDeleted={() => (onReload(), onSelect(all.find((g) => g.id !== group.id)?.id ?? null))} />
+          ? <GroupPanel key={group.id} group={group} snap={snap} hist={hist} onOpen={onOpen} onReload={onReload} onDeleted={() => (onReload(), onSelect(all.find((g) => g.id !== group.id)?.id ?? null))} />
           : <EmptyState className="p-[28px]">{t("consumers.pick")}</EmptyState>}
       </div>
     </div>
@@ -84,9 +85,10 @@ function Stat({ label, children }: { label: string; children: React.ReactNode })
   );
 }
 
-function GroupPanel({ group: g, snap, hist, onOpen, onDeleted }: { group: Group; snap: Snapshot; hist: LagHistories; onOpen: Props["onOpen"]; onDeleted: () => void }) {
+function GroupPanel({ group: g, snap, hist, onOpen, onReload, onDeleted }: { group: Group; snap: Snapshot; hist: LagHistories; onOpen: Props["onOpen"]; onReload: () => void; onDeleted: () => void }) {
   const allowWrites = useAllowWrites();
   const [deleting, setDeleting] = useState(false);
+  const [resetting, setResetting] = useState<string | null>(null); // topic whose reset dialog is open
   const [openMap, setOpenMap] = useState<Record<string, boolean>>({}); // false = collapsed; absent = open
   const { level: lv, hint } = groupState(g.state);
   const lag = groupLag(g);
@@ -144,6 +146,7 @@ function GroupPanel({ group: g, snap, hist, onOpen, onDeleted }: { group: Group;
                     </tr>
                   ))}
                 </Table>
+                {allowWrites && <div className="p-[10px_16px] [border-top:var(--bar-border)]"><Button aria-label={t("groupReset.buttonFor", { topic })} onClick={() => setResetting(topic)}>{t("groupReset.button")}</Button></div>}
               </ExpandableCard>
           );
         })}
@@ -168,6 +171,10 @@ function GroupPanel({ group: g, snap, hist, onOpen, onDeleted }: { group: Group;
           </Card>
         )}
       </section>
+      {allowWrites && resetting !== null && (() => {
+        const ps = snap.topics.find((x) => x.name === resetting)?.partitions.map((x) => x.id) ?? g.partitions.filter((p) => p.topic === resetting).map((p) => p.partition);
+        return <ResetOffsetsDialog cluster={snap.cluster} group={g.id} topic={resetting} partitions={[...ps].sort((a, b) => a - b)} onClose={() => setResetting(null)} onDone={() => (setResetting(null), onReload())} />;
+      })()}
       {allowWrites && (
         <section className="flex flex-col gap-[8px] items-start">
           <h2 className="[font:var(--label-font)] text-bad">{t("groupDelete.title")}</h2>

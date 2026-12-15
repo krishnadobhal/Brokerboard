@@ -131,6 +131,20 @@ export const produce = (topic: string, partition: number | null, key: string | n
 /** Write. Deletes a consumer group from `cluster` (the backend refuses if another is active); the broker refuses while it has members (NonEmptyGroup). */
 export const deleteGroup = (cluster: string, group: string) => write<void>("delete_group", { cluster, group });
 
+/** Where a reset moves the offsets: `time` is the first offset at or after `tsMs` (local epoch ms). */
+export type ResetMode = { kind: "earliest" } | { kind: "latest" } | { kind: "time"; tsMs: number };
+/** One partition of a reset plan. `replayed` and `skipped` are message counts; `clamped` = the target was outside the log and was pulled in. */
+export interface PlanRow { partition: number; current: number | null; new: number; clamped: boolean; delta: number | null; replayed: number; skipped: number }
+export interface ResetPreview { groupState: string; members: number; rows: PlanRow[] }
+/** `error` is "{group}: {code}" when that partition's commit failed. */
+export interface ResetOutcome { partition: number; newOffset: number; error: string | null }
+/** Read-only (not a write): the group's state and what a reset would change. */
+export const resetOffsetsPreview = (cluster: string, group: string, topic: string, partitions: number[], mode: ResetMode) =>
+  invoke<ResetPreview>("reset_offsets_preview", { cluster, group, topic, partitions, mode });
+/** Write. Moves the committed offsets of `group` on `topic`; the backend refuses a group with active members and recomputes the plan itself. One outcome per partition. */
+export const resetOffsets = (cluster: string, group: string, topic: string, partitions: number[], mode: ResetMode) =>
+  write<ResetOutcome[]>("reset_offsets", { cluster, group, topic, partitions, mode });
+
 // Chat assistant (read-only, not a write): contract in docs/chat/contract.md.
 export type ChatErrorCode = "agent_not_found" | "agent_start_failed" | "agent_auth_required" | "agent_crashed" | "agent_timeout" | "not_connected" | "cluster_mismatch" | "chat_not_found" | "busy" | "internal";
 export type ChatContext = { screen: "flow" | "topics" | "consumers" | "messages" | "settings"; topic?: string; group?: string; partition?: number };

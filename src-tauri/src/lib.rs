@@ -2,6 +2,7 @@ pub mod chat;
 pub mod kafka;
 pub mod model;
 pub mod reader;
+pub mod reset;
 pub mod search;
 pub mod store;
 
@@ -10,6 +11,7 @@ pub use model::*;
 pub use reader::{ClusterReader, FakeReader};
 
 use kafka::{ConnConfig, Security};
+use reset::{ResetMode, ResetOutcome, ResetPreview};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use store::{Keychain, SavedCluster, SavedSecurity, Secrets};
@@ -312,6 +314,33 @@ pub fn delete_group(dir: &std::path::Path, state: &Shared, cluster: &str, group:
     reader.delete_group(group).map_err(err)
 }
 
+/// The reader of the connected cluster, if it is the one the user confirmed in the dialog.
+fn reader_of(state: &Shared, cluster: &str) -> Result<Arc<dyn ClusterReader>, String> {
+    let guard = state.lock().unwrap();
+    let conn = guard.as_ref().ok_or(NOT_CONNECTED)?;
+    if conn.name != cluster {
+        return Err("the connected cluster changed, reopen the dialog".into());
+    }
+    Ok(conn.reader.clone())
+}
+
+/// Blocking, read-only (no Allow writes needed): the group's state and what a reset would change.
+pub fn reset_offsets_preview(state: &Shared, cluster: &str, group: &str, topic: &str, partitions: &[i32], mode: &ResetMode) -> Result<ResetPreview, String> {
+    let reader = reader_of(state, cluster)?;
+    reset::preview(reader.as_ref(), group, topic, partitions, mode).map_err(err)
+}
+
+/// Blocking: reset the group's committed offsets on `topic`. A write, so Allow writes is checked first; the
+/// group must be Empty (re-checked here) and the offsets are recomputed here, never taken from the client.
+pub fn reset_offsets(dir: &std::path::Path, state: &Shared, cluster: &str, group: &str, topic: &str, partitions: &[i32], mode: &ResetMode) -> Result<Vec<ResetOutcome>, String> {
+    // Step 1: refuse unless Allow writes is on
+    require_writes(dir)?;
+    // Step 2: refuse if the active cluster is not the one the user confirmed
+    let reader = reader_of(state, cluster)?;
+    // Step 3: check Empty, plan, commit; per-partition errors come back in the outcome
+    reset::apply(reader.as_ref(), group, topic, partitions, mode).map_err(err)
+}
+
 // ---- Tauri commands (same names as the contract; the plain functions above hold the logic) ----
 
 mod commands {
@@ -511,6 +540,38 @@ mod commands {
     }
 
     #[tauri::command]
+    pub async fn reset_offsets_preview(
+        state: tauri::State<'_, Shared>,
+        cluster: String,
+        group: String,
+        topic: String,
+        partitions: Vec<i32>,
+        mode: ResetMode,
+    ) -> Result<ResetPreview, String> {
+        let state = state.inner().clone();
+        spawn_blocking(move || super::reset_offsets_preview(&state, &cluster, &group, &topic, &partitions, &mode))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
+    pub async fn reset_offsets(
+        app: tauri::AppHandle,
+        state: tauri::State<'_, Shared>,
+        cluster: String,
+        group: String,
+        topic: String,
+        partitions: Vec<i32>,
+        mode: ResetMode,
+    ) -> Result<Vec<ResetOutcome>, String> {
+        let dir = data_dir(&app)?;
+        let state = state.inner().clone();
+        spawn_blocking(move || super::reset_offsets(&dir, &state, &cluster, &group, &topic, &partitions, &mode))
+            .await
+            .map_err(err)?
+    }
+
+    #[tauri::command]
     pub async fn produce(
         app: tauri::AppHandle,
         state: tauri::State<'_, Shared>,
@@ -626,6 +687,8 @@ pub fn run() {
             commands::topic_configs,
             commands::produce,
             commands::delete_group,
+            commands::reset_offsets_preview,
+            commands::reset_offsets,
             commands::chat_start,
             commands::chat_prepare,
             commands::chat_set_config,

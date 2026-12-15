@@ -31,6 +31,9 @@ impl ScaleReader {
 }
 
 impl ClusterReader for ScaleReader {
+    fn commit_offsets(&self, _: &str, _: &str, _: &[(i32, i64)]) -> Result<Vec<(i32, Option<String>)>> {
+        Err(anyhow::anyhow!("not supported"))
+    }
     fn delete_group(&self, _: &str) -> Result<()> {
         Err(anyhow::anyhow!("not supported"))
     }
