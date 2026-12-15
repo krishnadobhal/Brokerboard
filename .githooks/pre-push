@@ -1,8 +1,12 @@
 #!/bin/sh
-# Full checks: frontend + Rust tests. Skip once with: git push --no-verify
+# Full checks: Rust tests, plus the whole frontend suite when this push changes src/. Skip once with: git push --no-verify
 set -e
-npx tsc --noEmit
-npx vitest run
+# commits not on any remote branch yet (works for new and stacked branches)
+oldest=$(git rev-list HEAD --not --remotes | tail -1)
+if [ -n "$oldest" ] && ! git diff --quiet "$oldest^" HEAD -- src; then
+  npx tsc --noEmit
+  npx vitest run
+fi
 export PATH="$PATH:$HOME/.cargo/bin"
 cd src-tauri
 cargo test > ../cargo-test.log 2>&1 || { tail -40 ../cargo-test.log; echo "cargo test failed (full log: cargo-test.log)"; exit 1; }

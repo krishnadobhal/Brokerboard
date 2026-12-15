@@ -52,6 +52,6 @@ Details and pass criteria: `loadtest/README.md`.
 
 ## Git hooks
 `pnpm install` sets `core.hooksPath` to `.githooks` (the `prepare` script). Run `git config core.hooksPath .githooks` once if you skipped install.
-- `pre-commit`: `tsc --noEmit` and `vitest run`.
-- `pre-push`: the same, plus `cargo test` in `src-tauri` (log in `cargo-test.log`).
+- `pre-commit`: `tsc --noEmit` and `vitest related --run` on the staged `src/` files.
+- `pre-push`: `cargo test` in `src-tauri` (log in `cargo-test.log`), plus `tsc --noEmit` and the full `vitest run` when `src/` changed against the upstream branch.
 - Skip once with `--no-verify` only when you have a reason, and say so.
