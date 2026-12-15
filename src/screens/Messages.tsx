@@ -70,6 +70,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   const [filter, setFilter] = useState("");
   const [goto, setGoto] = useState("");
   const [cal, setCal] = useState<{ left: number; top: number } | null>(null); // seek calendar anchor
+  const [seekAt, setSeekAt] = useState<number>(); // last applied seek time, reopens the calendar on it
   const [notice, setNotice] = useState(""); // seek found nothing
   const seekBtn = useRef<HTMLButtonElement>(null);
   const [tail, setTail] = useState(false);
@@ -276,6 +277,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
   // Seek to first offset at time
   const seek = (ms: number) => {
     setCal(null);
+    setSeekAt(ms);
     setSelected(null);
     const mine = ++seq.current; // a newer load, search or partition change makes this reply stale
     api.seekTime(topic, partition, ms).then(
@@ -385,7 +387,7 @@ export default function Messages({ info, topic, partition, snap, onBack, onParti
               <Button type="button" ref={seekBtn} onClick={() => { const r = seekBtn.current!.getBoundingClientRect(); setCal(cal ? null : { left: r.left, top: r.bottom + 4 }); }}>
                 {t("msg.seekButton")}
               </Button>
-              {cal && <Calendar at={cal} onApply={seek} onClose={() => setCal(null)} />}
+              {cal && <Calendar at={cal} value={seekAt} onApply={seek} onClose={() => setCal(null)} />}
               <button type="submit" hidden /> {/* without a submit button, Enter does nothing: the form has two text inputs */}
               <div className="ml-auto flex items-center gap-[10px]">
                 <Button type="button" disabled={!rows.length} onClick={() => download(rows, st.exportFormat, `${topic}-p${partition}`)}>

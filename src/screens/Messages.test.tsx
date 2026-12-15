@@ -424,6 +424,22 @@ it("seek Apply calls seek_time for the selected partition, then reads from the r
   expect(screen.queryByRole("status")).toBeNull();
 });
 
+it("reopening the seek calendar starts on the date last applied", async () => {
+  mock.mockImplementation(async (cmd: string) => (cmd === "read_messages" ? lastPage : cmd === "seek_time" ? 420 : undefined));
+  await setup();
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  let dlg = screen.getByRole("dialog", { name: "Pick date and time" });
+  fireEvent.click(within(dlg).getByRole("button", { name: "Previous month" }));
+  fireEvent.click(within(dlg).getAllByRole("button", { pressed: false })[10]!); // an earlier month's 11th
+  fireEvent.click(within(dlg).getByRole("button", { name: "Apply" }));
+  await tick(0);
+  fireEvent.click(screen.getByRole("button", { name: "Seek to time" }));
+  dlg = screen.getByRole("dialog", { name: "Pick date and time" });
+  const applied = new Date(seeks()[0]!.tsMs);
+  expect(within(dlg).getByRole("button", { pressed: true })).toHaveAccessibleName(new Intl.DateTimeFormat("en", { dateStyle: "long" }).format(applied));
+  expect(applied.getMonth()).not.toBe(new Date().getMonth());
+});
+
 it("seek clamps the offset to the partition low", async () => {
   await seekApply(-5);
   expect(reads().at(-1)?.from).toBe(0);
