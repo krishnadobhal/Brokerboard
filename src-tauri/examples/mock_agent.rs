@@ -1,4 +1,4 @@
-//! Test double for an ACP agent (tests/chat.rs spawns it). Speaks JSON-RPC over stdio; behaviour is picked by words in the prompt.
+//! Test double for an ACP agent (tests/all/chat.rs spawns it). Speaks JSON-RPC over stdio; behaviour is picked by words in the prompt.
 //! usage: mock_agent <pid-file>   (writes its pid there, so a test can check the process is gone)
 
 use serde_json::{json, Value};

@@ -11,7 +11,7 @@ Real Kafka in Docker, a few million messages, then measure poll time, memory and
 ./loadtest/fill.ps1                      # Windows (PowerShell)
 ./loadtest/fill.sh                       # macOS / Linux: up, topic `load` (6 partitions), 3M x 200 B, group `load-lagging` half behind
 cd src-tauri
-cargo test --release --test load -- --ignored --nocapture   # poll time + memory, asserts the budgets in tests/load.rs
+cargo test --release --test all load -- --ignored --nocapture   # poll time + memory, asserts the budgets in tests/all/load.rs
 ```
 Tear down: `docker compose -f loadtest/docker-compose.yml down` (delete `loadtest/data` to reclaim ~1 GB).
 
