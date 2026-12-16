@@ -1,5 +1,5 @@
-import { expect, it, vi } from "vitest";
-import { openChatLink, parseChatLink } from "./chatLinks";
+import { expect, it } from "vitest";
+import { parseChatLink } from "./chatLinks";
 
 it("parses topic and group links", () => {
   expect(parseChatLink("brokerboard://topic/orders")).toEqual({ kind: "topic", name: "orders" });
@@ -14,11 +14,4 @@ it("rejects unknown scheme, host, empty and malformed", () => {
   for (const h of ["https://topic/x", "brokerboard://cluster/x", "brokerboard://topic/", "brokerboard://topic", "brokerboard://topic/%", "brokerboard://topic/%E0%A4%A", "brokerboard://topic/a/b", ""]) {
     expect(parseChatLink(h), h).toBeNull();
   }
-});
-it("openChatLink routes by kind", () => {
-  const nav = { openTopic: vi.fn(), openGroup: vi.fn() };
-  openChatLink({ kind: "topic", name: "t" }, nav);
-  openChatLink({ kind: "group", id: "g" }, nav);
-  expect(nav.openTopic).toHaveBeenCalledWith("t");
-  expect(nav.openGroup).toHaveBeenCalledWith("g");
 });

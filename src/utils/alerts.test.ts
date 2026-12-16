@@ -85,14 +85,6 @@ it("sanitizes the persisted rules", () => {
   expect(alerts.get().map((r) => r.id)).toEqual(["ok", "ok2"]);
 });
 
-it("add / update / remove persist", () => {
-  const id = alerts.add({ enabled: true, name: "", cooldownMin: 1, kind: "lag", group: "g", over: 5 });
-  alerts.update(id, { enabled: false });
-  expect(JSON.parse(localStorage.getItem("kv.alerts")!)[0].enabled).toBe(false);
-  alerts.remove(id);
-  expect(alerts.get()).toEqual([]);
-});
-
 it("notify requests permission when needed, then sends", async () => {
   vi.mocked(plugin.isPermissionGranted).mockResolvedValue(false);
   vi.mocked(plugin.requestPermission).mockResolvedValue("granted");

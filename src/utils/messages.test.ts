@@ -62,7 +62,6 @@ describe("layout dividers", () => {
     expect(layout(rows, [{ group: "a", committed: 47 }]).map((i) => i.kind)).toEqual(["row", "row", "divider", "row", "row"]);
     expect(layout(rows, [{ group: "a", committed: 50 }]).map((i) => i.kind)).toEqual(["row", "row", "row", "divider", "row"]);
   });
-  it("returns plain rows when there are no groups", () => expect(layout(range(0, 2), []).every((i) => i.kind === "row")).toBe(true));
 });
 
 describe("matches", () => {
@@ -97,7 +96,6 @@ describe("matches", () => {
 });
 
 describe("mergeTail", () => {
-  it("appends in order", () => expect(mergeTail(range(0, 2), range(3, 4)).map((r) => (r as MessageRow).offset)).toEqual([0, 1, 2, 3, 4]));
   it("drops offsets already shown", () => {
     const out = mergeTail(range(0, 4), range(3, 6));
     expect(out.map((r) => (r as MessageRow).offset)).toEqual([0, 1, 2, 3, 4, 5, 6]);

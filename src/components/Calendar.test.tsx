@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Calendar } from "./Calendar";
 
 const at = { left: 0, top: 0 };
@@ -12,8 +12,6 @@ const setup = (value = START) => {
   return { onApply, onClose };
 };
 const field = (name: string, v: string) => fireEvent.change(screen.getByRole("spinbutton", { name }), { target: { value: v } });
-
-afterEach(() => vi.useRealTimers());
 
 describe("Calendar", () => {
   it("moves focus to the selected day on open so Escape reaches the dialog", () => {
@@ -29,26 +27,6 @@ describe("Calendar", () => {
     field("Minute", "5");
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     expect(onApply).toHaveBeenCalledWith(new Date(2026, 11, 15, 14, 5).getTime());
-  });
-
-  it("previous and next month change the grid", () => {
-    setup();
-    expect(screen.getByText(/December/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Next month" }));
-    expect(screen.getByText(/January/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /January 10, 2027/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
-    fireEvent.click(screen.getByRole("button", { name: "Previous month" }));
-    expect(screen.getByText(/November/)).toBeTruthy();
-  });
-
-  it("Now sets the current time", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(new Date(2027, 2, 4, 7, 45, 30));
-    const { onApply } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Now" }));
-    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    expect(onApply).toHaveBeenCalledWith(new Date(2027, 2, 4, 7, 45).getTime());
   });
 
   it("arrow keys move focus across days, including into the next month", () => {

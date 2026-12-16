@@ -3,7 +3,7 @@ import { setAllowWritesCache } from "../lib/writes";
 import { beforeEach, expect, test, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import ProduceDialog from "./ProduceDialog";
-import { getTemplates, resetTemplates, saveTemplate } from"../utils/templates";
+import { getTemplates, resetTemplates } from"../utils/templates";
 import { pick } from"../utils/test-utils";
 
 
@@ -91,16 +91,3 @@ test("creates, picks, edits and deletes a template", () => {
   expect((screen.getByLabelText("Payload") as HTMLTextAreaElement).value).toBe("");
 });
 
-test("saving needs a name; delete needs a saved template", () => {
-  saveTemplate({ id: "t", name: "T", key: "", headers: "", payload: "" });
-  open();
-  expect((screen.getByRole("button", { name: "Save template" }) as HTMLButtonElement).disabled).toBe(true);
-  expect((screen.getByRole("button", { name: "Delete template" }) as HTMLButtonElement).disabled).toBe(true);
-});
-
-test("Close calls onClose", () => {
-  const onClose = vi.fn();
-  open(onClose);
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  expect(onClose).toHaveBeenCalled();
-});

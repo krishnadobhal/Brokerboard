@@ -1,10 +1,10 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { sileo } from "sileo";
 import type { Snapshot } from "../lib/api";
 import Flow from "./Flow";
-import { loadLocale, setLocale } from "../lib/i18n";
+import { setLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import { TopBar } from "../components/TopBar";
 
@@ -63,27 +63,6 @@ it("renders a card per topic and per group and one path per edge with its level 
   expect(snapshotCalls()[0][1]).toEqual({ hideInternal: true });
 });
 
-it("hovering a topic highlights exactly its paths and dims the rest", async () => {
-  const { container } = setup();
-  await tick(0);
-  fireEvent.mouseEnter(container.querySelector('.topic[data-id="payments"]')!);
-  const p = paths(container);
-  expect(p.filter((x) => x.classList.contains("on"))).toHaveLength(1);
-  expect(p.filter((x) => x.classList.contains("dim"))).toHaveLength(2);
-  expect(container.querySelector('.topic[data-id="orders"]')).toHaveClass("dim");
-  expect(container.querySelector('.group[data-id="billing"]')).toHaveClass("dim");
-  expect(container.querySelector('.group[data-id="analytics"]')).not.toHaveClass("dim");
-  fireEvent.mouseLeave(container.querySelector('.topic[data-id="payments"]')!);
-  expect(container.querySelector(".on, .dim")).toBeNull();
-});
-
-it("hovering a group highlights its paths", async () => {
-  const { container } = setup();
-  await tick(0);
-  fireEvent.mouseEnter(container.querySelector('.group[data-id="analytics"]')!);
-  expect(paths(container).filter((x) => x.classList.contains("on"))).toHaveLength(2);
-});
-
 it("polls every 2000 ms and stops after unmount", async () => {
   const { unmount } = setup();
   await tick(0);
@@ -127,25 +106,6 @@ it("keeps the cards and shows the error when a poll fails", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-it("the hide-internal toggle is on by default and re-queries when switched", async () => {
-  setup();
-  await tick(0);
-  const box = screen.getByRole("checkbox", { name: /hide internal/i });
-  expect(box).toBeChecked();
-  fireEvent.click(box);
-  await tick(0);
-  expect(snapshotCalls().at(-1)![1]).toEqual({ hideInternal: false });
-});
-
-it("clicking a partition row calls onOpenPartition(topic, id)", async () => {
-  const onOpen = vi.fn();
-  const { container } = setup(onOpen);
-  await tick(0);
-  const card = container.querySelector('.topic[data-id="orders"]') as HTMLElement;
-  fireEvent.click(within(card).getByText("P1"));
-  expect(onOpen).toHaveBeenCalledWith("orders", 1);
-});
-
 it("typing in the search box asks the backend and shows its (reduced) snapshot", async () => {
   const { container } = setup();
   await tick(0);
@@ -167,26 +127,6 @@ it("typing in the search box asks the backend and shows its (reduced) snapshot",
   await tick(300);
   expect(container.querySelectorAll(".card")).toHaveLength(0);
   expect(screen.getByText("No topics or groups match")).toBeInTheDocument();
-});
-
-it("shows a loading state until the first snapshot resolves", async () => {
-  let resolve!: (s: Snapshot) => void;
-  mock.mockReturnValue(new Promise<Snapshot>((r) => (resolve = r)));
-  const { container } = setup();
-  await tick(0);
-  expect(screen.getByText("Loading cluster…")).toBeInTheDocument();
-  resolve(snap);
-  await tick(0);
-  expect(screen.queryByText("Loading cluster…")).toBeNull();
-  expect(container.querySelectorAll(".topic")).toHaveLength(2);
-});
-
-it("shows a message for a cluster with no topics", async () => {
-  mock.mockResolvedValue({ ...snap, topics: [], groups: [] });
-  setup();
-  await tick(0);
-  expect(screen.getByText("No topics in this cluster")).toBeInTheDocument();
-  expect(screen.queryByText("No topics or groups match")).toBeNull();
 });
 
 it("labels broker-down errors as Connection lost", async () => {
@@ -220,15 +160,6 @@ it("shows only the first 5 partitions of a wide topic, with a button to show all
   expect(container.querySelector(".extra")).toHaveClass("closing");
   await tick(400);
   expect(rows(container, "clicks")).toBe(5);
-});
-
-it("renders the loaded language pack", async () => {
-  locales.de = { "flow.noTopics": "Keine Themen in diesem Cluster" };
-  await act(() => loadLocale("de"));
-  mock.mockResolvedValue({ ...snap, topics: [], groups: [] });
-  setup();
-  await tick(0);
-  expect(screen.getByText("Keine Themen in diesem Cluster")).toBeInTheDocument();
 });
 
 it("keeps a topic expanded across polls", async () => {

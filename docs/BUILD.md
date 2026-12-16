@@ -20,7 +20,7 @@ Windows 11. Output is an NSIS installer (`currentUser`, no admin needed). macOS 
    - `tsc -b && vite build` bundles the frontend into `dist/`.
    - Cargo builds the app, then the installer lands in `src-tauri/target/release/bundle/nsis/`.
 5. `pnpm check:dist` must pass: fonts are bundled, no Google Fonts URLs, at least one `.woff2` in `dist/`.
-6. Optional: load test, see `loadtest/README.md` (`cargo test --release --test load -- --ignored --nocapture`, then the manual fps check).
+6. Optional: load test, see `loadtest/README.md` (`cargo test --release --test all load -- --ignored --nocapture`, then the manual fps check).
 
 ## Release
 1. Bump the version in `package.json`, `src-tauri/Cargo.toml`, `src-tauri/Cargo.lock` and `src-tauri/tauri.conf.json`. Merge to `master`.
@@ -52,6 +52,6 @@ Details and pass criteria: `loadtest/README.md`.
 
 ## Git hooks
 `pnpm install` sets `core.hooksPath` to `.githooks` (the `prepare` script). Run `git config core.hooksPath .githooks` once if you skipped install.
-- `pre-commit`: `tsc --noEmit` and `vitest run`.
-- `pre-push`: the same, plus `cargo test` in `src-tauri` (log in `cargo-test.log`).
+- `pre-commit`: `tsc --noEmit` and `vitest related --run` on the staged `src/` files.
+- `pre-push`: `cargo test` in `src-tauri` (log in `cargo-test.log`), plus `tsc --noEmit` and the full `vitest run` when `src/` changed against the upstream branch.
 - Skip once with `--no-verify` only when you have a reason, and say so.

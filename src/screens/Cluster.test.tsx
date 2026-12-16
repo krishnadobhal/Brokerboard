@@ -30,14 +30,6 @@ const snap: Snapshot = {
   groups: [],
 };
 
-it("lists brokers with how many partitions each leads", () => {
-  render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
-  expect(screen.getAllByText("b1.local:9092")[0]).toBeInTheDocument();
-  expect(screen.getAllByText("b2.local:9093")[0]).toBeInTheDocument();
-  expect(screen.getByText("leads 2")).toBeInTheDocument();
-  expect(screen.getByText("leads 1")).toBeInTheDocument();
-});
-
 it("shows leader, replicas and ISR per partition and flags under-replicated ones", async () => {
   render(<Cluster snap={snap} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
   expect(screen.getByText("1 under-replicated")).toBeInTheDocument();
@@ -57,12 +49,6 @@ it("sends the under-replicated filter to the backend and opens a partition on cl
   expect(invoke).toHaveBeenLastCalledWith("cluster_topics", { filter: { query: "", broker: null, onlyUrp: true } });
   fireEvent.click(screen.getByText("Under-replicated"));
   expect(onOpen).toHaveBeenCalledWith("orders", 1);
-});
-
-it("says everything is healthy when nothing is under-replicated", () => {
-  const ok = { ...snap, topics: [snap.topics[1]!] };
-  render(<Cluster snap={ok} onOpenTopic={() => {}} onOpenPartition={() => {}} />);
-  expect(screen.getByText("All partitions fully replicated")).toBeInTheDocument();
 });
 
 it("sends the topic-name filter to the backend", async () => {

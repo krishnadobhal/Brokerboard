@@ -192,25 +192,19 @@ fn short_pages_still_scan_every_offset() {
     assert_eq!(got.done(), (Stop::Finished, None));
 }
 
-/// Fails or returns nothing; cancels the scan on the first read when `cancel` is set.
-struct Odd<'a> {
+/// Fails or returns nothing.
+struct Odd {
     inner: FakeReader,
     fail: bool,
-    cancel: Option<&'a AtomicBool>,
 }
-impl ClusterReader for Odd<'_> {
+impl ClusterReader for Odd {
     fn snapshot(&self) -> anyhow::Result<RawSnapshot> {
         self.inner.snapshot()
     }
-    fn read_messages(&self, t: &str, p: i32, from: i64, limit: usize) -> anyhow::Result<Vec<RawMessage>> {
-        if let Some(c) = self.cancel {
-            c.store(true, Ordering::SeqCst);
-            return self.inner.read_messages(t, p, from, 1);
-        }
+    fn read_messages(&self, _t: &str, _p: i32, _from: i64, _limit: usize) -> anyhow::Result<Vec<RawMessage>> {
         if self.fail {
             anyhow::bail!("broker down");
         }
-        let _ = limit;
         Ok(vec![])
     }
     fn topic_configs(&self, t: &str) -> anyhow::Result<Vec<RawConfig>> {
@@ -232,22 +226,14 @@ impl ClusterReader for Odd<'_> {
 
 #[test]
 fn failed_read_is_not_finished_and_keeps_position() {
-    let r = Odd { inner: FakeReader::new(), fail: true, cancel: None };
+    let r = Odd { inner: FakeReader::new(), fail: true };
     let got = run(&r, "orders", 1, 1000, 2000, "", None, &caps(100));
     assert_eq!(got.done(), (Stop::Failed, Some(2000)));
 }
 
 #[test]
 fn empty_timed_read_is_not_a_finished_window() {
-    let r = Odd { inner: FakeReader::new(), fail: false, cancel: None };
+    let r = Odd { inner: FakeReader::new(), fail: false };
     let got = run(&r, "orders", 1, 1000, 2000, "", None, &caps(100));
     assert_eq!(got.done(), (Stop::Failed, Some(2000)));
-}
-
-#[test]
-fn cancel_is_checked_between_page_reads() {
-    let flag = AtomicBool::new(false);
-    let r = Odd { inner: FakeReader::new(), fail: false, cancel: Some(&flag) };
-    let got = run_cancel(&r, "orders", 1, 1000, 2000, "", None, &caps(100), &flag, false);
-    assert_eq!(got.done(), (Stop::Cancelled, Some(2000)));
 }

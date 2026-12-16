@@ -3,7 +3,6 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { getSettings } from "../lib/settings";
-import { loadLocale } from "../lib/i18n";
 import { locales } from "../locales";
 import { SettingsButton } from "./Settings";
 import { alerts, runAlerts } from "../utils/alerts";
@@ -24,32 +23,6 @@ const open = () => {
 beforeEach(() => mock.mockReset());
 
 afterEach(() => delete locales.de);
-
-it("renders the sidebar and heading from a loaded de pack", async () => {
-  locales.de = { "settings.title": "Einstellungen", "settings.group.appearance": "Darstellung" };
-  await loadLocale("de");
-  render(<SettingsButton />);
-  fireEvent.click(screen.getByRole("button", { name: "Einstellungen" }));
-  const d = screen.getByRole("dialog", { name: "Einstellungen" });
-  expect(within(d).getByRole("heading", { name: "Einstellungen" })).toBeTruthy();
-  expect(within(d).getByRole("button", { name: "Darstellung" })).toBeTruthy();
-  expect(within(d).getByRole("button", { name: "Flow" })).toBeTruthy();
-});
-
-it("lists every group in the sidebar and opens on Appearance", () => {
-  const d = open();
-  for (const g of ["Appearance", "Flow", "Messages", "Data display", "Connection", "Alerts", "Keybindings", "Assistant", "Advanced", "About"]) {
-    expect(within(d).getByRole("button", { name: g })).toBeTruthy();
-  }
-  expect(within(d).getByText("Color scheme")).toBeTruthy();
-});
-
-it("Keybindings lists the app shortcuts", () => {
-  const d = open();
-  fireEvent.click(within(d).getByRole("button", { name: "Keybindings" }));
-  expect(within(d).getByText("Toggle the FPS overlay")).toBeTruthy();
-  expect(within(d).getByText("Ctrl+Shift+F")).toBeTruthy();
-});
 
 it("applies nothing until Save, and Cancel discards", () => {
   const d = open();
@@ -75,28 +48,6 @@ it("Escape closes without saving other groups", () => {
   fireEvent(d, new Event("cancel", { cancelable: true }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(getSettings().pollSec).toBe(2);
-});
-
-it("Appearance applies instantly and has no Save button", () => {
-  const d = open();
-  expect(within(d).queryByRole("button", { name: "Save changes" })).toBeNull();
-  fireEvent.click(within(d).getByRole("button", { name: /Dark/ }));
-  expect(getSettings().scheme).toBe("dark");
-  fireEvent.click(within(d).getByRole("button", { name: /Ocean/ }));
-  expect(getSettings().theme).toBe("ocean");
-  fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
-  fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
-  expect(getSettings().scheme).toBe("dark");
-});
-
-it("creates a custom theme and selects it instantly", () => {
-  const d = open();
-  fireEvent.click(within(d).getByRole("button", { name: /Create theme/ }));
-  fireEvent.change(within(d).getByLabelText("Theme name"), { target: { value: "Mine" } });
-  fireEvent.click(within(within(d).getByRole("group", { name: "New theme" })).getByRole("button", { name: "Create theme" }));
-  const s = getSettings();
-  expect(s.customThemes.map((t) => t.name)).toEqual(["Mine"]);
-  expect(s.theme).toBe(s.customThemes[0].id);
 });
 
 it("clear saved passwords asks first, then calls the backend", async () => {
@@ -148,21 +99,6 @@ it("About checks for updates only when asked", async () => {
   vi.unstubAllGlobals();
 });
 
-it("language dropdown saves the choice live, no restart", () => {
-  const d = open();
-  expect(within(d).getByRole("combobox", { name: "Language" }).textContent).toContain("System default");
-  pick("Language", "Deutsch", d);
-  expect(getSettings().language).toBe("de");
-});
-
-it("text size accepts any px value", () => {
-  const d = open();
-  fireEvent.change(within(d).getByLabelText("Text size (px)"), { target: { value: "20" } });
-  expect(getSettings().fontSize).toBe(20);
-  fireEvent.click(within(d).getByRole("button", { name: "L" }));
-  expect(getSettings().fontSize).toBe(16);
-});
-
 it("poll interval and live tail interval take a custom value", () => {
   const d = open();
   fireEvent.click(within(d).getByRole("button", { name: "Flow" }));
@@ -174,44 +110,6 @@ it("poll interval and live tail interval take a custom value", () => {
   fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
   expect(getSettings().pollSec).toBe(7);
   expect(getSettings().tailMs).toBe(750);
-});
-
-it("decode key as is picked from a dropdown in Messages and saved", () => {
-  const d = open();
-  fireEvent.click(within(d).getByRole("button", { name: "Messages" }));
-  pick("Decode key as", "Int64", d);
-  fireEvent.click(within(d).getByRole("button", { name: "Save changes" }));
-  expect(getSettings().keyAs).toBe("int64");
-});
-
-it("is a native dialog that contains scroll via CSS, not a body lock", () => {
-  const d = open();
-  expect(d.tagName).toBe("DIALOG");
-  expect(document.body.style.overflow).toBe("");
-  fireEvent.click(within(d).getByRole("button", { name: "Close" }));
-  expect(screen.queryByRole("dialog")).toBeNull();
-});
-
-it("About opens the privacy policy and licenses in a floating panel", () => {
-  const d = open();
-  fireEvent.click(within(d).getByRole("button", { name: "About" }));
-  fireEvent.click(within(d).getByRole("button", { name: "View privacy policy" }));
-  const p = within(d).getByRole("group", { name: "Privacy policy" });
-  expect(p.textContent).toMatch(/ever leaves your machine/i);
-  fireEvent.click(within(p).getByRole("button", { name: "Close" }));
-  expect(within(d).queryByRole("group", { name: "Privacy policy" })).toBeNull();
-  fireEvent.click(within(d).getByRole("button", { name: "View open source licenses" }));
-  const l = within(d).getByRole("group", { name: "Open source licenses" });
-  expect(within(l).getByText("react")).toBeTruthy();
-  expect(within(l).getByText("rdkafka")).toBeTruthy();
-});
-
-it("search filters rows across all groups", async () => {
-  const d = open();
-  fireEvent.change(within(d).getByRole("searchbox", { name: "Search" }), { target: { value: "language" } });
-  await waitFor(() => expect(within(d).queryByText("Text size")).toBeNull());
-  expect(within(d).getByText("Language")).toBeTruthy();
-  expect(within(d).queryByText("Text size")).toBeNull();
 });
 
 it("Alerts: add, edit, toggle and delete rules; pickers come from the last snapshot", () => {

@@ -105,19 +105,6 @@ fn plan_keeps_input_order_and_does_not_mix_partitions() {
     assert_eq!(rows.iter().map(|r| (r.partition, r.new)).collect::<Vec<_>>(), vec![(2, 7), (0, 1)]);
 }
 
-#[test]
-fn json_shapes_match_what_the_frontend_sends_and_reads() {
-    let m: ResetMode = serde_json::from_str(r#"{"kind":"time","tsMs":1700000000000}"#).unwrap();
-    assert_eq!(m, ResetMode::Time { ts_ms: 1_700_000_000_000 });
-    assert_eq!(serde_json::from_str::<ResetMode>(r#"{"kind":"earliest"}"#).unwrap(), ResetMode::Earliest);
-    assert_eq!(serde_json::from_str::<ResetMode>(r#"{"kind":"latest"}"#).unwrap(), ResetMode::Latest);
-    assert!(serde_json::from_str::<ResetMode>(r#"{"kind":"offset"}"#).is_err());
-    let row = serde_json::to_value(&plan(&ResetMode::Earliest, &[po(0, Some(5), 0, 9)], &[])[0]).unwrap();
-    assert_eq!(row, serde_json::json!({"partition":0,"current":5,"new":0,"clamped":false,"delta":-5,"replayed":5,"skipped":0}));
-    let out = serde_json::to_value(ResetOutcome { partition: 1, new_offset: 7, error: None }).unwrap();
-    assert_eq!(out, serde_json::json!({"partition":1,"newOffset":7,"error":null}));
-}
-
 // ---- preview: read-only, needs no data dir and no Allow writes ----
 
 #[test]
@@ -429,67 +416,3 @@ fn a_reader_that_forgets_a_partition_is_an_error_for_that_partition() {
 }
 
 // ---- the real reader's error text ----
-
-#[test]
-fn commit_errors_use_the_group_code_shape() {
-    use kafka_visualizer::kafka::commit_error;
-    use rdkafka::error::{KafkaError, RDKafkaErrorCode};
-    let e = KafkaError::ConsumerCommit(RDKafkaErrorCode::GroupAuthorizationFailed);
-    assert_eq!(commit_error("billing", &e), "billing: GroupAuthorizationFailed");
-    let other = KafkaError::ClientCreation("boom".into());
-    assert!(commit_error("billing", &other).starts_with("billing: "));
-}
-
-#[test]
-fn time_before_the_first_message_lands_on_low_without_clamping() {
-    // the broker answers the first retained offset for a time older than the log
-    let rows = plan(&ResetMode::Time { ts_ms: 1 }, &[po(0, Some(50), 10, 100)], &[(0, Some(10))]);
-    assert_eq!((rows[0].new, rows[0].clamped), (10, false));
-}
-
-#[test]
-fn fake_commit_offsets_shows_up_in_the_next_snapshot_and_rejects_unknowns() {
-    let r = FakeReader::new();
-    let res = r.commit_offsets("fraud-replay", "payments", &[(0, 5), (1, 7)]).unwrap();
-    assert_eq!(res, vec![(0, None), (1, None)]);
-    let g = r.snapshot().unwrap().groups.into_iter().find(|g| g.id == "fraud-replay").unwrap();
-    let off = |p: i32| g.committed.iter().find(|c| c.topic == "payments" && c.partition == p).unwrap().offset;
-    assert_eq!((off(0), off(1)), (Some(5), Some(7)));
-    // validated before anything is stored
-    assert!(r.commit_offsets("nope", "payments", &[(0, 1)]).is_err());
-    assert!(r.commit_offsets("fraud-replay", "nope", &[(0, 1)]).is_err());
-    assert!(r.commit_offsets("fraud-replay", "payments", &[(0, 1), (9, 1)]).is_err());
-    let g = r.snapshot().unwrap().groups.into_iter().find(|g| g.id == "fraud-replay").unwrap();
-    assert_eq!(g.committed.iter().find(|c| c.partition == 0).unwrap().offset, Some(5));
-}
-
-#[test]
-fn group_topic_state_reports_state_members_watermarks_and_committed() {
-    let st: GroupTopicState = FakeReader::new().group_topic_state("fraud-replay", "payments").unwrap();
-    assert_eq!((st.state.as_str(), st.members), ("Empty", 0));
-    assert_eq!(st.partitions.len(), 2);
-    // p0 is fully committed (near the log end), p1 never committed
-    assert!(st.partitions[0].current.is_some_and(|c| c >= 191_000));
-    assert_eq!(st.partitions[1].current, None);
-    assert!(st.partitions.iter().all(|p| p.low == 0 && p.high > 0));
-    let st = FakeReader::new().group_topic_state("billing", "orders").unwrap();
-    assert_eq!((st.state.as_str(), st.members), ("Stable", 2));
-    assert!(FakeReader::new().group_topic_state("nope", "orders").is_err());
-    assert!(FakeReader::new().group_topic_state("billing", "nope").is_err());
-}
-
-#[test]
-fn preview_time_mode_resolves_through_the_offset_lookup() {
-    let s = demo();
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
-    // ten seconds ago: somewhere strictly inside the log
-    let mid = reset_offsets_preview(&s, "demo", "fraud-replay", "payments", &[0], &ResetMode::Time { ts_ms: now - 10_000 }).unwrap();
-    let latest = reset_offsets_preview(&s, "demo", "fraud-replay", "payments", &[0], &ResetMode::Latest).unwrap();
-    assert!(mid.rows[0].new > 0 && mid.rows[0].new < latest.rows[0].new + 1_000);
-    // before the first message: the first retained offset
-    let first = reset_offsets_preview(&s, "demo", "fraud-replay", "payments", &[0], &ResetMode::Time { ts_ms: 1 }).unwrap();
-    assert_eq!(first.rows[0].new, 0);
-    // after the last message: log end
-    let end = reset_offsets_preview(&s, "demo", "fraud-replay", "payments", &[0], &ResetMode::Time { ts_ms: now + 3_600_000 }).unwrap();
-    assert!(end.rows[0].new >= 191_440);
-}

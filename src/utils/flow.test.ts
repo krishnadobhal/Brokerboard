@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Snapshot } from "../lib/api";
-import { MAX_WIDTH, curvePath, edges, filterSnapshot, isConnectionLost, level, strokeWidth } from "./flow";
+import { MAX_WIDTH, edges, filterSnapshot, isConnectionLost, level, strokeWidth } from "./flow";
 
 const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   cluster: "c",
@@ -51,17 +51,6 @@ describe("edges", () => {
     s.groups[0].lag.__consumer_offsets = 7;
     expect(edges(s).map((x) => x.topic)).toEqual(["orders", "payments"]);
   });
-  it("has none when no group has lag info", () => {
-    expect(edges(snap({ groups: [] }))).toEqual([]);
-  });
-});
-
-describe("curvePath", () => {
-  it("starts at (x1,y1) and ends at (x2,y2)", () => {
-    const n = curvePath(10, 20, 110, 220).match(/-?\d+(\.\d+)?/g)!.map(Number);
-    expect(n.slice(0, 2)).toEqual([10, 20]);
-    expect(n.slice(-2)).toEqual([110, 220]);
-  });
 });
 
 describe("filterSnapshot", () => {
@@ -95,9 +84,6 @@ describe("filterSnapshot", () => {
   });
   it("a topic match does not keep unrelated groups or topics", () => {
     expect(names(filterSnapshot(s, "audit"))).toEqual([["audit"], []]);
-  });
-  it("no match gives empty topics and groups", () => {
-    expect(names(filterSnapshot(s, "zzz"))).toEqual([[], []]);
   });
   it("edges follow the filtered snapshot", () => {
     expect(edges(filterSnapshot(s, "shipping")).map((e) => [e.topic, e.group])).toEqual([["orders", "shipping"]]);

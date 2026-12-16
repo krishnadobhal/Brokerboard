@@ -1,6 +1,6 @@
 //! Load test against a real broker holding millions of messages. Needs Docker and Kafka, so it
 //! is `#[ignore]`d. Fill the broker with `loadtest/fill.ps1`, then (from src-tauri):
-//!   cargo test --release --test load -- --ignored --nocapture
+//!   cargo test --release --test all load -- --ignored --nocapture
 //! Env: KAFKA_BOOTSTRAP (localhost:9092), LOAD_TOPIC (load), LOAD_MIN_MESSAGES (2000000).
 use kafka_visualizer::kafka::{ConnConfig, Security};
 use kafka_visualizer::*;

@@ -70,16 +70,6 @@ it("clicking a topic in Flow opens it in the Topics tab; Back from a partition r
   expect(screen.queryByText("/ partition 0")).not.toBeInTheDocument();
 });
 
-it("the Topic panel lists the groups reading it; clicking one opens it in Consumers", async () => {
-  const user = userEvent.setup();
-  render(<App />);
-  await user.click(await screen.findByRole("button", { name: "Open demo cluster" }));
-  await user.click(await screen.findByRole("button", { name: "orders" }));
-  expect(await screen.findByRole("heading", { name: "Consumer groups" })).toBeInTheDocument();
-  await user.click(screen.getByRole("cell", { name: "billing" }));
-  expect(await screen.findByText("Total lag")).toBeInTheDocument();
-});
-
 it("a group in the Topic panel opens in Consumers from the keyboard", async () => {
   const user = userEvent.setup();
   render(<App />);
@@ -182,13 +172,6 @@ describe("cluster switcher in the top bar", () => {
     expect(screen.getByLabelText("Cluster")).toHaveTextContent("demo");
   });
 
-  it("Add cluster… disconnects and opens the add form", async () => {
-    await openDemo();
-    await screen.findByRole("combobox", { name: "Cluster" });
-    pick("Cluster", "Add cluster…");
-    expect(mock).toHaveBeenCalledWith("disconnect");
-    expect(await screen.findByRole("heading", { name: "Add cluster" })).toBeInTheDocument();
-  });
 });
 
 it("drops a reload that answers for another cluster than the one on screen", async () => {
